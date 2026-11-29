@@ -224,7 +224,7 @@ if (existsSync(htmlPath)) {
 
   /* --- 4-5. マスタタブのセクションはグループ(.mgrp-body)の中に置く（外に置くと画面に出ない） --- */
   const pmStart = H.indexOf('<div id="pane-master"');
-  const pmEnd   = H.indexOf('<!-- ロックタブ -->');
+  const pmEnd   = H.indexOf('<!-- マスタタブここまで');
   if (pmStart !== -1 && pmEnd > pmStart) {
     const outside = H.slice(pmStart, pmEnd).split('<div class="mgrp"')[0];
     if (/data-perm=/.test(outside)) fail('マスタタブに、どのグループにも入っていないセクションがあります（画面に出ません）');

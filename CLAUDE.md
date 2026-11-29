@@ -218,7 +218,7 @@ function can(id) {
 - **Claude 用の確認コマンド `tools/peek.mjs`**（`node tools/peek.mjs feedback [--all]` / `errors`）：Firebase CLI で本番の改善要望（管理者メモ付き）とエラー記録を読むだけ。名前は出さず記名／匿名だけ、写真は「写真あり」だけ。
 - ロックタブ（ロック設定・ユーザー管理・自動削除）はデベロッパに出さない。改善要望の受信箱と担当の希望の一覧は読むだけ（状態・返信・メモ・見送りのボタンを出さない）。勤務表の取り込みで職員番号（`stfNo`）は送られない（人の項目なので `regularDataUpdate` が落とす）。
 
-**職員とアカウント（👥 スタッフタブ、`renderStfList`）**：名簿（`D.stf`）とログイン用アカウント（`/users`・`/admins`・`/userPerms`）を1人1行にまとめた画面。アカウント情報は `loadStfAcct()` が開いたときに読んで `_stfAcct` に持つ（60秒で読み直し）。プレビューでは Firebase に触れず `stfAcctDemo()` の見本で描く（`stfAcctReal()` が偽）。
+**職員とアカウント（マスタの「職員・勤務表」の組、`renderStfList`。2026-11-30 に👥スタッフタブから移した）**：名簿（`D.stf`）とログイン用アカウント（`/users`・`/admins`・`/userPerms`）を1人1行にまとめた画面。アカウント情報は `loadStfAcct()` が開いたときに読んで `_stfAcct` に持つ（60秒で読み直し）。プレビューでは Firebase に触れず `stfAcctDemo()` の見本で描く（`stfAcctReal()` が偽）。
 - 追加は `openStfAddModal()` → `doRegister()`：氏名だけなら名簿へ、メールもあれば別アプリ枠（secondApp）でアカウントを作り `D.stfLinks[氏名]=uid` まで一度に行う。既存の職員にアカウントを足すときは `openRegModal(氏名)`（氏名欄は読み取り専用）
 - 職員ごとの `openStfAcctModal(氏名)`：パスワード再設定メール（`sendStfResetMail` → `sendPasswordResetEmail`。メールアドレスはログに残さない）・管理者・編集権限（`acctPermsHTML(uid, perms)`、ユーザー管理画面と共用）・紐付け
 - **退職は `retireStaff(氏名)` だけを通す**：名簿から外す・`D.stfLinks`/`D.stfHidden` を外す・アカウントがあれば `/users/{uid}/retired=true`＋`/admins`・`/userPerms` を消す。過去の記録（連絡表・到達度・職員番号）は消さない。ログイン時（`fbInit` の `/admins` 読み込みと同じ Promise.all）に `retired` を見て、管理者以外は締め出す——`/users` の `set()` より前で判定すること（set すると印が消える）。**鍵ではなくガードレール**なので、確実に止めるには Firebase Console でアカウントを無効化する（確認画面でも案内）。旧 `rmStf` は確認なしで消していたので `retireStaff` へ寄せた
@@ -260,9 +260,8 @@ function can(id) {
 ```js
 // Tab visibility is controlled by explicit tab_ permissions,
 // NOT by edit-lock permissions
-'staff':  isAdmin, // スタッフ一覧・PHS番号・勤務表インポートはまとめて管理者限定
-'master': isAdmin || hasPerm('tab_master'),  // マスタタブ（中身は data-mode でさらに出し分け）
-'lock':   isAdmin,
+// 'staff'・'lock' タブは 2026-11-30 に廃止し、マスタの組「職員・勤務表」「ロック・自動削除」へ移した
+'master': isAdmin || hasPerm('tab_master'),  // マスタタブ（中身は data-perm / data-mode でさらに出し分け）
 'logs':   isAdmin,
 'docs':   isAdmin,
 ```
@@ -295,7 +294,8 @@ applyMstGroups();   /* 各セクションの display が確定した「後」に
 - `data-perm="dm"` — 共通チェックリスト section (CE and HD each have their own)
 - `data-perm="wm"` — 曜日別チェックリスト section (CE and HD each have their own) ＋ 設置部署マスタ
 - `data-perm="mst"` — OPE/カテ/使用物品/担当枠/スケジュールプリセット/PSG通知/タブレット台帳/HD特殊治療/OC対応フローチャート sections
-- `data-perm="admin"` — メール通知/Web Push/月次自動割り当て sections (admin-only regardless of locks)
+- `data-perm="admin"` — メール通知/Web Push/月次自動割り当て・職員とアカウント・ロック・自動削除 sections (admin-only regardless of locks)
+- `data-perm="adminlike"` — 管理者とデベロッパ（PHS番号・勤務表インポート）。判定は `mstPermOk(perm)` が唯一の口（swTab・mstEntryAllowed・主観切替の3か所がこれを使う）。別の画面からマスタの項目へ飛ぶときは `mstJump(要素id)`
 - `data-mode="ce"` / `data-mode="hd"` — show only in that 主観モード. **Omitting `data-mode` means "both modes"** — 設置部署、勤務希望、祝日、管理者向けEmailJS接続設定など。
 
 **設置部署マスタ must stay its own top-level section.** It was originally nested inside the CE 📅 曜日別業務 block, but `D.wdDepts` is shared by both CE and HD 曜日別業務 (the 🏥 部署 modal on either side reads the same list). Leaving it nested meant hiding the CE block in HD mode also took away the only place to add or reorder departments.
@@ -407,7 +407,7 @@ Browser-held FCM server-key sending has been disabled (`sendFCMPush()` is inert)
     pane-task   — 📋 タスク管理 (all users; was a subtab of pane-assign until it was promoted to a top-level tab — it was too easy to miss in there)
     pane-guide  — user guide
     pane-makers — 🏭 メーカー担当者連絡先 (all users; see メーカー担当者連絡先 section below)
-    pane-staff / pane-master / pane-lock / pane-logs — admin-only
+    pane-master / pane-logs — admin-only（旧 pane-staff・pane-lock はマスタの組「職員・勤務表」「ロック・自動削除」へ。旧 pane-changelog はヘルプの変更履歴へまとめた）
     pane-spec / pane-manual / pane-adminm / pane-dev / pane-regs / pane-changelog — docs sub-tabs
   .main   — day detail view (right, scrollable)
   .es     — empty-state placeholder (shown when no page is selected)
@@ -1374,6 +1374,7 @@ D.makers = {
 - **`admin` flag**: optional on each item; omit for general-audience items (default), set `admin:true` for entries that only matter to admins (master-data editing, backups, EmailJS/FCM config, user management, `/logs`, monthly bulk auto-assign, etc.). `filterChangelogForGeneral(changelog)` strips `admin:true` items and drops any release left with zero items.
 - **`fix` items are always hidden from general users, regardless of `admin`**: `filterChangelogForGeneral` also strips every `t:'fix'` item (`it.t !== 'fix'`) — a bug fix has no "here's what you can now do" framing for someone who never knew the bug existed, so surfacing it is just noise. General users only ever see `new`/`imp`; the admin-only `renderChangelog()` view still shows all types including `fix`. When writing a new release entry, phrase every non-`admin` item as something the user can now *do* (`new`/`imp`), and keep actual bug-fix wording under `t:'fix'` even if the fix is user-facing.
 - **Version format**: new releases use `formatVerString('YYYY-MM-DD', nextChangelogSeq())` → `'Ver.YYYY/MM/DD-N'` where N is the all-time cumulative release count (`nextChangelogSeq()` scans existing `Ver.*-N` entries and returns max+1, defaulting to 24 as the base since the pre-existing 24 releases used the old `'2026.06y'`-style string and are never renumbered). `verDisplay(ver)` renders old-style strings with a `v` prefix and new-style strings as-is, so both eras display correctly side by side.
+- **2026-11-30〜 管理資料の「変更履歴」（pane-changelog）は廃止。** ヘルプの変更履歴（`renderChglog` → `changelogPublicHTML()`）が、管理者・デベロッパには全件（admin・fix 含む）、一般職員には `filterChangelogForGeneral` を出す。`renderChangelog()` は描き先が無いと何もしない（残してあるだけ）。
 - **Two render paths, one HTML builder**: `buildChangelogHTML(changelog, opts)` is shared. `renderChangelog()` (admin-only, sidebar `資料▾→変更履歴` / `pane-changelog`) calls it with the full unfiltered `APP_CHANGELOG` — output is unchanged from before this system existed. `renderChangelogPublic()` (all users, opened via the "📝 変更履歴" button in the top-right of the 使い方 guide tab → `openChangelogPublic()`/`closeChangelogPublic()`, modal `#modal-changelog-public`) calls it with `filterChangelogForGeneral(APP_CHANGELOG)` and `{heading:false}` since the modal's own `<h3>` already provides the title.
 - When adding a new release entry: prepend it to `APP_CHANGELOG` (array is newest-first), update `APP_VERSION` to match, and judge each item's `admin` flag by who the change is actually relevant to — not by whether the *setting* lives on an admin screen (e.g. EmailJS notifications are admin-configured but the resulting emails land in general users' inboxes, so that kind of item is left general).
 - **Update notice (`maybeShowWhatsNew()`)**: the first time the app is opened after an update, a one-time popup (dynamic `.ov`/`.md`, `#whatsnew-ov`, built the same way as `plDialog`) shows what changed since the device last saw it. The seen release number lives in `localStorage` (`ce2_seenseq`, a plain number string) — device-local like `ce2_theme`/`ce2_viewmode`, not part of `D`, never cleared on logout; all reads/writes go through `try/catch` (`whatsNewMarkSeen()`) so a blocked/full localStorage just means the popup never appears rather than throwing.
