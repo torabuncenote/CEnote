@@ -3070,11 +3070,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
               <div class="pn" style="margin-bottom:8px">治療名を追加・変更・削除したとき、選択した登録ユーザーだけに通知します。メールには日付・変更種別・アプリへのリンクだけを記載します。</div>
               <div id="hd-treat-mail-cfg-form"></div>
             </div>
-            <div id="fcm-cfg-section" data-perm="admin" data-mode="ce">
-              <div class="pt"><span class="hm-sic" data-ic="bell"></span>Web Push設定（FCM）</div>
-              <div class="pn" style="margin-bottom:8px">Firebase Cloud Messaging でアプリを閉じていても担当割り当て通知をプッシュ配信できます。Firebase コンソール → プロジェクト設定 → Cloud Messaging から VAPIDキー（公開鍵）とサーバーキーを取得してください。</div>
-              <div id="fcm-cfg-form"></div>
-            </div>
             <!-- トップページの初期の並び（D.homeCfg.tiles）。個人の設定を持たない人にだけ効く。管理者だけ（デベロッパにも出さない） -->
             <div id="home-cfg-section" data-perm="admin">
               <div class="pt">トップページの初期の並び</div>
@@ -6726,6 +6721,9 @@ var APP_CHANGELOG = [
     { t:'new', d:'連絡表の上の方に「次の予定」を出しました。オペ・カテ・6MW・PSG外し・オンコールなど、これからの予定を3件ずつ表示し、押すとその欄へ移ります。「すべて」でその日の予定を全部見られます。入力は要りません（今ある記録から自動で並びます）。' },
     { t:'imp', d:'「タイムライン」のボタンと画面をなくしました（自動の流れは「次の予定」に移りました）。' },
     { t:'imp', admin:true, d:'マスタの「タイムラインのプリセット」をなくしました（手で予定を置く機能を使っていなかったため）。' }
+  ]},
+  { ver:'Ver.2026/11/30-182', date:'2026-11-30', title:'使っていない設定欄を整理しました', items:[
+    { t:'imp', admin:true, d:'マスタの「Web Push設定（FCM）」をなくしました（送る仕組みは止めてあり、設定もされていませんでした）。アプリ内のお知らせとメール通知はそのままです。' }
   ]},
   { ver:'Ver.2026/11/30-181', date:'2026-11-30', title:'人員配置管理の以前の画面をなくしました', items:[
     { t:'imp', d:'人員配置管理の「以前の画面に戻す」をなくし、新しい配置ボードだけにしました。以前の画面に切り替えていた端末も、新しい配置ボードで開きます（記録はそのままです）。' }
@@ -13934,7 +13932,7 @@ function renderDlyList() {
   if (_beEl) { _beEl.value = D.psgBannerEnd   || '08:30'; _beEl.disabled = !ok; }
   var _ofEl = document.getElementById('oc-flow-text');
   if (_ofEl) { if(!mstHasDraft('oc-flow-text')) _ofEl.value = D.ocFlow || ''; _ofEl.disabled = !can('mst'); }
-  renderEmailjsCfg(); renderHdTreatMailCfg(); renderFCMCfg(); renderAutoAssignModeSetting(); renderFeatCfg();
+  renderEmailjsCfg(); renderHdTreatMailCfg(); renderAutoAssignModeSetting(); renderFeatCfg();
   for (var i = 0; i < D.dly.length; i++) {
     var it = D.dly[i], text = dlyText(it), notif = dlyNotif(it);
     var el = document.createElement('div'); el.className = 'ri';
@@ -15345,7 +15343,6 @@ function mstEntryState(entry) {
     return (cfg.enabled?'🟢 有効':'🔴 無効（メールは送信されません）')+' · 送信先 '+count(cfg.recipientUids)+' 人';
   }
   if(el.id==='emailjs-cfg-section'){var c=D.emailjsCfg||{};return c.publicKey&&c.serviceId&&c.templateId?'接続設定済み':'接続未設定';}
-  if(el.id==='fcm-cfg-section') return (D.fcmCfg||{}).vapidKey?'接続設定あり':'接続未設定';
   var map={'dly-list':D.dly,'wdly-list':D.wd,'wd-dept-list':D.wdDepts,'dev-master-list':D.devMaster,'hd-dly-list':D.hdDly,
     'hd-wdly-list':D.hdWd,'ope-tree-list':D.opeTree,'cath-tree-list':D.cathTree,'sup-master-list':D.supMaster,
     'robo-master-list':D.roboLayouts,'ops-chk-master-list':['mw','psgOn','psgOff'].reduce(function(a,k){return a.concat(opsChkList(k));},[]),'hd-treat-list':D.hdTreatments,'duty-master-list':D.dutyCfgMaster,
@@ -15378,7 +15375,7 @@ function initMstNavigation() {
   nav.innerHTML='<button type="button" class="btn btn-g" onclick="mstBack()">← 一覧へ戻る</button><div class="mst-breadcrumb"></div>';
   nav.style.display='none';sp.prepend(nav);
   pane.addEventListener('input',function(ev){
-    var form=ev.target.closest('#emailjs-cfg-form,#hd-treat-mail-cfg-form,#fcm-cfg-form');
+    var form=ev.target.closest('#emailjs-cfg-form,#hd-treat-mail-cfg-form');
     if(form) form.dataset.mstDirty='1';
     if(ev.target.id==='oc-flow-text') ev.target.dataset.mstDirty='1';
   });
@@ -29573,17 +29570,8 @@ function sendFCMPush(targetUid, title, body) {
   /* アプリ内通知は別経路で継続する。Web Pushは安全な送信基盤ができるまで停止。 */
 }
 
-function renderFCMCfg() {
-  var sec = document.getElementById('fcm-cfg-section');
-  if (sec) sec.style.display = isAdmin ? '' : 'none';
-  var el = document.getElementById('fcm-cfg-form');
-  if (!el || !isAdmin || mstHasDraft('fcm-cfg-form')) return;
-  el.innerHTML = '<div class="pn">Web Pushは安全な送信鍵の保管先がないため停止中です。アプリ内通知は引き続き利用できます。旧送信鍵が設定されていた場合は、管理者の初回同期時に共有データから削除します。</div>';
-}
-
-function saveFCMCfg() {
-  return;
-}
+/* Web Push の設定欄（renderFCMCfg / saveFCMCfg）は 2026-11-30 に撤去した（送る仕組みは止めてあり、本番も未設定だった）。
+   D.fcmCfg はそのまま持ち回る（旧送信鍵の後始末と、バックアップの互換のため） */
 
 /* ===== 機能のオン・オフ（D.featCfg、管理者だけ。2026-11-23） =====
    既定はオン。オフにした機能だけ D.featCfg[名前] = false を持つ（featOn が読むときに補う） */
