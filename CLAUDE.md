@@ -413,7 +413,7 @@ Browser-held FCM server-key sending has been disabled (`sendFCMPush()` is inert;
   .es     — empty-state placeholder (shown when no page is selected)
 ```
 
-`pane-board`（掲示板）と `pane-sched`（🕒 タイムライン。旧⏰スケジュール）はどちらも元々サイドバーのタブだったが、タブに置いていると活用されないため連絡表ヘッダーのボタン（📢/⏰、`openBoardPanel()`/`openSchedPanel()`）から開くモーダルに変換済み——`.ov`/`.hd` トグルで開閉する `#board-panel-ov`/`#sched-panel-ov` が `<body>` 直下にあり、中身の要素 id（`#pane-board`、`#sched-title`/`#sched-tools`/`#sched-body`）は元のまま移設しているため `renderBoard()`/`renderSched()` は無改造で動く。`#pane-sched` は以前 `.sb` の内側にあり、スマホで `.sb` の `transform:translateX(-100%)` に巻き込まれて真っ白になる不具合を避ける防御コードが複数箇所に必要だったが、モーダル化によりその防御コードごと不要になった。
+`pane-board`（掲示板）は元々サイドバーのタブだったが、活用されないためモーダル（`#board-panel-ov`、`openBoardPanel()`）に変換済み。中の要素 id（`#pane-board`）は元のままなので `renderBoard()` は無改造で動く。いまはトップのタイルから開く。旧 `pane-sched`（タイムライン）は 2026-11-30 に撤去し、連絡表の「次の予定」に置き換えた（下の「次の予定」節）。
 
 Mobile (`max-width: 768px`): sidebar becomes a fixed full-screen overlay. **The top-left ☰ (`.hbg` → `togSB` → `toggleNavMenu`) no longer opens the sidebar** (2026-11-25, 本人: 押すとカレンダーが出るのは変): it shows a small menu over the current screen listing 「連絡表（開いている日）」 plus every visible `.stabs` tab (copied from the DOM, so `updateTabVisibility` still decides what shows). The old sidebar toggle is kept as `togSBLegacy` and is not called. `#pane-assign` is a `position:fixed` full-screen overlay on mobile.
 
@@ -451,7 +451,7 @@ CSVは対象を持つサブタブにだけ出す：担当表は `at` のみ（�
 
 アプリを開くと最初に出る画面。大きいタイル（線のアイコン・名前・一言・右上に赤い未読の数）を2列に並べ、押すとその機能を開く。左のメニューは「🏠 トップ／🗂 すべての機能／⚙ 設定」と管理者用のタブだけにした（他の機能のタブボタンは `.stab-off` で隠すだけで残す。Tab Visibility 節）。
 
-- **機能の一覧は `HOME_FEATS` が唯一の正本**（`{id, g:グループ, i:アイコン名, c:色, n, d:一言の既定, tab?, p?}`、グループは `HOME_GROUPS`。`p` は入っているまとめのid）。トップのタイル・すべての機能・管理者の初期設定がすべてこれを読む。**機能を開く処理は `homeOpen(id)` の1か所**（`today` は `homeOpenToday()`＝`swTab('cal')`→今日の連絡表を `openPage`、無ければ作れる人に `openNM`／作れない人に知らせる。`duty`/`help` は まとめ（下記）＝`swTab(homeSetLast(id))`。`my`/`perf` は `swTab('assign')`→`swSubTab`。`board` はモーダル。`sched`/`tablet` は開いている日（無ければ今日）の連絡表を開いてから `openSchedPanel()`／`openTabletPanel(ds)`。`docs` は `toggleDocsMenu()`）。機能を足すときは `HOME_FEATS` と `homeOpen` の両方。
+- **機能の一覧は `HOME_FEATS` が唯一の正本**（`{id, g:グループ, i:アイコン名, c:色, n, d:一言の既定, tab?, p?}`、グループは `HOME_GROUPS`。`p` は入っているまとめのid）。トップのタイル・すべての機能・管理者の初期設定がすべてこれを読む。**機能を開く処理は `homeOpen(id)` の1か所**（`today` は `homeOpenToday()`＝`swTab('cal')`→今日の連絡表を `openPage`、無ければ作れる人に `openNM`／作れない人に知らせる。`duty`/`help` は まとめ（下記）＝`swTab(homeSetLast(id))`。`my`/`perf` は `swTab('assign')`→`swSubTab`。`board` はモーダル。`tablet` は開いている日（無ければ今日）の連絡表を開いてから `openTabletPanel(ds)`。`docs` は `toggleDocsMenu()`）。機能を足すときは `HOME_FEATS` と `homeOpen` の両方。
 - **使えるかは `homeFeatOk(id)`**。管理者用（`tab` を持つもの）は `tab-{id}` の `style.display` をそのまま見る——**`updateTabVisibility` の判定を二重に持たない**ため。`my`/`perf` はサブタブのボタンが出ているか。
 - **並びの優先順位**：個人 `_homePref.home` → 管理者の `D.homeCfg.tiles` → `HOME_DEF`（既定の6つ：連絡表・カレンダー・勤務・担当・タスク・掲示板・メーカー連絡先。5つだと2列の最後が1つ余るので、連絡表ページのヘッダーから移った掲示板を足した）。読み出しは `homeList()`（知らない・重複idを除く）、画面に出す・個人設定として保存するのは `homeVisible()`（使えるものだけ）。個人の設定を初めて変えるときは、いま見えている `homeVisible()` から始める。**トップには最低1つ残す**（Firebase は空の配列を保存しないので、空にすると「設定なし＝初期に戻る」と区別できないため）。
 - **線のアイコンと見た目（絵文字はやめた、2026-11-25 本人「ダサい」）**：アイコンは Tabler Icons（MIT）3.19.0 の outline から使うものだけの中身を `HOME_ICONS`（名前→`<path …/>` の文字列）に埋め込み、`homeIcon(name, size)` が `<svg>` にして返す（外部の読み込みは増やさない。足すときは `curl -s https://unpkg.com/@tabler/icons@3.19.0/icons/outline/<名前>.svg` の中身を写す）。機能の色は `HOME_FEATS` の `c`（`ac/or/gr/pu/rd/gd/oc`＝アプリの意味色、`gy`＝グレー）で1つずつ固定し、CSS の `.hc-xx`（`--hc`）で当てる。並びで隣どうしが同じ色にならないように割り振ってあるので、機能を足すときも前後と違う色にする。見た目は個人の `style`：`'circle'`（既定。白いタイル＋機能の色の丸＋`--on-ac` の線）／`'tint'`（タイル全体を `color-mix(機能の色 12%, --sur)` で淡く塗る。ダークは濁らないよう17%。割合は `--hm-t1〜t3`）。`#home-body`・`#allfeat-body`・`#home-cfg-form` の `data-hs` で切り替え、アイコンの入れ物は `homeIc(f, kind)`（`t`＝タイル／`r`＝すべての機能の行／`s`＝マスタの行／`p`＝設定の見本）。色・影・枠は CSS 変数と `.hm-*`／`.af-*` に閉じている（タイルに影は付けない）。
@@ -555,7 +555,7 @@ All class names are abbreviated:
 | `wdSubProgress(ds, sid)` | `{locationName: doneDs}` map for a `subs`-bearing item, scanning only pages in `ds`'s calendar month (monthly reset) |
 | `renderWdDeptList()` / `addWdDept()` / `rmWdDept(i)` / `mvWdDept(i,d)` | `D.wdDepts` master list editor (add/reorder/remove) in the 曜日別業務 master section, gated by `can('wm')` |
 | `openWdSubsModal(i)` / `renderWdSubsModalBody(i)` / `addWdDeptFromModal(i)` / `saveWdSubs(i)` | Per-item department picker modal — checkboxes sourced from `D.wdDepts`; `addWdDeptFromModal` adds to the master inline without closing the modal |
-| `renderSched()` / `timelineEvents(ds)` / `tlFlowHTML(ds, evs)` / `tlLayoutAuto(list, nowM)` | タイムライン（旧スケジュール）の描画／自動の予定を集める唯一の入口（書き込まない）／流れの一覧／担当別で重なる自動の予定を横に並べる |
+| `timelineEvents(ds)` / `refreshFlowBox(ds)` / `flowBoxHTML(ds)` | 自動の予定を集める唯一の入口／連絡表の「次の予定」の描き直し・中身（書き込まない）／流れの一覧／担当別で重なる自動の予定を横に並べる |
 | `renderBoard()` / `postBoard()` / `postBoardReply()` | Bulletin board (also handles read-receipt marking, tag/resolved rendering, pin-expiry sort/cleanup, filter chips) |
 | `boardCats()` / `boardCatsForWrite()` / `boardCatOf(p)` / `boardCatName(id)` / `setBoardCat(c)` / `setBoardSearch(v)` | 掲示板のカテゴリ：マスタの読み出し／書き換え用／投稿のカテゴリ（以前の投稿は kind で読み替え）／表示名／チップ／検索（「掲示板のカテゴリ」節） |
 | `openBoardImpModal()` / `parseBoardBook(wb)` / `doBoardImport()` / `boardImpRemoveAll()` | CE長期申し送り（Excel）の取り込み（管理者だけ）／取り込んだ投稿をまとめて消す |
@@ -767,12 +767,12 @@ dat.placement = {
 | 対象 | CE | HD | アクセサ |
 |---|---|---|---|
 | 申し送り | `dat.memos` | `dat.hdMemos` | `memoKey()` / `memosOf(dat)` / `ensureMemos(dat)` |
-| スケジュール | `dat.schedule` | `dat.hdSchedule` | `schedKey()` / `schedOf(dat)` / `ensureSched(dat)` ＋ 列は `schedColumns(ds,dat)` |
+| スケジュール（撤去済み・データだけ） | `dat.schedule` | `dat.hdSchedule` | 画面からは使わない（2026-11-30） |
 | タブレット台帳 | `D.tablets` / `dat.tabletLogs` | `D.hdTablets` / `dat.hdTabletLogs` | `tabletMaster()` / `tabletLogsOf(dat)` / `ensureTabletLogs(dat)` |
 
 - **`hdMemos`／`hdSchedule` が無い既存データは全てCE扱い**になるので、移行処理は不要。
 - **読み取りは `*Of`、要素を足し引きするときは `ensure*` を使う。** `memosOf`/`schedOf` は `normArr` を通すため、Firebaseがオブジェクト形状で返したときには**正規化した別配列**を返す。その戻り値に対して `splice`/`push` しても元データは変わらないので、削除が効かない・移動すると移動元に残って二重になる、という形で壊れる（`delMemo`/`moveMemo` で実際に起きていた）。`ensure*` は `dat[k]` を実配列に置き換えてからその実体を返すので、破壊的操作はこちらを通すこと。
-- **`*Of` / `ensure*` アクセサは必ず `normArr(v)` を通す。** Firebaseは疎な配列をオブジェクトとして返すことがあり（`ensureStaffZone` で実害が出たのと同じ罠）、`Array.isArray` だけで判定して空配列に差し替えると**既存データを破壊する**。`renderSched` は開くたびに `ensureSched` を呼ぶため、その日のスケジュールが消える事故になる。
+- **`*Of` / `ensure*` アクセサは必ず `normArr(v)` を通す。** Firebaseは疎な配列をオブジェクトとして返すことがあり（`ensureStaffZone` で実害が出たのと同じ罠）、`Array.isArray` だけで判定して空配列に差し替えると**既存データを破壊する**。以前のタイムラインは開くたびに `ensureSched` を呼んでいたため、その日のスケジュールが消える事故になる。
 - **`schedImportDuties`（🔄 業務割当から取込）はCE専用。** 取り込み元の `dat.duties`/`getDutyCfg` がCEのデータなので、HD主観ではボタンを出さず実行側でも弾く（通すとCEの担当枠が `hdSchedule` に流れ込む）。
 - スケジュールのパネルは同じモーダルが主観で別スレッドを映すので、**見出しに主観を出す**（`🩺 CE|🩸 HD …のスケジュール`）。
 
@@ -958,16 +958,12 @@ Structure: `.ato#ato-wrap` > `#at-zoom-inner` > `#at-body` (table content).
 - Button clicks: ease-out cubic animation over 10 frames via `_atZoomAnimRAF`
 - `_atZoom` global tracks current zoom level (0.25–3)
 
-### タイムライン（旧 Schedule Timetable）
+### 次の予定（旧タイムライン、2026-11-30）
 
-ヘッダーの「🕒 タイムライン」ボタン（`openSchedPanel()`、パネル `#sched-panel-ov`、描画 `renderSched()`——id・関数名は旧スケジュールのまま）。上の切り替え（`_tlView`：`'flow'`|`'grid'`、`setTlView`。端末内の表示状態で `D` には入れない）で2画面を行き来する。
-
-- **自動の予定は `timelineEvents(ds)` が唯一の入口**。手で置いた予定（`schedOf(dat)`）に加え、タブレット貸出（両主観・台帳は主観ごと。前日以前からの未返却は `band:'carry'`）、CE主観だけオペ・カテ症例（`opsItemStartMin`。時刻にならない AMOC/PMOC/空欄は `band:'am'|'pm'|'tbd'`）・PSG外し（`tlIsPsgRemovalDay`、`psgBannerStart`〜`End`）・OC（`startTime`/`endTime`）・**通知時刻（`notif.enabled && notif.time`）を設定したチェック項目**を集める。**書き込みは一切しない**——元データを映すだけなので、直すのは元の症例行・タブレット画面。
-- **担当者が未入力のオペ・カテ症例は、その日のオペ担当枠／カテ担当枠の人に仮に振り分ける**（`assumed:true`、流れでは「（担当枠）」、担当別では斜線 `.sa-assumed`）。枠の照合は label の部分一致（`/オペ|OPE/i`・`/カテ/`）。症例行に担当者が入ればそちらが正で、仮の振り分けは消える。書き込みはしない。
-- **HDの流れは手入力とタブレット貸出だけになる。** HDのチェック（`D.hdDly`/`D.hdWd`、🔔欄を出していない）と特殊治療（`dat.hdCount.sp`）には時刻の欄が無いため。空のときは理由を表示する。HDにも流れを出したいなら、先に時刻の欄をデータに足すこと（時刻を推測して並べない）。
-- 流れ（`tlFlowHTML`）：時刻順、今日なら現在時刻の線（`.tl-now`）、絞り込み `_tlFilter`（すべて／自分＝`taskSelfName()`／未完了）。帯は先頭に「前日以前から貸出中」、末尾に「午前／午後（時刻未定）」「入室時間の入力なし」。
-- 担当別（従来の表）：縦軸 8:00–21:00・15分刻み・勤務者ごとの列。手で置くブロックは `D.pages[ds].schedule`（HDは `hdSchedule`）に `{ id, staff, label, start, end, color }`（分）で保存、本体ドラッグで移動・下端でリサイズ。**自動の予定は `.sched-auto`（`.sched-block` ではない・`pointer-events:none`）で重ねる**ので、`schedBindInteractions` の移動・削除・配置の対象にならない。担当者の列が無い予定は先頭の「全体」列（`.sched-allcol` / `.sched-alltrack`。`.sched-track` ではないので手のブロックの置き先にもならない）へ。同じ列で時間の重なる自動の予定は `tlLayoutAuto` が横に並べる（並べないと長い症例が他を隠す）。終わりの無い予定は種類ごとの目安の長さで点線（`.sa-open`）。
-- マスタの「🕒 タイムラインのプリセット」（`D.schedPresets`）は担当別で置くブロックの型。
+連絡表の進捗カードの下（HDはイベントの下）に「次の予定」を出す。今日はこれからの予定を `FLOW_SHOW`（3）件、他の日は「この日の予定」。「すべて（N件）」でその場に1日分を開く（`_flowOpen`、非永続）。行を押すとその欄へ飛ぶ（`FLOW_JUMP`、タブレットは `openTabletPanel`）。**手で入れる操作は無い。**
+- 中身は `timelineEvents(ds)` が唯一の入口（症例＝担当者が無ければその日のオペ／カテ担当枠の人を仮に `assumed`、6MW・PSG外し・OC・タブレット貸出と前日以前からの未返却・通知時刻付きのチェック）。書き込みはしない。並べるのは `flowEvents`、これからかの判定は `flowUpcoming`（終わりの時刻まで、無ければ始まりから30分。午前の帯は12時、午後は18時まで）。
+- 描き直しは `refreshFlowBox(ds)`：`updateCloseBar` の先頭（担当・症例・貸出の変更がすべて通る）と毎分の `checkTimeNotifs`。同じ中身なら触らない（`el._h`）。印刷では隠す。
+- 以前の「🕒 タイムライン」の小窓（流れ／担当別）・手で置く予定・マスタの「タイムラインのプリセット」は撤去した（10月以降、手で置いた日は0日）。`D.schedPresets` と `dat.schedule`／`dat.hdSchedule` は消さずに持ち回るだけ（`DEF_SCHED_PRESETS` は読み込みのため残す）。使用回数の `sched` は過去の分、トップの古いタイル `sched` は連絡表として読む（`HOME_ID_MAP`）。
 
 ### Checklist Items & Week-of-Month Filtering
 
@@ -1055,7 +1051,7 @@ D.shiftReqCfg = {}  // visibility:'self'|'count'|'all'、deadlines:{'YYYY-MM':'Y
 - **管理者の代理入力**：`<select id="srq-stf-sel">`（`D.stfHidden` でない `D.stf`）で対象スタッフを切り替え、`_srqAdminName`（非永続）に保持。自分以外を選んでいるときはヘッダーとポップアップの両方に「👤 代理で入力中」を出す。
 - **自分の解決は `taskSelfName()`**（表示名がスタッフ名と完全一致→その名前／なければ `D.stfLinks` で逆引き）。紐づいていない非管理者は入力欄自体を出さず理由を表示する。
 - **種類マスタ（`D.shiftReqCodes`）に改名ボタンは無い。** 過去の希望は文字列としてそのまま `D.shiftReq` に残るため、改名すると過去分の表記だけ食い違う（使用物品マスタ・術式マスタと同じ制約）。追加・削除・並べ替えのみで `D.wdDepts` と同じ形（`renderShiftReqCodeList`/`addShiftReqCode`/`rmShiftReqCode`/`mvShiftReqCode`、マスタタブ🎯担当・スケジュールグループの `data-perm="mst"` セクション）。色分け（カレンダー・マトリクス・凡例）はコード文字列自体をハッシュして `MK_PALETTE`（メーカー連絡先と共通の7色）から選ぶ（`srqCodeColor`）——新しい色は定義しない。
-- **`shiftReqCodes()` は空なら `D.shiftReqCodes` 自体を既定値で埋めてから返す**（`getSchedPresets()` と同じ流儀。`D.wdDepts` の素の `||[]` フォールバックとは違い、別配列を返すだけだと `rmShiftReqCode`/`mvShiftReqCode` の添字操作が実体の空配列に当たらず削除・並べ替えが効かなくなるため）。空にしても次回読み込み時に7種へ戻る——選択肢が0件だとタブ自体が使えなくなるための安全策で、`D.schedPresets` と同じ割り切り。
+- **`shiftReqCodes()` は空なら `D.shiftReqCodes` 自体を既定値で埋めてから返す**（旧 `getSchedPresets` と同じ流儀。`D.wdDepts` の素の `||[]` フォールバックとは違い、別配列を返すだけだと `rmShiftReqCode`/`mvShiftReqCode` の添字操作が実体の空配列に当たらず削除・並べ替えが効かなくなるため）。空にしても次回読み込み時に7種へ戻る——選択肢が0件だとタブ自体が使えなくなるための安全策で、`D.schedPresets` と同じ割り切り。
 - 種類の選択はマスタからのボタン選択のみで自由記述欄が無いため、`detectPHI` は通さない（メーカー担当者名・ヘルプ職員名と同じ判断）。
 - タブ追加は「Adding a top-level sidebar tab」の6箇所を通常どおり配線した。`D.shiftReq`/`D.shiftReqCodes`/`D.shiftReqCfg` は `/data` 全体の一部として届くため、`/tasks`/`/board` のような専用リスナーは無く、「表示中だけ再描画する専用リスナー」の項目は該当しない（タブを開くたび `renderShiftReq()` が最新の `D` から描き直す）。
 - **祝日（`D.holidayOv` / `jpHolidayName(ds)`）**：祝日判定の唯一の入口は `jpHolidayName(ds)`。元日・成人の日・建国記念の日・天皇誕生日・春分の日・昭和の日・憲法記念日・みどりの日・こどもの日・海の日・山の日・敬老の日・秋分の日・スポーツの日・文化の日・勤労感謝の日を計算し（`jpHolidayFixed(y)`）、振替休日（日曜と重なった祝日の直後の平日）と国民の休日（祝日に挟まれた平日）も加える（`jpHolidayCalc(y)`、年ごとに `_holidayCalcCache` でメモ化する純計算）。春分・秋分は天文学的な近似式（1980〜2099年向けの略算式）を使っており、2100年以降は係数がずれるため合わなくなる。**`D.holidayOv = {'YYYY-MM-DD':'名前'}` を `jpHolidayName` は必ず先に見る**——値が空文字ならその日を祝日から外す印、それ以外の文字列なら祝日名の上書き、または院内の創立記念日など計算に無い日の追加。マスタタブ🎯担当・スケジュールグループの「🎌 祝日」セクション（`data-perm="mst"`、両モード共通）から年ごとに一覧・追加・名前変更・除外・取り消しができる（`renderHolidayMaster`/`addHolidayOv`/`renameHolidayOv`/`excludeHolidayCalc`/`restoreHolidayCalc`）。**参照しているのは📝勤務希望タブと、共通業務の `hol_only`（祝日のみ）**——勤務希望はカレンダー（`renderShiftReqCal`）と管理者の全員一覧の日付見出し（`renderShiftReqMatrix`）を、どちらも日曜と同じ `var(--rd)` で塗り `title` に祝日名を入れる。共通業務の項目に `hol_only:true` があると `isDlyShownOnDate` が祝日（`jpHolidayName` が名前を返す日）以外で隠す（曜日のスキップ設定はその上で効く）。マスタの切り替えボタン（🎌祝日のみ）はHD共通業務（`renderHdDlyList` → `togHdDlyDay(i,'hol_only')`）にだけ置いている（休日加算のため）。**連絡表のカレンダー（`renderCal`）にはまだ適用していない。**

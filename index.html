@@ -496,6 +496,20 @@ body.pnav-kb #pnav-float{display:none!important}
 .pv-w{background:var(--or-bg);color:var(--or)}
 .pv-p{background:var(--gr-bg);color:var(--gr)}
 .dash-chip{cursor:pointer}
+.flow-box{background:var(--sur);border:1px solid var(--bdr);border-radius:var(--r);padding:8px 12px;margin:0 0 12px}
+.flow-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+.flow-ttl{font-size:12px;font-weight:700;color:var(--txt2);display:inline-flex;align-items:center;gap:4px}
+.flow-all{background:none;border:none;color:var(--ac);font-size:12px;font-weight:600;cursor:pointer;padding:4px 0;font-family:inherit}
+.flow-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 0;border:none;border-top:1px solid var(--bdr);background:none;font-family:inherit;color:var(--txt);text-align:left;cursor:pointer}
+.flow-row.dim{opacity:.45}
+.flow-tm{font-size:13px;font-weight:700;min-width:44px;flex-shrink:0}
+.flow-k{font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;flex-shrink:0;background:var(--sur2);color:var(--txt2)}
+.fk-ope{background:var(--pu-bg);color:var(--pu)}.fk-cath{background:var(--or-bg);color:var(--or)}.fk-oc{background:var(--oc-bg);color:var(--oc)}.fk-tab{background:var(--gr-bg);color:var(--gr)}.fk-mw{background:var(--rd-bg);color:var(--rd)}.fk-psg{background:var(--gd-bg);color:var(--gd)}
+.flow-nm{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flow-nm small{margin-left:6px;font-size:11px;color:var(--txt3)}
+.flow-who{font-size:11px;color:var(--txt2);white-space:nowrap;flex-shrink:0;max-width:34%;overflow:hidden;text-overflow:ellipsis}
+.flow-none{font-size:12px;color:var(--txt3);padding:6px 0 2px;border-top:1px solid var(--bdr)}
+@media print{.flow-box{display:none!important}}
 .dash-chip:hover{opacity:.75}
 .dash-warn{color:var(--rd)}
 .dash-muted{color:var(--txt3)}
@@ -2851,26 +2865,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
                 <div style="font-size:10px;color:var(--txt3);margin-top:2px">空欄の場合はデフォルト（フリー・PSG解析・自由記述）を使用</div>
               </div>
             </div>
-            <div data-perm="mst" data-mode="ce">
-              <div class="pt"><span class="hm-sic" data-ic="clock"></span>タイムラインのプリセット</div>
-              <div class="pn" style="margin-bottom:8px">タイムラインの「担当別」で置く業務ブロックのプリセットを管理します。</div>
-              <div class="rl" id="sched-preset-list"></div>
-              <div class="ar" id="sched-preset-ar" style="flex-wrap:wrap;gap:6px">
-                <input type="text" id="in-sp-label" placeholder="プリセット名…" style="flex:1;min-width:100px">
-                <select id="in-sp-color" style="border:1.5px solid var(--bdr);border-radius:var(--rs);padding:6px 8px;font-size:12px">
-                  <option value="o">🟠 OPE</option>
-                  <option value="c">🔵 カテ</option>
-                  <option value="g">🟢 透析</option>
-                  <option value="ac">🩵 病棟</option>
-                  <option value="pu">🟣 機器</option>
-                  <option value="gd">🟡 会議</option>
-                  <option value="gray">⚪ その他</option>
-                  <option value="rd">🔴 注意</option>
-                </select>
-                <input type="number" id="in-sp-dur" placeholder="分" min="15" step="15" value="60" style="width:68px;border:1.5px solid var(--bdr);border-radius:var(--rs);padding:6px 8px;font-size:12px">
-                <button onclick="addSchedPreset()">追加</button>
-              </div>
-            </div>
             <div id="auto-assign-mode-cfg" data-perm="admin" data-mode="ce">
               <div class="pt"><span class="hm-sic" data-ic="dice-3"></span>月次自動割り当てモード</div>
               <div id="auto-assign-mode-form"></div>
@@ -3451,23 +3445,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
   <div class="cbar-detail" id="cbar-detail" style="display:none"></div>
 </div>
 
-<!-- スケジュールパネル。サイドバーのタブは廃止し、連絡表ヘッダーの⏰ボタンから開く。
-     #sched-title/#sched-tools/#sched-body の中身と id は元のまま移設しているので
-     renderSched()/schedImportDuties()/schedClear() は無改造で動く -->
-<div class="ov hd" id="sched-panel-ov" onclick="if(event.target===this)closeSchedPanel()">
-  <div class="md" id="sched-panel-md" style="max-width:900px;width:100%;height:calc(85vh / var(--ui-zoom,1));display:flex;flex-direction:column;padding:0;overflow:hidden">
-    <div class="sched-head" style="padding:12px 16px;margin-bottom:0;border-bottom:1px solid var(--bdr);flex-shrink:0">
-      <div class="sched-title" id="sched-title"><span class="hm-sic" data-ic="clock"></span>タイムライン</div>
-      <div class="sched-tools" id="sched-tools"></div>
-      <button class="btn btn-g btn-sm" onclick="closeSchedPanel()">✕</button>
-    </div>
-    <div style="flex:1;min-height:0;overflow-y:auto">
-      <div class="sched-wrap">
-        <div id="sched-body"></div>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- 1ヶ月生成 -->
 <!-- 掲示板パネル。サイドバーのタブは廃止し、連絡表ヘッダーの📢ボタンから開く。
@@ -6735,11 +6712,16 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/11/30-182';
+var APP_VERSION = 'Ver.2026/11/30-183';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/11/30-183', date:'2026-11-30', title:'連絡表に「次の予定」を出しました', items:[
+    { t:'new', d:'連絡表の上の方に「次の予定」を出しました。オペ・カテ・6MW・PSG外し・オンコールなど、これからの予定を3件ずつ表示し、押すとその欄へ移ります。「すべて」でその日の予定を全部見られます。入力は要りません（今ある記録から自動で並びます）。' },
+    { t:'imp', d:'「タイムライン」のボタンと画面をなくしました（自動の流れは「次の予定」に移りました）。' },
+    { t:'imp', admin:true, d:'マスタの「タイムラインのプリセット」をなくしました（手で予定を置く機能を使っていなかったため）。' }
+  ]},
   { ver:'Ver.2026/11/30-182', date:'2026-11-30', title:'使っていない設定欄を整理しました', items:[
     { t:'imp', admin:true, d:'マスタの「Web Push設定（FCM）」をなくしました（送る仕組みは止めてあり、設定もされていませんでした）。アプリ内のお知らせとメール通知はそのままです。' }
   ]},
@@ -13180,6 +13162,7 @@ function closeItems(ds) {
 /* バー本体の表示更新。updateOpsHeader(ds)/updateTabletBtnBadge(ds) と同じ場所（呼び出し元）から呼ぶ。
    ds が未指定・該当ページ無しのときはバーごと非表示にする（日ページを開いているときだけ表示） */
 function updateCloseBar(ds) {
+  if (ds) refreshFlowBox(ds);
   updatePnavFloat(ds);
   refreshDutyReqBox(ds); /* 担当の割り当て経路はすべてここを通るので、希望の「叶った」もここで追随させる */
   var bar = document.getElementById('cbar'); if (!bar) return;
@@ -13819,10 +13802,6 @@ function confirmEditModal() {
       D.dutyCfgMaster[state.index].roleOpts=newOpts.length?newOpts:['フリー','PSG解析','自由記述'];
     }
     renderDutyMasterList(); saveD();
-  } else if (state.type === 'schedPreset') {
-    if(!can('dm'))return;
-    getSchedPresets()[state.index].label=newValue; renderSchedPresetList(); saveD();
-    if(curDs) renderSched();
   }
 
   closeEditModal();
@@ -15367,7 +15346,7 @@ function mstEntryState(entry) {
   var map={'dly-list':D.dly,'wdly-list':D.wd,'wd-dept-list':D.wdDepts,'dev-master-list':D.devMaster,'hd-dly-list':D.hdDly,
     'hd-wdly-list':D.hdWd,'ope-tree-list':D.opeTree,'cath-tree-list':D.cathTree,'sup-master-list':D.supMaster,
     'robo-master-list':D.roboLayouts,'ops-chk-master-list':['mw','psgOn','psgOff'].reduce(function(a,k){return a.concat(opsChkList(k));},[]),'hd-treat-list':D.hdTreatments,'duty-master-list':D.dutyCfgMaster,
-    'sched-preset-list':D.schedPresets,'board-cat-list':boardCats(),'sr-cat-list':srCats(),'srq-code-list':D.shiftReqCodes,'tablet-master-list':D.tablets,
+    'board-cat-list':boardCats(),'sr-cat-list':srCats(),'srq-code-list':D.shiftReqCodes,'tablet-master-list':D.tablets,
     'hd-tablet-master-list':D.hdTablets,'edu-ope-tree-list':D.opeTree,'edu-cath-tree-list':D.cathTree,
     'edu-hd-treat-list':D.hdTreatments,'edu-item-list-ward':(D.eduItems||{}).ward,
     'edu-item-list-device':(D.eduItems||{}).device,'edu-item-list-hd':(D.eduItems||{}).hd,'hn-edu-item-list':hnEduItems()};
@@ -16681,7 +16660,6 @@ function togLk(id, v) {
   }
   saveD(); renderLockList(); renderStfList(); renderPhsList(); renderTabletList(); renderDlyList(); renderWdlyList(); renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList();
   if(curDs&&D.pages[curDs])safeRenderPage();
-  var sov=document.getElementById('sched-panel-ov'); if(sov&&!sov.classList.contains('hd')) renderSched();
 }
 
 /* ===== 本院の勤務（/honin/{YYYY-MM}）=====
@@ -18749,9 +18727,6 @@ function openPage(ds) {
   if (prev !== ds || !document.getElementById('main').querySelector('.pt2')) {
     renderPage(ds);
   }
-  /* スケジュールパネルが開いている場合は選択日のタイムテーブルを更新 */
-  var sov=document.getElementById('sched-panel-ov');
-  if(sov && !sov.classList.contains('hd')) renderSched();
   /* スマホでは日付選択後にサイドバーを閉じて連絡表を見せる */
   if(window.innerWidth<=768){
     /* 担当表の全画面paneが表示中なら、まず正規に閉じてmainを表示する。
@@ -22251,7 +22226,6 @@ function renderPage(ds) {
   /* 掲示板のボタンは外した（2026-11-29 本人：トップページのタイルから開く） */
   /* サイドバーのタブに置いていると活用されないため、タブレット・掲示板と同じ並びで
      連絡表ヘッダーから直接開けるようにする（サイドバー側のスケジュールタブは廃止） */
-  h+='<button class="btn btn-g btn-sm" id="sched-btn" onclick="openSchedPanel()" title="タイムラインを開く">'+ico('clock')+'<span class="hd-btn-text"> タイムライン</span></button>';
   h+=pageNavTodayBtnHTML('btn btn-sm pnav-today-m');
   h+='<button class="btn btn-g btn-sm print-btn" onclick="window.print()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
   h+='<button class="btn btn-g btn-sm paper-btn" onclick="openPaperSheet(curDs)" title="停電・回線断のときに紙で使う様式を印刷">'+ico('file-text')+'<span class="hd-btn-text"> 紙用</span></button>';
@@ -22283,6 +22257,7 @@ function renderPage(ds) {
   var _memoUndone = memosOf(dat).filter(function(m){return !m.done;}).length;
   h+='<div class="pr dash-chip" onclick="dashJump(\'#memo-list\')" title="申し送りへジャンプ"><span class="pl">'+ico('message-2', 13)+' 申し送り</span><span class="pv'+(_memoUndone?'':' dash-muted')+'">'+_memoUndone+'件</span></div>';
   h+='</div>';
+  h+='<div class="flow-box" id="flow-box" data-ds="'+ds+'" style="display:none"></div>'; /* 次の予定（refreshFlowBox が中身を描く） */
   if(adminLike()&&!dat.ocAlertSeen){var al=ocAlertFor(ds);if(al)h+='<div class="oc-alert-banner">' + ico('alert-triangle', 14) + ' <strong>'+escH(al.staff||'担当者')+'</strong> さん前日'+escH(ocKindLabel(al.kind))+'：<strong>'+escH(al.rule.label)+'</strong>（退勤 '+escH(al.endTime)+'　'+escH(fmtJ(al.sourceDs))+'）<button class="btn btn-sm btn-g" style="float:right;margin-top:-2px" onclick="dismissOcAlert(\''+ds+'\')">確認済み ✕</button></div>';}
 
   /* 人員配置管理：CE/HDを1枚にまとめた配置盤（renderPlacementBoard が中身を描く）。
@@ -24914,7 +24889,6 @@ function renderPageHD(ds) {
   var _tblOut = tabletUnreturnedCount(ds);
   h += '<button class="btn btn-g btn-sm" id="tablet-btn" onclick="openTabletPanel(\'' + ds + '\')" title="タブレット貸出・返却">'+ico('device-tablet')+'<span class="hd-btn-text"> タブレット</span><span id="tablet-btn-badge" class="tbl-badge"' + (_tblOut ? '' : ' style="display:none"') + '>' + _tblOut + '</span></button>';
   /* 掲示板のボタンは外した（2026-11-29 本人：トップページのタイルから開く） */
-  h += '<button class="btn btn-g btn-sm" id="sched-btn" onclick="openSchedPanel()" title="タイムラインを開く">'+ico('clock')+'<span class="hd-btn-text"> タイムライン</span></button>';
   h += pageNavTodayBtnHTML('btn btn-sm pnav-today-m');
   h += '<button class="btn btn-g btn-sm print-btn" onclick="window.print()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
   h += '<button class="btn btn-g btn-sm paper-btn" onclick="openPaperSheet(curDs)" title="停電・回線断のときに紙で使う様式を印刷">'+ico('file-text')+'<span class="hd-btn-text"> 紙用</span></button>';
@@ -24926,6 +24900,7 @@ function renderPageHD(ds) {
   var pageEvts = (dat.events || []);
   for (var ei = 0; ei < pageEvts.length; ei++) { if (allEvts.indexOf(pageEvts[ei]) === -1) allEvts.push(pageEvts[ei]); }
   h += evtAreaHTML(ds, dat, allEvts);
+  h += '<div class="flow-box" id="flow-box" data-ds="' + ds + '" style="display:none"></div>'; /* 次の予定（タブレット貸出など。refreshFlowBox） */
 
   /* 前日の緊急透析で遅くなった人の翌日の出勤ルール（CEのオンコールの帯と同じ。管理者向け） */
   if (adminLike() && !dat.hdEmAlertSeen) {
@@ -29207,6 +29182,7 @@ function dismissOcAlert(ds) {
 var _notifFired = {}; /* 当日発火済みの通知をキャッシュ（key="ds:text"） */
 function checkTimeNotifs() {
   if (!currentUser) return;
+  var _fb = document.getElementById('flow-box'); if (_fb) refreshFlowBox(_fb.getAttribute('data-ds')); /* 次の予定は時刻で入れ替わるので毎分見直す */
   var now = new Date();
   var ds = toDS(now);
   var hhmm = pad(now.getHours()) + ':' + pad(now.getMinutes());
@@ -31482,14 +31458,8 @@ function exportAtCsv() {
   URL.revokeObjectURL(url);
 }
 
-/* ===== スケジュール（タイムテーブル） ===== */
-var SCHED_START=480, SCHED_END=1260, SCHED_SLOT=15, SCHED_PXMIN=1.2; /* 8:00〜21:00 / 15分刻み / 1分=1.2px */
-/* ポインタ座標から分を出すときだけ、文字サイズの zoom で割り戻す。
-   スケジュールは .md（zoom:var(--ui-zoom)）の中なので、clientY/getBoundingClientRect は
-   zoom 済みの実ピクセル、SCHED_PXMIN は要素ローカルのCSSピクセル基準——そのまま割ると
-   拡大率ぶんズレる（特大で12:00を押すと13:12に置かれる）。
-   分→px（top/height の算出）は要素ローカルのままでよいので SCHED_PXMIN を直接使う。 */
-function schedMinFromPx(px){ return px / (SCHED_PXMIN * uiZoom()); }
+/* ===== 1日の流れの元になる予定（2026-11-30 タイムラインの小窓と手で置く予定を撤去し、連絡表の「次の予定」へ） =====
+   DEF_SCHED_PRESETS は D.schedPresets の読み込みで使うので残す（データは持ち回るだけで、画面からはもう使わない） */
 var DEF_SCHED_PRESETS=[
   {label:'OPE立会い',  color:'o',   dur:120},
   {label:'カテ立会い', color:'c',   dur:90},
@@ -31500,140 +31470,15 @@ var DEF_SCHED_PRESETS=[
   {label:'休憩',       color:'gray',dur:60},
   {label:'その他…',    color:'rd',  dur:60, custom:true}
 ];
-var _schedSelPreset=null; /* タップで選択中のプリセット */
-
-function getSchedPresets(){ if(!D.schedPresets||!D.schedPresets.length) D.schedPresets=JSON.parse(JSON.stringify(DEF_SCHED_PRESETS)); return D.schedPresets; }
-
-/* ===== スケジュールプリセットマスタ編集 ===== */
-var SP_COLOR_LABELS={o:'OPE',c:'カテ',g:'透析',ac:'病棟',pu:'機器',gd:'会議',gray:'その他',rd:'注意'};
-function renderSchedPresetList(){
-  var el=document.getElementById('sched-preset-list'); if(!el) return;
-  var ok=can('dm'); /* 業務マスタ権限で管理 */
-  var ps=getSchedPresets(); el.innerHTML='';
-  if(!ps.length){el.innerHTML='<p class="cle">プリセットがありません</p>';return;}
-  for(var i=0;i<ps.length;i++){
-    var p=ps[i];
-    var colorVar='--'+(p.color==='o'?'or':p.color==='c'?'oc':p.color==='g'?'gr':p.color==='gray'?'txt3':p.color);
-    var dot='<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var('+colorVar+');flex-shrink:0"></span>';
-    var div=document.createElement('div'); div.className='ri';
-    var btns=ok?((!p.custom?'<button class="re2" onclick="editSchedPreset('+i+')">' + ico('pencil', 14) + '</button>':'')+'<button class="ru" onclick="mvSchedPreset('+i+',-1)">↑</button><button class="rdw" onclick="mvSchedPreset('+i+',1)">↓</button><button class="rd2" onclick="rmSchedPreset('+i+')">×</button>'):'';
-    var info=dot+' <span class="rn" style="font-size:11px;flex:1">'+escH(p.label)+(p.custom?'':' <span style="font-size:10px;color:var(--txt3)">'+p.dur+'分</span>')+'</span>';
-    div.innerHTML='<div style="display:flex;align-items:center;gap:6px;width:100%">'+info+btns+'</div>';
-    el.appendChild(div);
-  }
-  var ar=document.getElementById('sched-preset-ar'); if(ar) ar.style.display=ok?'flex':'none';
-}
-function addSchedPreset(){
-  if(!can('mst'))return;
-  var label=document.getElementById('in-sp-label').value.trim();
-  if(!label){toast('プリセット名を入力してください', 'warn');return;}
-  var color=document.getElementById('in-sp-color').value;
-  var dur=parseInt(document.getElementById('in-sp-dur').value)||60;
-  getSchedPresets().push({label:label,color:color,dur:dur});
-  document.getElementById('in-sp-label').value='';
-  renderSchedPresetList(); saveD();
-  if(curDs) renderSched();
-  document.getElementById('in-sp-label').focus();
-}
-function rmSchedPreset(i){
-  if(!can('mst'))return;
-  var ps=getSchedPresets();
-  if(!confirm('「'+ps[i].label+'」を削除しますか？'))return;
-  ps.splice(i,1); _schedSelPreset=null;
-  renderSchedPresetList(); saveD();
-  if(curDs) renderSched();
-}
-function mvSchedPreset(i,d){
-  if(!can('mst'))return;
-  var ps=getSchedPresets(); var j=i+d;
-  if(j<0||j>=ps.length)return;
-  var t=ps[i];ps[i]=ps[j];ps[j]=t; _schedSelPreset=null;
-  renderSchedPresetList(); saveD();
-  if(curDs) renderSched();
-}
-function editSchedPreset(i){
-  if(!can('mst'))return;
-  var ps=getSchedPresets(); var p=ps[i];
-  _editModalState={type:'schedPreset',index:i};
-  document.getElementById('edit-item-title').innerHTML=ico('clock', 14) + ' プリセット名を編集';
-  var inp=document.getElementById('edit-item-input'); inp.value=p.label; inp.style.minHeight='40px';
-  document.getElementById('modal-edit-item').classList.remove('hd'); inp.focus(); inp.select();
-}
-
 function schedMinToHM(m){ return pad(Math.floor(m/60))+':'+pad(m%60); }
-function schedSnap(m){ m=Math.round(m/SCHED_SLOT)*SCHED_SLOT; return Math.max(SCHED_START,Math.min(SCHED_END,m)); }
-function schedColorOf(c){ return 'sb-'+(c||'ac'); }
-
-/* 連絡表ページの duties から既定ブロックを生成（時間未定なので既定枠を置く） */
-function schedDefForDuty(label){
-  var l=label||'';
-  if(/OPE.*サブ|サブ.*OPE/.test(l)) return {color:'o',  start:9*60,  dur:120};
-  if(/OPE/.test(l))                 return {color:'o',  start:9*60,  dur:180};
-  if(/カテ.*サブ|サブ.*カテ/.test(l))return {color:'c', start:9*60,  dur:90};
-  if(/カテ/.test(l))                return {color:'c',  start:9*60,  dur:120};
-  if(/病棟|ward/i.test(l))          return {color:'ac', start:8*60+30,dur:120};
-  if(/機器|device|点検|ME/i.test(l))return {color:'pu', start:13*60, dur:120};
-  return {color:'gd', start:9*60, dur:60};
-}
-
-/* ===== CE/HDでスケジュールを分ける =====
-   CEのタイムテーブル（オペ・カテの動き）とHDのそれ（透析の回転）は別物なので、
-   保存先も列に並べる人も分ける。申し送り・タブレット台帳と同じアクセサ方式。 */
-function schedKey(){ return _viewMode === 'hd' ? 'hdSchedule' : 'schedule'; }
-function schedOf(dat){ var k=schedKey(); return dat ? normArr(dat[k]) : []; }
-function ensureSched(dat){ var k=schedKey(); if(!Array.isArray(dat[k])) dat[k]=normArr(dat[k]); return dat[k]; }
-/* タイムテーブルの列に並べる人。CE主観は当日のCE勤務者＋OC＋担当枠の割当、
-   HD主観は当日のHD勤務者（buildHdRoster 経由なので担当表での差し替えも反映される）。 */
-function schedColumns(ds, dat){
-  var staff=[];
-  if (_viewMode === 'hd') {
-    buildHdRoster(ds).forEach(function(r){
-      if (r.name && !staff.some(function(x){return x.name===r.name;})) staff.push({name:r.name, oc:false, role:r.role});
-    });
-    return staff;
-  }
-  var si=getShiftForDay(ds);
-  si.ce.forEach(function(c){ staff.push({name:c.name,oc:false}); });
-  si.oc.forEach(function(o){ if(!staff.some(function(x){return x.name===o.name;})) staff.push({name:o.name,oc:true}); });
-  /* シフト表未取込のとき、担当カードの割当スタッフを列として補完する。
-     すでにシフト由来で列がある人は重複しない。 */
-  if(dat.duties){
-    var cfg=getDutyCfg(dat);
-    for(var di=0;di<cfg.length;di++){
-      var dname=dat.duties[cfg[di].id];
-      if(dname && !staff.some(function(x){return x.name===dname;})) staff.push({name:dname,oc:false});
-    }
-  }
-  return staff;
-}
-/* ===== タイムライン（旧スケジュール） =====
-   ヘッダーの🕒ボタンで開くパネル。「流れ」（時刻順の一覧）と「担当別」（勤務者の列に並べた表＝旧スケジュール）を
-   切り替える。どちらも timelineEvents(ds) だけを読み、症例・貸出などを「自動の予定」として重ねる。
-   自動の予定は元データ（症例行・貸出記録…）を映しているだけで、ここからは一切書き込まない——
-   直すときは元の欄で直す。手で置く予定は従来どおり schedOf(dat) に保存する。 */
-var _tlView = 'flow';   /* 'flow' | 'grid'（端末内だけの表示状態。D には入れない） */
-var _tlFilter = 'all';  /* 流れの絞り込み 'all' | 'mine' | 'open' */
-function setTlView(v){ _tlView = (v === 'grid') ? 'grid' : 'flow'; renderSched(); }
-function setTlFilter(f){ _tlFilter = f; renderSched(); }
 function tlHM(m){ return schedMinToHM(Math.max(0, Math.min(1439, m))); }
-/* 前日にPSGを付けていれば、今日はPSG外しの日（buildDG・updateOpsHeader と同じ判定） */
 function tlIsPsgRemovalDay(ds){
   var p = D.pages[getPrevDs(ds)];
   return !!(p && ((p.ops_cards && p.ops_cards.indexOf('psg') !== -1) || (p.ops && p.ops.psg_on)));
 }
-/* その日の「時刻を持つ業務」を集める唯一の入口（流れ・担当別の両方がこれを読む。書き込みはしない）。
-   返す形：{kind, kl, title, sub, staff[], start?, end?, band?, done, cancel, open, manual}
-   - 手で置いた予定（schedOf）……両主観
-   - タブレット貸出……両主観（台帳は主観ごと）。前日以前から借りたままの分は band:'carry'
-   - オペ・カテ症例（入室時間）・PSG外し・OC・通知時刻つきチェック……CE主観だけ
-     （HDのチェック・特殊治療には時刻の欄が無いので、HDの流れは手入力と貸出だけになる）
-   - 入室時間が時刻にならない症例（AMOC/PMOC/空欄）は band:'am'|'pm'|'tbd' にして末尾の帯へ */
 function timelineEvents(ds){
   var dat = D.pages[ds]; if (!dat) return [];
   var out = [], ce = (_viewMode !== 'hd');
-  schedOf(dat).forEach(function(b){
-    out.push({kind:'man', kl:'', title:b.label || '予定', staff:b.staff ? [b.staff] : [], start:b.start, end:b.end, done:false, manual:true});
-  });
   tabletLogsOf(dat).forEach(function(l){
     var ret = tabletIsReturned(l), crossed = tabletCrossed(l, ds);
     out.push({kind:'tab', kl:'貸出', title:'タブレット '+(l.tablet||''), staff:l.borrower ? [l.borrower] : [],
@@ -31698,364 +31543,63 @@ function timelineEvents(ds){
   });
   return out;
 }
-function tlSubText(e){
-  if (e.sub != null && e.sub !== '') return e.sub;
-  var s = e.staff.join('・') + (e.assumed ? '（担当枠）' : '');
-  if (e.start != null && e.end != null && e.end > e.start) s += (s ? '・' : '') + '〜' + tlHM(e.end);
-  if (e.cancel) s += (s ? '・' : '') + '中止';
-  else if (e.done && (e.kind === 'ope' || e.kind === 'cath')) s += (s ? '・' : '') + '終了';
-  return s;
+
+/* ===== 連絡表の「次の予定」（2026-11-30。タイムラインの小窓の代わり） =====
+   進捗カードの下に、これからの予定を3件だけ出す（今日）。押すとその欄へ飛ぶ。「すべて」でその場に1日分を開く。
+   元は timelineEvents(ds)（症例・6MW・PSG外し・OC・タブレット・時刻付きのチェック）で、手で入れる操作は無い。
+   描き直しは updateCloseBar から（担当・症例・貸出などの変更がすべてそこを通る）と、毎分の checkTimeNotifs から */
+var _flowOpen = false;
+var FLOW_SHOW = 3;
+var FLOW_BAND = { carry:'前日から', am:'午前', pm:'午後', tbd:'時刻未定' };
+var FLOW_JUMP = { ope:'#ops-card-ope', cath:'#ops-card-cath', mw:'#ops-card-mw', psg:'#ops-card-psg', oc:'.oc-card', chk:'.clg' };
+function flowEvents(ds) {
+  var evs = timelineEvents(ds).filter(function(e){ return !e.cancel; });
+  var rank = function(e){ return e.band === 'carry' ? -1 : (e.band === 'am' ? 690 : e.band === 'pm' ? 1020 : e.band === 'tbd' ? 1500 : e.start || 0); };
+  return evs.sort(function(a, b){ return rank(a) - rank(b); });
 }
-function tlEventHTML(e, withTime){
-  var cls = 'tl-ev k-' + e.kind + (e.done ? ' done' : '') + (e.cancel ? ' cancel' : '') + (e.open ? ' open' : '');
-  var sub = tlSubText(e);
-  return '<div class="' + cls + '">' + (withTime ? '<span class="tl-tm">' + tlHM(e.start) + '</span>' : '') + '<span class="tl-dot"></span>'
-    + '<div class="tl-tt">' + (e.kl ? '<span class="tl-kd">' + escH(e.kl) + '</span>' : '') + escH(e.title)
-    + (e.manual ? '<span class="tl-man">手入力</span>' : '') + '</div>'
-    + (sub ? '<div class="tl-sub">' + escH(sub) + '</div>' : '') + '</div>';
+/* これからの予定か（今日）。終わりの時刻があればそれまで、無ければ始まりから30分。午前・午後の帯は昼・夕方まで */
+function flowUpcoming(e, now) {
+  if (e.done) return false;
+  if (e.open) return true; /* 返していないタブレットは返すまで「まだ」 */
+  if (e.band === 'carry' || e.band === 'tbd') return true;
+  if (e.band === 'am') return now < 720;
+  if (e.band === 'pm') return now < 1080;
+  var end = (e.end != null && e.end > (e.start || 0)) ? e.end : (e.start || 0) + 30;
+  return end > now;
 }
-function tlFlowHTML(ds, evs){
-  var self = taskSelfName();
-  var list = evs.filter(function(e){
-    if (_tlFilter === 'mine') return !!self && e.staff.indexOf(self) !== -1;
-    if (_tlFilter === 'open') return !e.done && !e.cancel;
-    return true;
-  });
-  var h = '<div class="tl-filt">';
-  [['all','すべて'],['mine','自分'],['open','未完了']].forEach(function(f){
-    h += '<button class="' + (_tlFilter === f[0] ? 'on' : '') + '" onclick="setTlFilter(\'' + f[0] + '\')">' + f[1] + '</button>';
-  });
-  h += '</div>';
-  if (_tlFilter === 'mine' && !self) return h + '<div class="sched-empty">アカウントがスタッフ名に紐づいていないため、「自分」で絞り込めません。</div>';
-  if (!list.length) {
-    return h + '<div class="sched-empty">' + ico('clock', 14) + ' ' + (_tlFilter === 'all' ? 'この日は時刻のある予定がありません。' : '該当する予定はありません。')
-      + (_tlFilter === 'all' ? '<br>「担当別」で予定を置くと、ここにも並びます。' + (_viewMode === 'hd' ? '<br>（HDのチェックや特殊治療には時刻の欄が無いため、ここには並びません）' : '') : '') + '</div>';
-  }
-  var carry = list.filter(function(e){ return e.band === 'carry'; });
-  var timed = list.filter(function(e){ return e.start != null; }).sort(function(a, b){ return a.start - b.start; });
-  var nowM = (ds === toDS(new Date())) ? opsNowMin() : null, nowDone = (nowM == null);
-  h += '<div class="tl-flow">';
-  if (carry.length) {
-    h += '<div class="tl-band"><div class="tl-band-h">前日以前から貸出中</div>';
-    carry.forEach(function(e){ h += tlEventHTML(e, false); });
-    h += '</div>';
-  }
-  timed.forEach(function(e){
-    if (!nowDone && e.start > nowM) { h += '<div class="tl-now"><span>' + tlHM(nowM) + '</span><i></i></div>'; nowDone = true; }
-    h += tlEventHTML(e, true);
-  });
-  if (!nowDone && timed.length) h += '<div class="tl-now"><span>' + tlHM(nowM) + '</span><i></i></div>';
-  [['am','午前（時刻未定）'],['pm','午後（時刻未定）'],['tbd','入室時間の入力なし']].forEach(function(b){
-    var arr = list.filter(function(e){ return e.band === b[0]; });
-    if (!arr.length) return;
-    h += '<div class="tl-band"><div class="tl-band-h">' + b[1] + '</div>';
-    arr.forEach(function(e){ h += tlEventHTML(e, false); });
-    h += '</div>';
-  });
-  return h + '</div>';
+function flowRowHTML(e, dim) {
+  var tm = e.band ? FLOW_BAND[e.band] : tlHM(e.start || 0);
+  var who = (e.staff || []).join('・') + (e.assumed && (e.staff || []).length ? '（担当枠）' : '');
+  return '<button type="button" class="flow-row' + (dim ? ' dim' : '') + '" data-flow="' + escH(e.kind) + '">'
+    + '<span class="flow-tm">' + escH(tm) + '</span><span class="flow-k fk-' + escH(e.kind) + '">' + escH(e.kl || '') + '</span>'
+    + '<span class="flow-nm">' + escH(e.title || '') + (e.sub ? '<small>' + escH(e.sub) + '</small>' : '') + '</span>'
+    + (who ? '<span class="flow-who">' + escH(who) + '</span>' : '') + '</button>';
 }
-/* 担当別の表に重ねる自動の予定の縦位置（分）。終わりが無いものは種類ごとの目安の長さで描き、枠線を点線にする */
-function tlAutoSpan(e, nowM){
-  var st = Math.max(SCHED_START, Math.min(SCHED_END - SCHED_SLOT, e.start));
-  var en = e.end, openEnded = (en == null || en <= e.start);
-  if (openEnded) en = (e.kind === 'tab' && e.open && nowM != null) ? Math.max(e.start + 15, nowM) : e.start + ((e.kind === 'ope' || e.kind === 'cath') ? 60 : 20);
-  en = Math.max(st + SCHED_SLOT, Math.min(SCHED_END, en));
-  return {e:e, st:st, en:en, openEnded:openEnded};
+function flowBoxHTML(ds) {
+  var evs = flowEvents(ds); if (!evs.length) return '';
+  var today = ds === tabletTodayStr(), now = tabletNowMin();
+  /* 上の3件にはタブレット貸出を入れない（ヘッダーの「タブレット」の数で分かる。「すべて」には出す） */
+  var head = (today ? evs.filter(function(e){ return flowUpcoming(e, now); }) : evs).filter(function(e){ return e.kind !== 'tab'; });
+  var h = '<div class="flow-hd"><span class="flow-ttl">' + ico('clock', 14) + ' ' + (today ? '次の予定' : 'この日の予定') + '</span>'
+    + (evs.length > FLOW_SHOW || (today && head.length < evs.length) ? '<button type="button" class="flow-all" data-flow="__all">' + (_flowOpen ? '閉じる' : 'すべて（' + evs.length + '件）') + '</button>' : '') + '</div>';
+  if (_flowOpen) h += evs.map(function(e){ return flowRowHTML(e, today && !flowUpcoming(e, now)); }).join('');
+  else if (head.length) h += head.slice(0, FLOW_SHOW).map(function(e){ return flowRowHTML(e, false); }).join('');
+  else h += '<div class="flow-none">今日の予定はすべて終わりました</div>';
+  return h;
 }
-/* 同じ列で時間の重なる自動の予定を横に並べる（重なりの塊ごとに列数を決める）。
-   並べないと、長い症例（8:30〜17:00 など）が同じ人の他の症例を丸ごと隠してしまう */
-function tlLayoutAuto(list, nowM){
-  var sp = list.map(function(e){ return tlAutoSpan(e, nowM); }).sort(function(a, b){ return a.st - b.st || b.en - a.en; });
-  var cluster = [], clusterEnd = -1, laneEnds = [];
-  function flush(){ cluster.forEach(function(x){ x.lanes = laneEnds.length; }); cluster = []; laneEnds = []; }
-  sp.forEach(function(x){
-    if (cluster.length && x.st >= clusterEnd) flush();
-    clusterEnd = cluster.length ? Math.max(clusterEnd, x.en) : x.en;
-    var lane = 0; while (lane < laneEnds.length && laneEnds[lane] > x.st) lane++;
-    laneEnds[lane] = x.en; x.lane = lane; cluster.push(x);
-  });
-  flush();
-  return sp;
+function refreshFlowBox(ds) {
+  var el = document.getElementById('flow-box'); if (!el || el.getAttribute('data-ds') !== ds) return;
+  var h = flowBoxHTML(ds);
+  if (h === el._h) return;
+  el._h = h; el.innerHTML = h; el.style.display = h ? '' : 'none';
 }
-/* 担当別の表に重ねる自動の予定（ドラッグ・削除の対象外。.sched-block ではないので操作は付かない） */
-function tlAutoBlockHTML(x){
-  var e = x.e, w = 100 / (x.lanes || 1);
-  var cls = 'sched-auto sa-' + (e.kind === 'ope' ? 'ope' : e.kind === 'cath' ? 'cath' : e.kind === 'tab' ? 'tab' : 'etc')
-    + (x.openEnded ? ' sa-open' : '') + ((e.done || e.cancel) ? ' sa-done' : '') + (e.assumed ? ' sa-assumed' : '');
-  return '<div class="' + cls + '" style="top:' + ((x.st - SCHED_START) * SCHED_PXMIN) + 'px;height:' + ((x.en - x.st) * SCHED_PXMIN) + 'px;'
-    + 'left:calc(' + (w * x.lane) + '% + 2px);width:calc(' + w + '% - 4px);right:auto" title="' + escH(tlHM(e.start) + ' ' + (e.kl ? e.kl + ' ' : '') + e.title + (e.assumed ? '（担当枠から仮に表示）' : '')) + '">'
-    + '<div class="bn">' + escH((e.kl ? e.kl + ' ' : '') + e.title) + '</div><div class="bt">' + tlHM(e.start) + '</div></div>';
-}
-
-function renderSched(){
-  var tools=document.getElementById('sched-tools');
-  var body=document.getElementById('sched-body');
-  var title=document.getElementById('sched-title');
-  if(!body) return;
-  var ds=curDs;
-  if(!ds || !D.pages[ds]){
-    title.innerHTML=ico('clock', 14) + ' タイムライン';
-    tools.innerHTML='';
-    body.innerHTML='<div class="sched-empty">' + ico('calendar', 14) + ' 左のカレンダーから日付を選ぶと<br>その日のタイムラインを表示します。</div>';
-    return;
-  }
-  var dat=D.pages[ds];
-  var locked=!can('duty');
-  title.innerHTML=(_viewMode==='hd'?ico('dialyzer', 14)+' HD ':ico('heart-rate-monitor', 14)+' CE ')+escH(fmtJ(ds))+' のタイムライン';
-  ensureSched(dat);
-  var evs=timelineEvents(ds);
-  var seg='<div class="tl-seg"><button class="'+(_tlView==='flow'?'on':'')+'" onclick="setTlView(\'flow\')">流れ</button>'
-    +'<button class="'+(_tlView==='grid'?'on':'')+'" onclick="setTlView(\'grid\')">担当別</button></div>';
-  /* 流れ：自動の予定と手で置いた予定を時刻順に並べるだけ（ここからは編集しない） */
-  if(_tlView==='flow'){
-    tools.innerHTML='';
-    body.innerHTML=seg+tlFlowHTML(ds, evs);
-    return;
-  }
-  /* ツールバー（担当別＝手で予定を置く画面だけ） */
-  var th='';
-  if(!locked){
-    /* 取り込み元はCE専用データなので、HD主観ではボタン自体を出さない（実行側にもガードあり） */
-    if(_viewMode !== 'hd') th+='<button class="btn btn-g btn-sm" onclick="schedImportDuties()">' + ico('refresh', 14) + ' 業務割当から取込</button>';
-    th+='<button class="btn btn-g btn-sm" onclick="schedClear()">' + ico('trash', 14) + ' 全消去</button>';
-  }
-  tools.innerHTML=th;
-
-  var staff=schedColumns(ds, dat);
-  if(!staff.length){
-    body.innerHTML=seg+'<div class="sched-empty">' + ico('users', 14) + ' 当日'+(_viewMode==='hd'?'HD':'')+'勤務者がいません。<br>連絡表ページで勤務者を追加するか、勤務表を取り込んでください。</div>';
-    return;
-  }
-  /* 自動の予定を列に振り分ける：担当者の列があればその列（複数人なら各列）、無ければ「全体」列 */
-  var nowM=(ds===toDS(new Date()))?opsNowMin():null;
-  var autoBy={}, autoAll=[];
-  evs.forEach(function(e){
-    if(e.manual || e.start==null) return;
-    var hit=false;
-    e.staff.forEach(function(n){ if(staff.some(function(x){return x.name===n;})){ (autoBy[n]=autoBy[n]||[]).push(e); hit=true; } });
-    if(!hit) autoAll.push(e);
-  });
-
-  var h=seg;
-  if(!locked){
-    h+='<div class="sched-presets" id="sched-presets"><span class="sched-presets-lbl">業務プリセット（タップして選択 → 列をタップで配置／ドラッグでも配置可）</span>';
-    var ps=getSchedPresets();
-    for(var i=0;i<ps.length;i++){
-      var p=ps[i];
-      h+='<span class="sched-preset'+(_schedSelPreset===i?' sel':'')+'" data-pi="'+i+'" draggable="true" onclick="schedSelectPreset('+i+')">'
-        +'<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--'+(p.color==='o'?'or':p.color==='c'?'oc':p.color==='g'?'gr':p.color==='gray'?'txt3':p.color)+')"></span>'
-        +escH(p.label)+(p.custom?'':'<span class="pd">'+p.dur+'分</span>')+'</span>';
-    }
-    h+='</div>';
-    h+='<div class="sched-hint">ブロックは本体ドラッグで移動、下端で時間延長。右上の×で削除。</div>';
-  }
-
-  /* グリッド */
-  var totalH=(SCHED_END-SCHED_START)*SCHED_PXMIN;
-  h+='<div class="sched-grid" id="sched-grid">';
-  /* 時間軸 */
-  h+='<div class="sched-timecol" style="height:'+(totalH+34)+'px">';
-  for(var m=SCHED_START;m<=SCHED_END;m+=60){
-    var top=34+(m-SCHED_START)*SCHED_PXMIN;
-    h+='<div class="tl" style="top:'+top+'px">'+schedMinToHM(m)+'</div>';
-  }
-  h+='</div>';
-  /* スタッフ列 */
-  var trackBg='background:repeating-linear-gradient(to bottom,transparent,transparent '+(60*SCHED_PXMIN-1)+'px,var(--bdr) '+(60*SCHED_PXMIN-1)+'px,var(--bdr) '+(60*SCHED_PXMIN)+'px)';
-  h+='<div class="sched-cols">';
-  /* 「全体」列：担当者が決まっていない自動の予定だけを置く。.sched-track ではないので
-     手で置く予定の配置・移動先にはならない（操作は schedBindInteractions が .sched-track だけに付ける） */
-  if(autoAll.length){
-    h+='<div class="sched-staffcol sched-allcol">';
-    h+='<div class="sched-colhd">全体</div>';
-    h+='<div class="sched-alltrack" style="position:relative;height:'+totalH+'px;'+trackBg+'">';
-    tlLayoutAuto(autoAll, nowM).forEach(function(x){ h+=tlAutoBlockHTML(x); });
-    h+='</div></div>';
-  }
-  for(var s=0;s<staff.length;s++){
-    var st=staff[s];
-    h+='<div class="sched-staffcol" data-staff="'+escH(st.name)+'">';
-    h+='<div class="sched-colhd'+(st.oc?' oc':'')+'">'+escH(st.name)+(st.oc?' 🟠':'')+'</div>';
-    h+='<div class="sched-track" data-staff="'+escH(st.name)+'" style="height:'+totalH+'px;'+trackBg+'">';
-    /* 自動の予定（先に描いて、手で置いた予定がその上に重なるようにする） */
-    tlLayoutAuto(autoBy[st.name]||[], nowM).forEach(function(x){ h+=tlAutoBlockHTML(x); });
-    /* ブロック */
-    var _sc=schedOf(dat);
-    for(var b=0;b<_sc.length;b++){
-      var bl=_sc[b];
-      if(bl.staff!==st.name) continue;
-      var top2=(bl.start-SCHED_START)*SCHED_PXMIN;
-      var hgt=(bl.end-bl.start)*SCHED_PXMIN;
-      h+='<div class="sched-block '+schedColorOf(bl.color)+'" data-id="'+bl.id+'" style="top:'+top2+'px;height:'+hgt+'px">';
-      h+=(locked?'':'<button class="bx" data-del="'+bl.id+'">×</button>');
-      h+='<div class="bn">'+escH(bl.label)+'</div><div class="bt">'+schedMinToHM(bl.start)+'–'+schedMinToHM(bl.end)+'</div>';
-      if(!locked) h+='<div class="bh"></div>';
-      h+='</div>';
-    }
-    h+='</div></div>';
-  }
-  h+='</div></div>';
-  body.innerHTML=h;
-  if(!locked) schedBindInteractions(ds);
-}
-
-function schedSelectPreset(i){
-  _schedSelPreset=(_schedSelPreset===i?null:i);
-  var chips=document.querySelectorAll('.sched-preset');
-  for(var k=0;k<chips.length;k++) chips[k].classList.toggle('sel', parseInt(chips[k].getAttribute('data-pi'))===_schedSelPreset);
-}
-
-function schedAddBlock(ds,staff,presetIdx,startMin){
-  var dat=D.pages[ds]; if(!dat) return;
-  ensureSched(dat);
-  var p=getSchedPresets()[presetIdx]; if(!p) return;
-  var add=function(label){
-    var start=schedSnap(startMin);
-    var end=Math.min(SCHED_END,start+(p.dur||60));
-    if(end<=start) end=Math.min(SCHED_END,start+SCHED_SLOT);
-    ensureSched(dat).push({id:'sb'+Date.now()+Math.floor(Math.random()*1000),staff:staff,label:label,start:start,end:end,color:p.color});
-    saveDPage(ds);
-    writeLog('スケジュール追加',fmtJ(ds)+' '+staff+' '+label+' '+schedMinToHM(start));
-    renderSched();
-  };
-  if(p.custom){
-    var label=prompt('業務名を入力してください'); if(!label||!label.trim()) return; label=label.trim();
-    /* スケジュールは #main の外にあり委譲監視が届かないためここでPHIチェックする */
-    phiGuardText(label, function(){ add(label); }, function(){ schedAddBlock(ds,staff,presetIdx,startMin); });
-    return;
-  }
-  add(p.label);
-}
-
-function schedImportDuties(){
-  var ds=curDs, dat=D.pages[ds]; if(!dat) return;
-  if(!can('duty')){ toast('🔒 担当割り当ての編集権限がありません', 'warn'); return; }
-  /* 取り込み元(dat.duties/getDutyCfg)はCE専用のデータなので、HD主観では実行しない。
-     そのまま通すとCEの担当枠がHDのタイムテーブル(hdSchedule)に流れ込む。 */
-  if(_viewMode === 'hd'){ toast('この取り込みはCEモードの担当割り当て用です', 'warn'); return; }
-  if(!dat.duties){ toast('業務割当がありません。', 'warn'); return; }
-  ensureSched(dat);
-  var cfg=getDutyCfg(dat);
-  var added=0;
-  for(var i=0;i<cfg.length;i++){
-    var slot=cfg[i];
-    var name=dat.duties[slot.id];
-    if(!name) continue;
-    /* 同一スタッフ・同一ラベルの既存ブロックがあればスキップ */
-    var exists=schedOf(dat).some(function(b){ return b.staff===name && b.label===slot.label; });
-    if(exists) continue;
-    var def=schedDefForDuty(slot.label);
-    var start=schedSnap(def.start), end=Math.min(SCHED_END,start+def.dur);
-    ensureSched(dat).push({id:'sb'+Date.now()+Math.floor(Math.random()*10000)+i,staff:name,label:slot.label,start:start,end:end,color:def.color});
-    added++;
-  }
-  saveDPage(ds);
-  writeLog('スケジュール業務取込',fmtJ(ds)+' '+added+'件');
-  renderSched();
-  if(!added) toast('追加する新しい業務割当はありませんでした。', 'warn');
-}
-
-function schedClear(){
-  var ds=curDs, dat=D.pages[ds]; if(!dat) return;
-  if(!schedOf(dat).length) return;
-  if(!confirm(fmtJ(ds)+' のスケジュールをすべて消去しますか？')) return;
-  dat[schedKey()]=[];
-  saveDPage(ds);
-  writeLog('スケジュール全消去',fmtJ(ds));
-  renderSched();
-}
-
-/* ブロックの移動・リサイズ・追加のポインタ操作 */
-function schedBindInteractions(ds){
-  var grid=document.getElementById('sched-grid'); if(!grid) return;
-  var dat=D.pages[ds];
-
-  /* 削除ボタン */
-  grid.querySelectorAll('.bx').forEach(function(x){
-    x.addEventListener('click',function(e){
-      e.stopPropagation();
-      var id=x.getAttribute('data-del');
-      dat[schedKey()]=schedOf(dat).filter(function(b){return b.id!==id;});
-      saveDPage(ds); writeLog('スケジュール削除',fmtJ(ds)); renderSched();
-    });
-  });
-
-  /* トラックへのクリック配置（プリセット選択時）＋ドラッグ&ドロップ配置 */
-  grid.querySelectorAll('.sched-track').forEach(function(tr){
-    var staff=tr.getAttribute('data-staff');
-    tr.addEventListener('click',function(e){
-      if(_schedSelPreset===null) return;
-      if(e.target.closest('.sched-block')) return; /* ブロック上は無視 */
-      var rect=tr.getBoundingClientRect();
-      var min=SCHED_START+schedMinFromPx(e.clientY-rect.top);
-      schedAddBlock(ds,staff,_schedSelPreset,min);
-    });
-    tr.addEventListener('dragover',function(e){ if(_schedDragPreset!==null){ e.preventDefault(); } });
-    tr.addEventListener('drop',function(e){
-      if(_schedDragPreset===null) return;
-      e.preventDefault();
-      var rect=tr.getBoundingClientRect();
-      var min=SCHED_START+schedMinFromPx(e.clientY-rect.top);
-      var pi=_schedDragPreset; _schedDragPreset=null;
-      schedAddBlock(ds,staff,pi,min);
-    });
-  });
-
-  /* プリセットのHTML5ドラッグ開始 */
-  grid.ownerDocument.querySelectorAll('.sched-preset').forEach(function(ch){
-    ch.addEventListener('dragstart',function(){ _schedDragPreset=parseInt(ch.getAttribute('data-pi')); });
-    ch.addEventListener('dragend',function(){ setTimeout(function(){_schedDragPreset=null;},50); });
-  });
-
-  /* ブロックの移動・リサイズ（pointerイベント：マウス・タッチ両対応） */
-  var cols=[].slice.call(grid.querySelectorAll('.sched-track'));
-  grid.querySelectorAll('.sched-block').forEach(function(el){
-    var id=el.getAttribute('data-id');
-    var handle=el.querySelector('.bh');
-    function startDrag(e,mode){
-      e.preventDefault(); e.stopPropagation();
-      var bl=schedOf(dat).filter(function(b){return b.id===id;})[0]; if(!bl) return;
-      var startY=e.clientY, origStart=bl.start, origEnd=bl.end, dur=origEnd-origStart, moved=false;
-      el.setPointerCapture&&el.setPointerCapture(e.pointerId);
-      function onMove(ev){
-        moved=true;
-        var dyMin=schedMinFromPx(ev.clientY-startY);
-        if(mode==='move'){
-          var ns=schedSnap(origStart+dyMin);
-          if(ns+dur>SCHED_END) ns=SCHED_END-dur;
-          bl.start=ns; bl.end=ns+dur;
-          /* 横移動でスタッフ列を変更 */
-          for(var c=0;c<cols.length;c++){
-            var r=cols[c].getBoundingClientRect();
-            if(ev.clientX>=r.left&&ev.clientX<=r.right){ bl.staff=cols[c].getAttribute('data-staff'); break; }
-          }
-        } else {
-          /* リサイズ：下端をポインタに追従（開始時刻は固定） */
-          var ne=schedSnap(origEnd+dyMin);
-          if(ne<bl.start+SCHED_SLOT) ne=bl.start+SCHED_SLOT;
-          if(ne>SCHED_END) ne=SCHED_END;
-          bl.end=ne;
-        }
-        el.style.top=((bl.start-SCHED_START)*SCHED_PXMIN)+'px';
-        el.style.height=((bl.end-bl.start)*SCHED_PXMIN)+'px';
-        var bt=el.querySelector('.bt'); if(bt) bt.textContent=schedMinToHM(bl.start)+'–'+schedMinToHM(bl.end);
-      }
-      function onUp(ev){
-        document.removeEventListener('pointermove',onMove);
-        document.removeEventListener('pointerup',onUp);
-        if(moved){ saveDPage(ds); renderSched(); }
-      }
-      document.addEventListener('pointermove',onMove);
-      document.addEventListener('pointerup',onUp);
-    }
-    el.addEventListener('pointerdown',function(e){
-      if(e.target.classList.contains('bx')) return;
-      if(e.target.classList.contains('bh')){ startDrag(e,'resize'); }
-      else { startDrag(e,'move'); }
-    });
-  });
-}
-var _schedDragPreset=null;
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('#flow-box [data-flow]'); if (!b) return;
+  var box = document.getElementById('flow-box'), ds = box && box.getAttribute('data-ds'), k = b.getAttribute('data-flow');
+  if (k === '__all') { _flowOpen = !_flowOpen; if (ds) refreshFlowBox(ds); return; }
+  if (k === 'tab') { if (ds) openTabletPanel(ds); return; }
+  if (FLOW_JUMP[k]) dashJump(FLOW_JUMP[k]);
+});
 
 /* ===== タブレット貸出・返却 ===== */
 /* ===== CE/HDでタブレット台帳を分ける =====
@@ -33576,7 +33120,7 @@ function swTab(t) {
   if(t==='master'){
     renderStfList(); renderPhsList(); if (isAdmin) { renderLockList(); loadAutoDelSettings(); } /* 旧スタッフタブ・旧ロックタブの中身（2026-11-30 マスタへ） */
     renderWdlyList();renderDlyList();renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList(); renderEduCfgUI(); renderEduItemMaster(); renderShiftReqCodeList(); renderBoardCatList(); renderSrCatList(); renderHomeCfg();
-    if(can('mst')){renderOpeList();renderCathList();renderSupList();renderRoboMaster();renderOpsChkMaster();renderDutyMasterList();renderSchedPresetList();renderHolidayMaster();}
+    if(can('mst')){renderOpeList();renderCathList();renderSupList();renderRoboMaster();renderOpsChkMaster();renderDutyMasterList();renderHolidayMaster();}
     /* data-perm = 権限による出し分け（従来どおり）。
        data-mode = 主観モードによる出し分け（'ce'|'hd'、属性なし＝両モードで表示）。
        セクションは .mgrp-body の中に入っているので子孫セレクタで拾う。新セクションは
@@ -33804,7 +33348,6 @@ function ico(name, size) { return '<span class="ico">' + homeIcon(name, size || 
 var HOME_FEATS = [
   { id:'today',     g:'daily', i:'clipboard-list', c:'ac', n:'連絡表',         d:'今日の連絡表を開く' },
   { id:'board',     g:'daily', i:'speakerphone',   c:'gd', n:'掲示板',         d:'部署のお知らせ・投稿' },
-  { id:'sched',     g:'daily', i:'clock',          c:'oc', n:'タイムライン',   d:'その日の業務の流れ' },
   { id:'tablet',    g:'daily', i:'device-tablet',  c:'gr', n:'タブレット貸出', d:'貸出・返却を記録する' },
   { id:'cal',       g:'plan',  i:'calendar',       c:'or', n:'カレンダー',     d:'日付から連絡表を開く' },
   { id:'duty',      g:'plan',  i:'calendar-user',  c:'gr', n:'勤務・担当',     d:'担当表・勤務希望・担当の希望' },
@@ -33826,7 +33369,7 @@ var HOME_SETS = {
   help: [ { id:'guide', n:'使い方' }, { id:'chglog', n:'変更履歴' }, { id:'feedback', n:'改善要望' } ]
 };
 /* 以前の個人設定・管理者の初期の並びに残っている個別のid → まとめのid。読むときだけ読み替える（保存したデータは書き換えない。次に保存したとき新しいidで入る） */
-var HOME_ID_MAP = { assign:'duty', shiftreq:'duty', dreq:'duty', guide:'help', changelog:'help', feedback:'help', staff:'master', lock:'master' }; /* staff・lock は 2026-11-30 にマスタの組へ移した */
+var HOME_ID_MAP = { assign:'duty', shiftreq:'duty', dreq:'duty', guide:'help', changelog:'help', feedback:'help', staff:'master', lock:'master', sched:'today' }; /* sched（タイムライン）は 2026-11-30 に連絡表の「次の予定」へ */ /* staff・lock は 2026-11-30 にマスタの組へ移した */
 function homeIdNorm(id) { return Object.prototype.hasOwnProperty.call(HOME_ID_MAP, id) ? HOME_ID_MAP[id] : id; }
 var _homePref = null;      /* 自分の設定 {home?:[id…], start?:'today', ts}。ログアウトで捨てる */
 var _homeEdit = false;     /* トップの編集中（その画面を開いている間だけ） */
@@ -34257,12 +33800,12 @@ function homeOpen(id) {
     case 'duty': case 'help': swTab(homeSetLast(id)); break; /* 前回見ていた中身（初回は先頭）。上に切り替えのタブが出る */
     case 'my': case 'perf': swTab('assign'); swSubTab(id); break;
     case 'board': openBoardPanel(); break;
-    case 'sched': case 'tablet': {
+    case 'tablet': {
       /* 連絡表の日（開いている日、無ければ今日）を開いてからパネルを出す */
       var ds = (curDs && D.pages[curDs]) ? curDs : tabletTodayStr();
       if (!D.pages[ds]) { toast('今日の連絡表がまだありません。先に「連絡表」から作ってください', 'warn'); return; }
       swTab('cal'); openPage(ds);
-      if (id === 'sched') openSchedPanel(); else openTabletPanel(ds);
+      openTabletPanel(ds);
       break;
     }
     case 'docs': toggleDocsMenu(); break;
@@ -34716,26 +34259,6 @@ function closeBoardPanel() {
   var ov = document.getElementById('board-panel-ov'); if (!ov) return;
   ov.classList.add('hd');
 }
-/* スケジュールパネル。サイドバーのタブは廃止したので、開く手段はここだけ
-   （連絡表ヘッダーの⏰ボタン）。#sched-title/#sched-tools/#sched-body の要素を
-   そのままモーダル内へ移設してあるため、renderSched() は curDs を見るだけで変更不要 */
-function openSchedPanel() {
-  var ov = document.getElementById('sched-panel-ov'); if (!ov) return;
-  usageHit('sched');
-  ov.classList.remove('hd');
-  renderSched();
-}
-function closeSchedPanel() {
-  var ov = document.getElementById('sched-panel-ov'); if (!ov) return;
-  ov.classList.add('hd');
-}
-/* 掲示板・タブレットの既存モーダルにはEscape対応が無いが、ここでは付けておく。
-   開いているモーダルが無ければ何もしない */
-document.addEventListener('keydown', function(e){
-  if (e.key !== 'Escape') return;
-  var ov = document.getElementById('sched-panel-ov');
-  if (ov && !ov.classList.contains('hd')) closeSchedPanel();
-});
 function updateBoardBadge() {
   updateBoardBtnBadge();
   var tab = document.getElementById('tab-board');
@@ -37053,8 +36576,7 @@ function restoreFirebaseSnapshot(dateStr) {
     renderCal(); safeRenderPage();
     renderStfList(); renderPhsList(); renderTabletList(); renderDlyList(); renderWdlyList(); renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList();
     renderOpeList(); renderCathList(); renderLockList(); renderAT();
-    var sov=document.getElementById('sched-panel-ov'); if(sov&&!sov.classList.contains('hd')) renderSched();
-    renderFirebaseSnapshots();
+      renderFirebaseSnapshots();
     var stEl=document.getElementById('fb-snap-status');
     if(stEl) stEl.textContent='✅ 復元しました（'+dateStr+'・'+pageCount+'ページ）';
     if (lostMedia) toast('⚠️ バックアップの後に消えた画像 '+lostMedia+'枚は戻せませんでした（本文は戻しています）', 'warn');
@@ -37210,8 +36732,7 @@ function restoreAutoBackup(i) {
     renderCal(); safeRenderPage();
     renderStfList(); renderPhsList(); renderTabletList(); renderDlyList(); renderWdlyList(); renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList();
     renderOpeList(); renderCathList(); renderLockList(); renderAT();
-    var sov=document.getElementById('sched-panel-ov'); if(sov&&!sov.classList.contains('hd')) renderSched();
-    renderAutoBackups();
+      renderAutoBackups();
     var stEl = document.getElementById('auto-backup-status');
     if (stEl) stEl.textContent = '✅ 復元しました（'+dt+'）';
     if (lostMedia) toast('⚠️ バックアップの後に消えた画像 '+lostMedia+'枚は戻せませんでした（本文は戻しています）', 'warn');
@@ -37302,8 +36823,7 @@ function importBackup(file) {
       renderCal(); safeRenderPage();
       renderStfList(); renderPhsList(); renderTabletList(); renderDlyList(); renderWdlyList(); renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList();
       renderOpeList(); renderCathList(); renderLockList(); renderAT();
-      var sov=document.getElementById('sched-panel-ov'); if(sov&&!sov.classList.contains('hd')) renderSched();
-      if(el) el.textContent = '✅ 復元しました: ' + file.name + '（'+pageCount+'ページ）';
+          if(el) el.textContent = '✅ 復元しました: ' + file.name + '（'+pageCount+'ページ）';
     } catch(err) {
       toast('読み込みエラー: ' + err.message, 'err');
     }
