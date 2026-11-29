@@ -2568,9 +2568,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
       <div class="stab stab-off"    id="tab-task"   onclick="swTab('task')"><span class="hm-sic" data-ic="clipboard-list"></span>タスク</div>
       <div class="stab stab-off"    id="tab-shiftreq" onclick="swTab('shiftreq')"><span class="hm-sic" data-ic="notes"></span>勤務希望</div>
       <div class="stab stab-off"    id="tab-supreq" onclick="swTab('supreq')"><span class="hm-sic" data-ic="package"></span>物品請求</div>
-      <div class="stab"     id="tab-staff"  onclick="swTab('staff')"  style="display:none"><span class="hm-sic" data-ic="users"></span>スタッフ</div>
       <div class="stab"     id="tab-master" onclick="swTab('master')" style="display:none"><span class="hm-sic" data-ic="database"></span>マスタ</div>
-      <div class="stab"     id="tab-lock"   onclick="swTab('lock')"   style="display:none"><span class="hm-sic" data-ic="lock"></span>ロック</div>
       <div class="stab"     id="tab-logs"   onclick="swTab('logs')"   style="display:none"><span class="hm-sic" data-ic="list-details"></span>ログ</div>
       <div class="stab"     id="tab-docs"   onclick="toggleDocsMenu()" style="display:none"><span class="hm-sic" data-ic="key"></span>管理資料 ▾</div>
       <!-- 全ユーザー向け資料タブ（使い方・メーカー）。管理者専用の tab-docs とは別枠。トップページ導入後は隠す（資料へはすべての機能から） -->
@@ -2583,7 +2581,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
       <button class="btn btn-g btn-sm" onclick="swTab('adminm')"><span class="hm-sic" data-ic="shield-lock"></span>セキュリティ管理</button>
       <button class="btn btn-g btn-sm" onclick="swTab('dev')"><span class="hm-sic" data-ic="tool"></span>引き継ぎ</button>
       <button class="btn btn-g btn-sm" onclick="swTab('regs')"><span class="hm-sic" data-ic="scale"></span>法令・GL</button>
-      <button class="btn btn-g btn-sm" onclick="swTab('changelog')"><span class="hm-sic" data-ic="history"></span>変更履歴</button>
     </div>
     <!-- 資料サブメニュー（折りたたみ、全ユーザー向け） -->
     <div id="lib-submenu" style="display:none;flex-shrink:0;background:var(--sur2);border-bottom:1px solid var(--bdr);padding:6px 8px;gap:6px;flex-wrap:wrap">
@@ -2626,35 +2623,87 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
       <div class="sp" style="padding-bottom:calc(40px + var(--cbar-h, 0px))"><div id="mypref-body"></div></div>
     </div>
 
-    <!-- スタッフタブ -->
-    <div id="pane-staff" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-      <div class="sp">
-        <div>
-          <div class="pt" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="hm-sic" data-ic="users"></span>職員とアカウント<button class="btn btn-p btn-sm" style="margin-left:auto" onclick="openStfAddModal()">＋ 職員を追加</button></div>
-          <div class="stf-note" id="stf-acct-note"></div>
-          <div class="rl" id="stf-list"></div>
-          <div id="stf-orphans"></div>
-        </div>
-        <div>
-          <div class="pt"><span class="hm-sic" data-ic="phone"></span>PHS番号</div>
-          <div class="rl" id="phs-list"></div>
-          <div class="ar" id="phs-ar">
-            <input type="text" id="in-phs" placeholder="例: 6031" maxlength="10">
-            <button onclick="addPhs()" style="background:var(--pu)">追加</button>
-          </div>
-        </div>
-        <div>
-          <div class="pt"><span class="hm-sic" data-ic="calendar"></span>勤務表インポート</div>
-          <p style="font-size:11px;color:var(--txt3);margin-bottom:7px;line-height:1.5">分院の勤務表（CE勤務・OC。各日の連絡表に自動反映）と、本院の勤務表を取り込みます。</p>
-          <button class="btn btn-g btn-fw btn-sm" onclick="openSIM()"><span class="hm-sic" data-ic="clipboard-list"></span>勤務表を取り込む</button>
-        </div>
-        <div class="pn">変更は全連絡表のドロップダウンに即時反映されます。</div>
-      </div>
-    </div>
-
     <!-- 業務マスタタブ -->
     <div id="pane-master" style="display:none;flex-direction:column;flex:1;overflow:hidden">
       <div class="sp">
+        <div class="mgrp" data-grp="people">
+          <div class="mgrp-hd" onclick="toggleMstGroup('people')"><span class="mgrp-arrow">▶</span><span class="mgrp-lbl"><span class="hm-sic" data-ic="users"></span>職員・勤務表</span><span class="mgrp-cnt"></span></div>
+          <div class="mgrp-body">
+            <!-- 旧👥スタッフタブ（2026-11-30 マスタへ移した）。職員とアカウントは管理者だけ、PHS番号と勤務表の取り込みは管理者とデベロッパ -->
+            <div data-perm="admin">
+              <div class="pt"><span class="hm-sic" data-ic="users"></span>職員とアカウント</div>
+              <div style="margin:0 0 8px"><button class="btn btn-p btn-sm" onclick="openStfAddModal()">＋ 職員を追加</button></div>
+              <div class="stf-note" id="stf-acct-note"></div>
+              <div class="rl" id="stf-list"></div>
+              <div id="stf-orphans"></div>
+            </div>
+            <div data-perm="adminlike">
+              <div class="pt"><span class="hm-sic" data-ic="phone"></span>PHS番号</div>
+              <div class="rl" id="phs-list"></div>
+              <div class="ar" id="phs-ar">
+                <input type="text" id="in-phs" placeholder="例: 6031" maxlength="10">
+                <button onclick="addPhs()" style="background:var(--pu)">追加</button>
+              </div>
+            </div>
+            <div data-perm="adminlike">
+              <div class="pt"><span class="hm-sic" data-ic="calendar"></span>勤務表インポート</div>
+              <p style="font-size:11px;color:var(--txt3);margin-bottom:7px;line-height:1.5">分院の勤務表（CE勤務・OC。各日の連絡表に自動反映）と、本院の勤務表を取り込みます。</p>
+              <button class="btn btn-g btn-fw btn-sm" onclick="openSIM()"><span class="hm-sic" data-ic="clipboard-list"></span>勤務表を取り込む</button>
+            </div>
+          </div>
+        </div>
+        <div class="mgrp" data-grp="guard">
+          <div class="mgrp-hd" onclick="toggleMstGroup('guard')"><span class="mgrp-arrow">▶</span><span class="mgrp-lbl"><span class="hm-sic" data-ic="lock"></span>ロック・自動削除</span><span class="mgrp-cnt"></span></div>
+          <div class="mgrp-body">
+            <!-- 旧🔒ロックタブ（2026-11-30 マスタへ移した）。人と安全なので管理者だけ（デベロッパにも出さない） -->
+            <div data-perm="admin">
+              <div class="pt"><span class="hm-sic" data-ic="lock"></span>ロック（編集の制限）</div>
+              <div class="pn" style="background:var(--gd-bg);border-color:var(--gd-bdr);color:var(--gd)"><span class="hm-sic" data-ic="lock" data-s="12"></span>管理者専用：ロックした項目は一般メンバーが編集できなくなります。</div>
+              <div id="lock-list"></div>
+            </div>
+            <div data-perm="admin">
+              <div class="pt" style="margin-bottom:10px"><span class="hm-sic" data-ic="trash"></span>データ自動削除設定</div>
+              <div class="pn" style="margin-bottom:10px">管理者ログイン時に古いデータを自動削除します。連絡表・申し送り画像・ログが対象です。</div>
+              <div class="lkr" style="margin-bottom:8px">
+                <div class="lkrl">
+                  <span><span class="hm-sic" data-ic="refresh"></span></span>
+                  <div>
+                    <div style="font-size:12px;font-weight:600">自動削除</div>
+                    <span id="auto-del-badge" class="lkb ul"><span class="hm-sic" data-ic="lock-open"></span>無効</span>
+                  </div>
+                </div>
+                <label class="lkt"><input type="checkbox" id="auto-del-toggle" onchange="saveAutoDelSettings()"><span class="lks"></span></label>
+              </div>
+              <div id="auto-del-options" style="display:none;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--rs);padding:10px 12px;margin-bottom:8px">
+                <div style="font-size:12px;font-weight:600;margin-bottom:8px;color:var(--txt2)">削除するデータの保存期間</div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <label style="font-size:12px;display:flex;align-items:center;gap:8px">
+                    <input type="radio" name="auto-del-period" value="180"> 6ヶ月以上前
+                  </label>
+                  <label style="font-size:12px;display:flex;align-items:center;gap:8px">
+                    <input type="radio" name="auto-del-period" value="365" checked> 1年以上前
+                  </label>
+                  <label style="font-size:12px;display:flex;align-items:center;gap:8px">
+                    <input type="radio" name="auto-del-period" value="730"> 2年以上前
+                  </label>
+                </div>
+                <div style="font-size:12px;font-weight:600;margin:10px 0 6px;color:var(--txt2)">実行タイミング</div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <label style="font-size:12px;display:flex;align-items:center;gap:8px">
+                    <input type="radio" name="auto-del-interval" value="7"> 週1回
+                  </label>
+                  <label style="font-size:12px;display:flex;align-items:center;gap:8px">
+                    <input type="radio" name="auto-del-interval" value="30" checked> 月1回
+                  </label>
+                  <label style="font-size:12px;display:flex;align-items:center;gap:8px">
+                    <input type="radio" name="auto-del-interval" value="0"> ログインのたびに実行
+                  </label>
+                </div>
+                <button class="btn btn-d btn-sm" style="margin-top:10px;width:100%" onclick="runAutoDelNow()"><span class="hm-sic" data-ic="trash"></span>今すぐ実行</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="mgrp" data-grp="task">
           <div class="mgrp-hd" onclick="toggleMstGroup('task')"><span class="mgrp-arrow">▶</span><span class="mgrp-lbl"><span class="hm-sic" data-ic="clipboard-list"></span>業務・チェックリスト</span><span class="mgrp-cnt"></span></div>
           <div class="mgrp-body">
@@ -3045,55 +3094,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
       </div>
     </div>
 
-    <!-- ロックタブ -->
-    <div id="pane-lock" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-      <div class="sp">
-        <div class="pn" style="background:var(--gd-bg);border-color:var(--gd-bdr);color:var(--gd)"><span class="hm-sic" data-ic="lock" data-s="12"></span>管理者専用：ロックした項目は一般メンバーが編集できなくなります。</div>
-        <div id="lock-list"></div>
-        <!-- 自動削除設定 -->
-        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bdr)">
-          <div class="pt" style="margin-bottom:10px"><span class="hm-sic" data-ic="trash"></span>データ自動削除設定</div>
-          <div class="pn" style="margin-bottom:10px">管理者ログイン時に古いデータを自動削除します。連絡表・申し送り画像・ログが対象です。</div>
-          <div class="lkr" style="margin-bottom:8px">
-            <div class="lkrl">
-              <span><span class="hm-sic" data-ic="refresh"></span></span>
-              <div>
-                <div style="font-size:12px;font-weight:600">自動削除</div>
-                <span id="auto-del-badge" class="lkb ul"><span class="hm-sic" data-ic="lock-open"></span>無効</span>
-              </div>
-            </div>
-            <label class="lkt"><input type="checkbox" id="auto-del-toggle" onchange="saveAutoDelSettings()"><span class="lks"></span></label>
-          </div>
-          <div id="auto-del-options" style="display:none;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--rs);padding:10px 12px;margin-bottom:8px">
-            <div style="font-size:12px;font-weight:600;margin-bottom:8px;color:var(--txt2)">削除するデータの保存期間</div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              <label style="font-size:12px;display:flex;align-items:center;gap:8px">
-                <input type="radio" name="auto-del-period" value="180"> 6ヶ月以上前
-              </label>
-              <label style="font-size:12px;display:flex;align-items:center;gap:8px">
-                <input type="radio" name="auto-del-period" value="365" checked> 1年以上前
-              </label>
-              <label style="font-size:12px;display:flex;align-items:center;gap:8px">
-                <input type="radio" name="auto-del-period" value="730"> 2年以上前
-              </label>
-            </div>
-            <div style="font-size:12px;font-weight:600;margin:10px 0 6px;color:var(--txt2)">実行タイミング</div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              <label style="font-size:12px;display:flex;align-items:center;gap:8px">
-                <input type="radio" name="auto-del-interval" value="7"> 週1回
-              </label>
-              <label style="font-size:12px;display:flex;align-items:center;gap:8px">
-                <input type="radio" name="auto-del-interval" value="30" checked> 月1回
-              </label>
-              <label style="font-size:12px;display:flex;align-items:center;gap:8px">
-                <input type="radio" name="auto-del-interval" value="0"> ログインのたびに実行
-              </label>
-            </div>
-            <button class="btn btn-d btn-sm" style="margin-top:10px;width:100%" onclick="runAutoDelNow()"><span class="hm-sic" data-ic="trash"></span>今すぐ実行</button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <!-- マスタタブここまで（旧ロックタブはマスタの「ロック・自動削除」へ移した） -->
 
     <!-- ログパネル -->
     <div id="pane-logs" style="display:none;flex-direction:column;flex:1;overflow:hidden">
@@ -3200,7 +3201,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
         <div id="security-summary" class="pn" style="margin-bottom:12px">状態を確認中...</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px">
           <button class="btn btn-g btn-sm" onclick="document.getElementById('adminm-users').scrollIntoView({behavior:'smooth'})"><span class="hm-sic" data-ic="users"></span>職員と利用許可</button>
-          <button class="btn btn-g btn-sm" onclick="swTab('lock')"><span class="hm-sic" data-ic="lock"></span>編集権限</button>
+          <button class="btn btn-g btn-sm" onclick="mstJump('lock-list')"><span class="hm-sic" data-ic="lock"></span>編集権限</button>
           <button class="btn btn-g btn-sm" onclick="document.getElementById('fb-snap-list').scrollIntoView({behavior:'smooth'})"><span class="hm-sic" data-ic="device-floppy"></span>バックアップ</button>
           <button class="btn btn-g btn-sm" onclick="swTab('logs')"><span class="hm-sic" data-ic="clipboard-list"></span>操作履歴</button>
         </div>
@@ -3271,13 +3272,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
       </div>
     </div>
 
-    <!-- 変更履歴 -->
-    <div id="pane-changelog" style="display:none;flex-direction:column;flex:1;overflow:hidden">
-      <div class="sp" style="padding-bottom:calc(40px + var(--cbar-h, 0px))">
-        <div class="pt" style="margin-bottom:12px"><span class="hm-sic" data-ic="notes"></span>変更履歴</div>
-        <div id="changelog-body"></div>
-      </div>
-    </div>
 
     <!-- タスク管理パネル（全ユーザー対象。旧・担当表のサブタブから一階層上げた） -->
     <div id="pane-task" style="display:none;flex-direction:column;flex:1;overflow:hidden">
@@ -4366,7 +4360,7 @@ function fbInit() {
         document.getElementById('li-err').textContent = '';
         document.getElementById('uc-label').style.display = 'none';
         document.getElementById('btn-logout').style.display = 'none';
-        ['logs','staff','master','lock','docs'].forEach(function(id){
+        ['logs','master','docs'].forEach(function(id){
           var el = document.getElementById('tab-'+id);
           if(el) el.style.display = 'none';
         });
@@ -5716,7 +5710,7 @@ function renderSpec() {
    ['📊 担当表','全員','縦:日付/横:スタッフ の担当マトリックス表。サブタブで OC集計・業務集計・公平性チェックも表示。CSV出力・印刷ボタン付き'],
    ['📋 タスク','全員','日付にひもづかない仕事の割り振り（<code>/tasks</code>）と自分専用メモ（<code>/taskMemos/{uid}</code>）。画像添付可。以前は担当表のサブタブだったが、埋もれて気づかれないため独立タブに昇格'],
    ['📚 資料','全員','使い方ガイド・🏭メーカー担当者連絡先（サブメニュー）'],
-   ['👥 スタッフ','管理者','スタッフ一覧・PHS番号の追加/削除/並び替え、勤務表Excelインポート'],
+   ['👥 職員・勤務表（マスタ）','管理者','職員とアカウント・PHS番号の追加/削除/並び替え、勤務表Excelインポート'],
    ['📋 業務','管理者','共通業務・曜日別業務・オペ/カテ術式・担当枠・タイムラインのプリセットのマスタ管理'],
    ['🔒 ロック','管理者','項目ごとにロック設定、PHS表示ON/OFF、自動削除設定'],
    ['📋 ログ','管理者','操作ログ最新100件を表示'],
@@ -5875,7 +5869,7 @@ function renderSpec() {
   S += '<div class="spec-h2">ログ（Firebase /logs/）</div>';
   S += '<div class="spec-p">担当割り当て・チェック操作・申し送り・勤務表インポート・連絡表生成/削除を記録。uid・表示名・操作種別・詳細・タイムスタンプを保存。</div>';
   S += '<div class="spec-h2">自動削除</div>';
-  S += '<div class="spec-p">管理者がロックタブで設定。保存期間（6ヶ月/1年/2年）・実行タイミング（週1/月1/毎回）を選択。デフォルトはOFF。</div>';
+  S += '<div class="spec-p">管理者がマスタの「ロック・自動削除」で設定。保存期間（6ヶ月/1年/2年）・実行タイミング（週1/月1/毎回）を選択。デフォルトはOFF。</div>';
   S += '<div class="spec-warn">' + ico('alert-triangle', 14) + ' 容量目安：テキストのみなら1GBで数年分。画像1枚は圧縮後約200KB。動画は最大50MB/本。定期的にFirebase Consoleで使用量を確認してください。</div>';
 
   // 7. ロック設定
@@ -6110,7 +6104,7 @@ function renderManual() {
   // ===== 第8章 =====
   S += h1('第8章　勤務表を読み込む（Excelインポート）');
   S += '<div class="mn-p">毎月のExcel勤務表を読み込むと、CE勤務者・OC担当・イベントが自動で連絡表に反映されます。この操作は管理者が行います。</div>';
-  S += step(1,'「👥 スタッフ」タブをクリック','左サイドバー（管理者のみ表示）。');
+  S += step(1,'「マスタ」を開き「職員・勤務表」の組を開く','左のメニューのマスタ（管理者のみ表示）。');
   S += step(2,'「勤務表を入力する」ボタンをクリック','スタッフ一覧の下にあります。');
   S += step(3,'Excelファイルを選択','ドラッグ＆ドロップまたは「ファイルを選択」。.xlsx / .xlsm に対応。');
   S += step(4,'読み込み結果を確認','CE勤務者・OC・イベントの件数と最初の7日分のプレビューが表示されます。');
@@ -6296,7 +6290,7 @@ function renderAdminManual() {
    ['編集権限の個別付与','一般ユーザーの「🔑 編集権限」を開き、機能ごとに付与。🔒ロック中の機能でも、権限を与えたユーザーだけ編集可能になります。'],
   ].forEach(function(r){S+='<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>';});
   S += '</table>';
-  S += '<div class="a-warn">職員の追加・退職・パスワード再設定メールは 👥 スタッフタブの「職員とアカウント」から行えます。パスワードの変更は本人が右上の名前から行います。ログインアカウント本体の無効化・完全削除だけは引き続き Firebase Console（Authentication）で行います。</div>';
+  S += '<div class="a-warn">職員の追加・退職・パスワード再設定メールは マスタの「職員・勤務表」→「職員とアカウント」から行えます。パスワードの変更は本人が右上の名前から行います。ログインアカウント本体の無効化・完全削除だけは引き続き Firebase Console（Authentication）で行います。</div>';
 
   // 第11章: バックアップ運用
   S += '<div class="a-h1">11. バックアップ運用</div>';
@@ -6326,7 +6320,7 @@ function renderAdminManual() {
 
   // 第13章: スタッフとアカウントの紐づけ
   S += '<div class="a-h1">13. スタッフとアカウントの紐づけ</div>';
-  S += '<div class="a-p">「👥 スタッフ」タブの各名前の横にある「🔗 紐付け」ボタンから、スタッフ名簿の名前とFirebaseアカウント（UID）を紐づけられます。ログイン後に設定した表示名がスタッフ名簿の名前と完全に一致していれば紐づけ不要ですが、一致しない場合は必ず紐づけてください。</div>';
+  S += '<div class="a-p">マスタの「職員・勤務表」→「職員とアカウント」の各名前の横にある「🔗 紐付け」ボタンから、スタッフ名簿の名前とFirebaseアカウント（UID）を紐づけられます。ログイン後に設定した表示名がスタッフ名簿の名前と完全に一致していれば紐づけ不要ですが、一致しない場合は必ず紐づけてください。</div>';
   S += '<div class="a-warn">' + ico('alert-triangle', 14) + ' 紐づけていないスタッフは、タスクの担当通知が届かないだけでなく、日ページ下部の「消し込みバー」の「うち自分」が常に0のままになります。「自分の担当分だけ確認したい」というスタッフには、まずここを確認してください。</div>';
   S += '<div class="a-p">「👑 ユーザー管理」画面下部にも、アカウント未紐付け・リンク切れのスタッフが一覧表示され、その場で紐付け・再紐付けができます。</div>';
 
@@ -6747,11 +6741,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/11/30-179';
+var APP_VERSION = 'Ver.2026/11/30-180';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/11/30-180', date:'2026-11-30', title:'管理者用のメニューを整理しました', items:[
+    { t:'imp', admin:true, d:'左のメニューの「スタッフ」と「ロック」をなくし、中身をマスタに移しました（「職員・勤務表」に職員とアカウント・PHS番号・勤務表の取り込み、「ロック・自動削除」にロックとデータ自動削除）。' },
+    { t:'imp', admin:true, d:'管理資料の「変更履歴」をなくし、ヘルプの「変更履歴」1つにしました。管理者が開くと、管理者向けと修正の項目も出ます。' }
+  ]},
   { ver:'Ver.2026/11/30-179', date:'2026-11-30', title:'iPhoneでトップのタイルが縦に伸びる不具合を直しました', items:[
     { t:'fix', d:'iPhoneで連絡表からトップ（またはすべての機能など）に戻ると、タイルが縦に3倍ほど伸びて表示されていたのを直しました。' }
   ]},
@@ -7759,7 +7757,8 @@ function renderChangelog() {
   el.innerHTML = buildChangelogHTML(APP_CHANGELOG); /* 管理者向け：全件表示、見た目は変更前と同一 */
 }
 /* 一般向け：admin項目を除外。モーダルの<h3>・画面の見出しが見出しを兼ねるのでcl-h1は省略 */
-function changelogPublicHTML() { return buildChangelogHTML(filterChangelogForGeneral(APP_CHANGELOG), {heading:false}); }
+/* 管理者とデベロッパには全件（管理者向け・修正の項目も）を出す。管理資料の「変更履歴」はここへまとめた（2026-11-30） */
+function changelogPublicHTML() { return buildChangelogHTML(adminLike() ? APP_CHANGELOG : filterChangelogForGeneral(APP_CHANGELOG), {heading:false}); }
 function renderChangelogPublic() {
   var el = document.getElementById('changelog-public-body');
   if (!el || el.innerHTML) return;
@@ -7768,7 +7767,9 @@ function renderChangelogPublic() {
 /* 「ヘルプ」のまとめの中の変更履歴の画面（pane-chglog）。モーダルと同じ中身 */
 function renderChglog() {
   var el = document.getElementById('chglog-body');
-  if (!el || el.innerHTML) return;
+  var who = adminLike() ? 'adm' : 'gen'; /* 管理者とそれ以外で中身が違うので、見る人が変わったら描き直す */
+  if (!el || (el.innerHTML && el.getAttribute('data-who') === who)) return;
+  el.setAttribute('data-who', who);
   el.innerHTML = changelogPublicHTML();
 }
 function openChangelogPublic() {
@@ -15596,6 +15597,8 @@ var _mstEntries = [], _mstSelected = null, _mstListScroll = 0, _mstDraftOwner = 
 function mstPreview() { return /^[123]$/.test(new URLSearchParams(location.search).get('preview') || ''); }
 function mstHasDraft(id) { var el=document.getElementById(id); return !!(el && el.dataset.mstDirty==='1'); }
 function mstClearDraft(id) { var el=document.getElementById(id); if(el) delete el.dataset.mstDirty; }
+/* マスタのセクションの data-perm を判定する唯一の口。'admin'＝管理者だけ、'adminlike'＝管理者とデベロッパ（旧スタッフタブの PHS・勤務表）、それ以外はロックID（can） */
+function mstPermOk(perm) { return perm === 'admin' ? isAdmin : perm === 'adminlike' ? adminLike() : can(perm); }
 function mstEntryAllowed(entry) {
   var el=entry.el;
   if (!(adminLike() || (currentUser && currentUser.perms && currentUser.perms.tab_master))) return false;
@@ -15603,7 +15606,7 @@ function mstEntryAllowed(entry) {
   if ((el.id==='edu-ope-block'||el.id==='edu-cath-block') && _viewMode!=='ce') return false;
   for(var node=el;node && node.id!=='pane-master';node=node.parentElement){
     var perm=node.getAttribute('data-perm'), mode=node.getAttribute('data-mode');
-    if(perm && !(perm==='admin'?isAdmin:can(perm))) return false;
+    if(perm && !mstPermOk(perm)) return false;
     if(mode && mode!==_viewMode) return false;
   }
   return true;
@@ -15691,6 +15694,13 @@ function mstOpen(key) {
   var sp=document.querySelector('#pane-master .sp');_mstListScroll=sp.scrollTop;_mstSelected=key;
   applyMstGroups();sp.scrollTop=0;
   document.querySelector('.mst-detail-nav button').focus({preventScroll:true});
+}
+/* マスタを開き、指定した要素を含む項目をそのまま開く（旧ロックタブへのボタンなど、別の画面からの入口） */
+function mstJump(elId) {
+  swTab('master');
+  var target = document.getElementById(elId); if (!target) return;
+  var entry = _mstEntries.find(function(e){ return e.el === target || e.el.contains(target); });
+  if (entry) mstOpen(entry.key);
 }
 function mstBack() {
   var previous=_mstSelected;_mstSelected=null;applyMstGroups();
@@ -16851,9 +16861,8 @@ function updateTabVisibility() {
      集計タブも両主観で出す（集計は「どちらの目で見るか」に依らない事実のため）。 */
   var isHd = _viewMode === 'hd';
   var show = {
-    'staff':  adminLike(), /* スタッフ一覧・PHS番号・勤務表インポート。デベロッパは名簿を変えられず（renderStfList は管理者だけ描く）、PHS番号と勤務表の取り込みだけ */
+    /* 'staff'・'lock' はマスタの組（職員・勤務表／ロック・自動削除）へ移した（2026-11-30） */
     'master': adminLike() || hasPerm('tab_master'),
-    'lock':   isAdmin,       /* ロック設定・ユーザー管理・自動削除は「人と安全」なのでデベロッパにも出さない */
     'logs':   adminLike(),
     'docs':   adminLike(),
   };
@@ -16889,7 +16898,7 @@ function toggleDevView() {
   _devAsGeneral = !_devAsGeneral;
   devViewBtnRefresh();
   updateTabVisibility();
-  var hidden = ['staff','master','lock','logs','docs','spec','manual','adminm','dev','regs','changelog'];
+  var hidden = ['master','logs','docs','spec','manual','adminm','dev','regs'];
   if (_devAsGeneral && hidden.indexOf(curTab) !== -1) swTab('cal'); else swTab(curTab || 'cal');
   if (curDs && D.pages[curDs]) renderPage(curDs);
   dreqRefreshUI(); fbRefreshBadge();
@@ -17148,7 +17157,7 @@ function renderHonin(fresh){
   var dat = _hnData[ym];
   if (!dat) {
     el.innerHTML = '<div class="pool-empty" style="padding:20px 0">' + asY + '年' + (asM + 1) + '月の本院の勤務はまだ取り込まれていません'
-      + (adminLike() ? '<br>' + ico('users', 14) + ' スタッフタブの「勤務表インポート」から取り込めます' : '') + '</div>';
+      + (adminLike() ? '<br>' + ico('users', 14) + ' マスタの「職員・勤務表」→「勤務表インポート」から取り込めます' : '') + '</div>';
     return;
   }
   var when = dat.ts ? new Date(dat.ts) : null;
@@ -33771,12 +33780,12 @@ function swTab(t) {
   curTab = t; /* スマホ自動クローズ判定用に現在タブを記録 */
   if (t !== 'home') { homeDragAbort(); _homeEdit = false; } /* トップの編集は、その画面を開いている間だけ */
   /* dreq（担当の希望）・chglog（変更履歴）は左のメニューにタブを持たない画面。「勤務・担当」「ヘルプ」のまとめの中のタブからだけ開く（homeTabsRender） */
-  var tabs=['home','allfeat','mypref','cal','assign','sum','task','shiftreq','dreq','supreq','guide','makers','feedback','chglog','staff','master','lock','logs','spec','manual','adminm','dev','regs','changelog'];
-  var docsTabs=['spec','manual','adminm','dev','regs','changelog'];
+  var tabs=['home','allfeat','mypref','cal','assign','sum','task','shiftreq','dreq','supreq','guide','makers','feedback','chglog','master','logs','spec','manual','adminm','dev','regs'];
+  var docsTabs=['spec','manual','adminm','dev','regs'];
   var libTabs=['guide','makers','feedback'];
   /* PCではサイドバーを全幅に拡張してメインエリアに全面表示するパネル群。
      スケジュールはモーダル化したためここには含まれない（openSchedPanel/closeSchedPanel） */
-  var contentPanes=['home','allfeat','mypref','assign','sum','task','shiftreq','dreq','supreq','guide','makers','feedback','chglog','staff','master','lock','logs','spec','manual','adminm','dev','regs','changelog'];
+  var contentPanes=['home','allfeat','mypref','assign','sum','task','shiftreq','dreq','supreq','guide','makers','feedback','chglog','master','logs','spec','manual','adminm','dev','regs'];
   var isSP=window.innerWidth<=768;
   var mn=document.getElementById('main');
   var sb2=document.getElementById('sb');
@@ -33829,6 +33838,7 @@ function swTab(t) {
   if(t==='allfeat'){ renderAllFeat(); }
   if(t==='mypref'){ renderMyPref(); }
   if(t==='master'){
+    renderStfList(); renderPhsList(); if (isAdmin) { renderLockList(); loadAutoDelSettings(); } /* 旧スタッフタブ・旧ロックタブの中身（2026-11-30 マスタへ） */
     renderWdlyList();renderDlyList();renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList(); renderEduCfgUI(); renderEduItemMaster(); renderShiftReqCodeList(); renderBoardCatList(); renderSrCatList(); renderHomeCfg();
     if(can('mst')){renderOpeList();renderCathList();renderSupList();renderRoboMaster();renderOpsChkMaster();renderDutyMasterList();renderSchedPresetList();renderHolidayMaster();}
     /* data-perm = 権限による出し分け（従来どおり）。
@@ -33838,7 +33848,7 @@ function swTab(t) {
     document.querySelectorAll('#pane-master .sp div[data-perm]').forEach(function(sec){
       var perm=sec.getAttribute('data-perm');
       var mode=sec.getAttribute('data-mode');
-      var permOk=(perm==='admin'?isAdmin:can(perm));
+      var permOk=mstPermOk(perm);
       var modeOk=(!mode||mode===_viewMode);
       sec.style.display=(permOk&&modeOk)?'':'none';
     });
@@ -33846,7 +33856,6 @@ function swTab(t) {
     applyMstGroups();
   }
   if(t==='logs'){loadLogs();}
-  if(t==='lock') { renderLockList(); loadAutoDelSettings(); }
   if(t==='guide') { renderGuide(); }
   if(t==='makers') { renderMakers(); }
   if(t==='feedback') { if (!adminLike() && fbMineUnreadN() && _fbView !== 'thanks') _fbView = 'mine'; /* 返信・状態の変化があれば自分の要望を先に開く */ renderFeedback(); }
@@ -33855,7 +33864,6 @@ function swTab(t) {
   if(t==='adminm') { renderAdminManual(); renderSecurityDashboard(); renderAdminUsers(); renderStorageUsage(); renderAutoBackups(); renderFirebaseSnapshots(); }
   if(t==='dev') { renderDev(); }
   if(t==='regs') { renderRegs(); }
-  if(t==='changelog') { renderChangelog(); }
   homeTabsRender(t); /* 「勤務・担当」「ヘルプ」のまとめに入る画面なら、上の切り替えタブを描く */
   /* 消し込みバーは日ページ（#main）を表示しているときだけ出す。スマホは他の画面でも #main を消さず
      サイドバーで覆うだけなので、カレンダー（連絡表）以外のタブでは出さない（トップ・勤務・担当などに残っていた。2026-11-29） */
@@ -34071,9 +34079,7 @@ var HOME_FEATS = [
   { id:'sum',       g:'rec',   i:'chart-bar',      c:'ac', n:'集計',           d:'オペ・OC・HDの集計' },
   { id:'makers',    g:'doc',   i:'phone',          c:'oc', n:'メーカー連絡先', d:'担当者の電話・メール' },
   { id:'help',      g:'doc',   i:'help-circle',    c:'gy', n:'ヘルプ',         d:'使い方・変更履歴・改善要望' },
-  { id:'staff',     g:'adm',   i:'users',          c:'gr', n:'スタッフ',       d:'職員とアカウント', tab:'staff' },
   { id:'master',    g:'adm',   i:'database',       c:'ac', n:'マスタ',         d:'各種マスタの編集', tab:'master' },
-  { id:'lock',      g:'adm',   i:'lock',           c:'rd', n:'ロック',         d:'編集のロック設定', tab:'lock' },
   { id:'logs',      g:'adm',   i:'list-details',   c:'gy', n:'ログ',           d:'操作ログ', tab:'logs' },
   { id:'docs',      g:'adm',   i:'key',            c:'gd', n:'管理資料',       d:'仕様書・マニュアルなど', tab:'docs' }
 ];
@@ -34084,7 +34090,7 @@ var HOME_SETS = {
   help: [ { id:'guide', n:'使い方' }, { id:'chglog', n:'変更履歴' }, { id:'feedback', n:'改善要望' } ]
 };
 /* 以前の個人設定・管理者の初期の並びに残っている個別のid → まとめのid。読むときだけ読み替える（保存したデータは書き換えない。次に保存したとき新しいidで入る） */
-var HOME_ID_MAP = { assign:'duty', shiftreq:'duty', dreq:'duty', guide:'help', changelog:'help', feedback:'help' };
+var HOME_ID_MAP = { assign:'duty', shiftreq:'duty', dreq:'duty', guide:'help', changelog:'help', feedback:'help', staff:'master', lock:'master' }; /* staff・lock は 2026-11-30 にマスタの組へ移した */
 function homeIdNorm(id) { return Object.prototype.hasOwnProperty.call(HOME_ID_MAP, id) ? HOME_ID_MAP[id] : id; }
 var _homePref = null;      /* 自分の設定 {home?:[id…], start?:'today', ts}。ログアウトで捨てる */
 var _homeEdit = false;     /* トップの編集中（その画面を開いている間だけ） */
@@ -34793,7 +34799,7 @@ function setViewMode(m) {
     document.querySelectorAll('#pane-master .sp div[data-mode]').forEach(function(sec){
       var perm = sec.getAttribute('data-perm');
       var mode = sec.getAttribute('data-mode');
-      var permOk = (!perm || (perm === 'admin' ? isAdmin : can(perm)));
+      var permOk = (!perm || mstPermOk(perm));
       sec.style.display = (permOk && mode === _viewMode) ? '' : 'none';
     });
     renderHdTreatMailCfg();
