@@ -294,7 +294,7 @@ applyMstGroups();   /* 各セクションの display が確定した「後」に
 - `data-perm="dm"` — 共通チェックリスト section (CE and HD each have their own)
 - `data-perm="wm"` — 曜日別チェックリスト section (CE and HD each have their own) ＋ 設置部署マスタ
 - `data-perm="mst"` — OPE/カテ/使用物品/担当枠/スケジュールプリセット/PSG通知/タブレット台帳/HD特殊治療/OC対応フローチャート sections
-- `data-perm="admin"` — メール通知/Web Push/月次自動割り当て・職員とアカウント・ロック・自動削除 sections (admin-only regardless of locks)
+- `data-perm="admin"` — メール通知/月次自動割り当て・職員とアカウント・ロック・自動削除 sections (admin-only regardless of locks)
 - `data-perm="adminlike"` — 管理者とデベロッパ（PHS番号・勤務表インポート）。判定は `mstPermOk(perm)` が唯一の口（swTab・mstEntryAllowed・主観切替の3か所がこれを使う）。別の画面からマスタの項目へ飛ぶときは `mstJump(要素id)`
 - `data-mode="ce"` / `data-mode="hd"` — show only in that 主観モード. **Omitting `data-mode` means "both modes"** — 設置部署、勤務希望、祝日、管理者向けEmailJS接続設定など。
 
@@ -386,7 +386,7 @@ On logout also reset: `_saveWriting`, `_savePending`, `_saveQueued`, `_fbEverCon
 
 **Always syntax-check the rules before publishing:** `firebase deploy --only database --dry-run --project torabunce-ce814` validates `database.rules.json` on the server without applying it (`--dry-run` skips the deploy/release steps — verified in firebase-tools' `deploy/index.js`). The 9/28 final rules had 32 syntax errors (`!root.child(...).val()` — `!` only accepts booleans; lock checks must be `val() !== true`) and could never have been published; `validate.mjs` cannot catch this because it needs the server. The admin dashboard verifies the latest backup body exists and warns after 24 hours. `setUserAccess()` only changes RTDB access; an administrator must also disable the Authentication account in Firebase Console for complete offboarding, because Storage rules cannot read RTDB `/access`.
 
-Browser-held FCM server-key sending has been disabled (`sendFCMPush()` is inert), and the admin's first data sync removes an old `D.fcmCfg.serverKey` from `/data`. In-app notifications continue. New Storage uploads are placed under `uploads/{uid}/shared` or `uploads/{uid}/private` by `uploadToStorage()` and record the returned `storedPath`; historical paths are read-only. Production Storage is not verified, so test actual attachments before applying those rules. Signed-out Firebase sessions call `clearSensitiveLocalCache()` to remove the local working copy (`ce2`) — **the local auto-backups (`ce2_autobk`) are deliberately kept** (2026-10-18 decision: they are the last copy outside Firebase); do not reintroduce signed-out cached data without a separate security decision.
+Browser-held FCM server-key sending has been disabled (`sendFCMPush()` is inert; the Web Push settings section in マスタ was removed on 2026-11-30), and the admin's first data sync removes an old `D.fcmCfg.serverKey` from `/data`. In-app notifications continue. New Storage uploads are placed under `uploads/{uid}/shared` or `uploads/{uid}/private` by `uploadToStorage()` and record the returned `storedPath`; historical paths are read-only. Production Storage is not verified, so test actual attachments before applying those rules. Signed-out Firebase sessions call `clearSensitiveLocalCache()` to remove the local working copy (`ce2`) — **the local auto-backups (`ce2_autobk`) are deliberately kept** (2026-10-18 decision: they are the last copy outside Firebase); do not reintroduce signed-out cached data without a separate security decision.
 
 ### UI Layout
 
