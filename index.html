@@ -910,7 +910,6 @@ button.pl-chip-hnedu{font-size:10px;font-weight:700;border-radius:4px;padding:0 
 /* 払っている間に指に付いてくる名前札。反対側へ出す距離まで動いたら色が変わる */
 .pl2-ghost{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-130%);background:var(--ac);color:var(--on-ac);border-radius:8px;padding:5px 11px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--shl)}
 .pl2-ghost.far{background:var(--pu)}
-.pl2-switch{font-size:10px;color:var(--txt3);background:none;border:none;text-decoration:underline;cursor:pointer;padding:2px 0}
 .pl2-hint{font-size:11px;color:var(--txt3);flex:1;min-width:150px}
 @media(max-width:768px){.pl2-hint{display:none}}
 /* ===== HD担当表：役割の編集（#hd-roster-box） ===== */
@@ -6741,11 +6740,14 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/11/30-180';
+var APP_VERSION = 'Ver.2026/11/30-181';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/11/30-181', date:'2026-11-30', title:'人員配置管理の以前の画面をなくしました', items:[
+    { t:'imp', d:'人員配置管理の「以前の画面に戻す」をなくし、新しい配置ボードだけにしました。以前の画面に切り替えていた端末も、新しい配置ボードで開きます（記録はそのままです）。' }
+  ]},
   { ver:'Ver.2026/11/30-180', date:'2026-11-30', title:'管理者用のメニューを整理しました', items:[
     { t:'imp', admin:true, d:'左のメニューの「スタッフ」と「ロック」をなくし、中身をマスタに移しました（「職員・勤務表」に職員とアカウント・PHS番号・勤務表の取り込み、「ロック・自動削除」にロックとデータ自動削除）。' },
     { t:'imp', admin:true, d:'管理資料の「変更履歴」をなくし、ヘルプの「変更履歴」1つにしました。管理者が開くと、管理者向けと修正の項目も出ます。' }
@@ -8972,37 +8974,6 @@ function plSurplusNames(ds){
 /* ===== 配置盤（renderPlacementBoard） =====
    CE主観・HD主観のどちらで開いても同じものを出す。左がCE、右がHD（スマホでは上下）。
    自分の主観側を先に置くので、狭い画面では自分側が上に来る。 */
-function plChipHTML(ds, name, opts){
-  opts = opts || {};
-  var ppl = plPeople(ds), pp = ppl[name] || plNewPerson({});
-  var dlk = !can('duty');
-  var cls = 'pl-chip';
-  if (pp.from) cls += ' from-' + pp.from;
-  if (pp.offer) cls += ' offered';
-  if (opts.tapAssign && !dlk) cls += ' tap';
-  var h = '<div class="'+cls+'" data-name="'+escH(name)+'" data-ds="'+ds+'"'
-    + (opts.tapAssign && !dlk ? ' data-pl-tap="1" title="タップで空いている担当枠へ入ります"' : '')
-    + (dlk?'':' draggable="true"')+'>';
-  h += '<span class="pl-chip-n">'+escH(name)+'</span>';
-  /* 🆘バッジと二重になる 'ヘルプ' という値だけ出さない（役割コードは出す） */
-  if (opts.showShift && pp.shift && pp.shift !== 'ヘルプ') h += '<span class="pl-chip-s">'+escH(pp.shift)+'</span>';
-  if (pp.oc) h += '<span class="pl-chip-oc">OC</span>';
-  if (pp.base === 'help') h += '<span class="pl-chip-help" title="他部署からのヘルプ（分院のスタッフマスタには登録されません）">' + ico('alert-triangle', 14) + ' ヘルプ</span>' + hnEduMarkHTML(name, 'pl-chip-hnedu');
-  if (pp.from) h += '<span class="pl-chip-from" title="応援で来ています">'+(pp.from==='ce'?'🩺':'🩸')+'から</span>';
-  if (opts.slotLabel) h += '<span class="pl-chip-slot" style="'+dutyChipStyle(opts.slotCfg||{id:'__free'})+'">'+escH(opts.slotLabel)+'</span>';
-  if (opts.roleSel && !opts.slotLabel) h += '<span class="pl-chip-norole">役割なし</span>';
-  if (pp.offer) h += '<span class="pl-chip-offer">→'+(pp.offer==='hd'?'HD':'CE')+' 提供中</span>';
-  if (pp.memo) h += '<span class="pl-chip-memo" title="'+escH(pp.memo)+'">' + ico('notes', 14) + ''+escH(pp.memo)+'</span>';
-  if (!dlk) {
-    /* 操作は「⋯」1つに畳む。以前は［→HDへ出す］［取り下げ］［役割▼］［📝］［×］を
-       チップ内に並べていたが、ボタンの上からはドラッグが始まらないため、
-       提供中のチップはつかめる面積が半分以下になり「ゾーンへ入れられない」状態だった。
-       受け取りだけは主操作なのでボタンのまま残す。 */
-    if (opts.acceptBtn) h += '<button type="button" class="pl-btn ok" data-pl-act="accept" data-name="'+escH(name)+'">受け取る</button>';
-    h += '<button type="button" class="pl-btn ic" data-pl-act="menu" data-name="'+escH(name)+'" title="移動・メモ・名簿から外す">⋯</button>';
-  }
-  return h + '</div>';
-}
 
 /* チップの「⋯」メニュー。ドラッグが使えない・使いづらい場面でも、
    ここから同じ移動が全部できる（スマホやアプリ内ブラウザでの唯一の導線にもなる）。 */
@@ -9081,13 +9052,6 @@ function plMenu(ds, name){
     }
   });
 }
-function plSlotHTML(id, label, spec, chips, emptyMsg, extraCls){
-  var attrs = '';
-  Object.keys(spec||{}).forEach(function(k){ attrs += ' data-pl-'+k+'="'+escH(String(spec[k]))+'"'; });
-  return '<div class="pl-slot'+(extraCls?' '+extraCls:'')+'" id="'+id+'"'+attrs+'>'
-    + '<div class="pl-slot-lbl">'+label+'</div>'
-    + '<div class="pl-slot-body">'+(chips || '<span class="pl-empty">'+escH(emptyMsg||'ここへドラッグ')+'</span>')+'</div></div>';
-}
 
 function renderPlacementBoard(ds, dat, locked){
   /* 配置盤のどの経路（plMove/plOffer/名簿の増減/取り込み直し等）を通っても
@@ -9095,104 +9059,19 @@ function renderPlacementBoard(ds, dat, locked){
   refreshHdRoster(ds);
   var wrap = document.getElementById('placement-wrap'); if (!wrap) return;
   dat = dat || D.pages[ds]; if (!dat) return;
-  if (plBoardV2()) { renderPlacementBoardV2(ds, dat); return; }
-  wrap.classList.remove('pl2-board', 'pl2-picking', 'pl2-cross');
-  var dlk = !can('duty');
-  var names = plNames(ds);
-  var cfg = getDutyCfg(dat);
-
-  /* 側ごとに仕分ける */
-  var ce = {duty:[], pool:[], surplus:[], offeredToCe:[]};
-  var hd = {role:[], surplus:[], offeredToHd:[]};
-  var zones = {}; PL_ZONES.forEach(function(z){ zones[z.key] = []; });
-  /* 列見出しの人数は plCounts（セクションの「当日N名」）と同じく sp.side で数える。
-     枠ごとの配列の長さを足す数え方だと、ゾーン（メンテ・休み・その他）に居る人が
-     どちらの列にも数えられず、見出しの合計とバッジが食い違っていた。 */
-  var sideN = {ce:0, hd:0};
-  var ppl = plPeople(ds);
-  names.forEach(function(n){
-    var pp = ppl[n] || plNewPerson({}), sp = plSpot(ds, n);
-    if (!plAway(sp)) sideN[sp.side === 'hd' ? 'hd' : 'ce']++; /* 本院へ出ている人は数えない（plCounts と同じ） */
-    if (pp.offer === 'hd') { ce.surplus.push(n); hd.offeredToHd.push(n); return; }
-    if (pp.offer === 'ce') { hd.surplus.push(n); ce.offeredToCe.push(n); return; }
-    if (sp.kind === 'zone')    { zones[sp.zone].push(n); return; }
-    if (sp.kind === 'duty')    { ce.duty.push(n); return; }
-    if (sp.kind === 'free')    { ce.duty.push(n); return; }
-    if (sp.kind === 'hdrole')  { hd.role.push(n); return; }
-    if (sp.kind === 'surplus') { (sp.side === 'hd' ? hd.surplus : ce.surplus).push(n); return; }
-    ce.pool.push(n);
-  });
-
-  function chips(list, opts){ return list.map(function(n){
-    var o = Object.assign({}, opts||{});
-    if (o.withSlot) {
-      var sp = plSpot(ds, n);
-      /* チップの中では「どちら側か」は列で分かるので、役割名だけを出す（「HD B1」→「B1」） */
-      o.slotLabel = (sp.kind === 'hdrole') ? (sp.role || '') : plSpotLabel(sp);
-      o.slotCfg = sp.cfg || {id:'__free'};
-    }
-    return plChipHTML(ds, n, o);
-  }).join(''); }
-
-  /* --- CE列 --- */
-  var ceH = '<div class="pl-col" data-pl-col="ce"><div class="pl-col-hd"><span>' + ico('heart-rate-monitor', 14) + ' CE</span><span class="pl-col-n">'+sideN.ce+'名</span></div>';
-  ceH += plSlotHTML('pl-ce-pool', '📋 未割当', {kind:'pool'}, chips(ce.pool, {showShift:true, tapAssign:true}), '全員に持ち場があります');
-  ceH += plSlotHTML('pl-ce-duty', '🎯 担当', {}, chips(ce.duty, {withSlot:true}), 'まだ誰も割り当てられていません', 'ro');
-  ceH += plSlotHTML('pl-ce-sur',  '🔄 余剰人員', {kind:'surplus', side:'ce'}, chips(ce.surplus, {showShift:true, offerBtn:'hd'}), 'ここへドラッグすると余剰になります');
-  if (ce.offeredToCe.length) ceH += plSlotHTML('pl-ce-in', '⇦ HDから提供されています', {}, chips(ce.offeredToCe, {acceptBtn:true}), '', 'pl-in');
-  ceH += '</div>';
-
-  /* --- HD列 --- */
-  var hdH = '<div class="pl-col" data-pl-col="hd"><div class="pl-col-hd"><span>' + ico('dialyzer', 14) + ' HD</span><span class="pl-col-n">'+sideN.hd+'名</span></div>';
-  hdH += plSlotHTML('pl-hd-role', '🩸 役割', {kind:'hdrole'}, chips(hd.role, {withSlot:true, roleSel:true}), '勤務表にHD勤務者がいません');
-  hdH += plSlotHTML('pl-hd-sur',  '🔄 余剰人員', {kind:'surplus', side:'hd'}, chips(hd.surplus, {showShift:true, offerBtn:'ce'}), 'ここへドラッグすると余剰になります');
-  if (hd.offeredToHd.length) hdH += plSlotHTML('pl-hd-in', '⇦ CEから提供されています', {}, chips(hd.offeredToHd, {acceptBtn:true}), '', 'pl-in');
-  hdH += '</div>';
-
-  var h = '<div class="pl-toolbar">';
-  h += '<span class="pl-hint">' + ico('bulb', 14) + ' 名前をドラッグすると持ち場を移せます（担当枠へは下の「担当割り当て」のカードへドロップ）。「⋯」からは移動・役割変更・相手側への提供ができます</span>';
-  if (!dlk) {
-    h += '<button type="button" class="btn btn-g btn-sm" data-pl-act="add" data-side="ce">＋ CEに追加</button>';
-    h += '<button type="button" class="btn btn-g btn-sm" data-pl-act="add" data-side="hd">＋ HDに追加</button>';
-    h += '<button type="button" class="btn btn-g btn-sm" data-pl-act="resync" title="勤務表を直したあとに押すと差分を確認して反映します">' + ico('refresh', 14) + ' 勤務表から取り込み直す</button>';
-  }
-  h += '<button type="button" class="pl2-switch" data-pl2="new">' + ico('star', 14) + ' 新しい配置ボードに切り替える</button>';
-  h += '</div>';
-  /* 自分の主観側を先に並べる（スマホでは上に来る） */
-  h += '<div class="pl-cols">' + (_viewMode === 'hd' ? (hdH + ceH) : (ceH + hdH)) + '</div>';
-  h += '<div class="pl-zones">';
-  PL_ZONES.forEach(function(z){
-    var body = chips(zones[z.key], {showShift:true});
-    h += '<div class="pl-slot zone" data-pl-kind="zone" data-pl-zone="'+z.key+'" style="border-color:'+z.border+';background:'+(zones[z.key].length?z.bg:'')+'">'
-      + '<div class="pl-slot-lbl" style="color:'+z.color+'">'+z.icon+' '+z.label+'</div>'
-      + '<div class="pl-slot-body">'+(body || '<span class="pl-empty">ここへドラッグ</span>')+'</div></div>';
-  });
-  h += '</div>';
-  wrap.innerHTML = h;
-  bindPlacementV2(wrap); /* 「新しい配置ボードに切り替える」ボタンのため（中身は新ボードのときだけ動く） */
-  updateStaffZoneBadge(ds);
+  renderPlacementBoardV2(ds, dat); /* 旧配置盤（箱を縦に並べる画面）は 2026-11-30 に撤去した */
 }
 
 /* 配置盤のクリックとドラッグ&ドロップ。安定要素 #placement-wrap に1回だけ委譲する */
+/* 配置ボードのボタン（⋯メニュー・受け取る・提供・メモ・名簿の追加・取り込み直し・本院ヘルプへの説明）。安定要素 #placement-wrap に1回だけ委譲する。
+   名前の移動（タップ2回・スワイプ・ドラッグ）は bindPlacementV2 が受け持つ。旧配置盤のチップのドラッグは 2026-11-30 に撤去した */
 function bindPlacementDnD(ds){
   var wrap = document.getElementById('placement-wrap');
   if (!wrap || wrap._plBound) return;
   wrap._plBound = true;
-
   wrap.addEventListener('click', function(e){
-    /* タッチでドラッグが成立した直後は合成clickが飛んでくるので1回だけ無視する。
-       どの経路を通っても必ずここでガードを下ろす——以前はチップ本体に当たった
-       ときしか解除しておらず、合成clickがボタンに当たると意図しないメニューが開き、
-       さらにガードが立ったままになって次のタップ割り当てが効かなくなっていた。 */
-    var guarded = wrap._plTapGuard; wrap._plTapGuard = false;
-    if (guarded) return;
     var b = e.target.closest('[data-pl-act]');
-    if (!b || b.tagName === 'SELECT') {
-      /* チップ本体のタップ＝空いている担当枠へ自動割り当て（旧「当日勤務者一覧」の操作感を残す） */
-      var chip = e.target.closest('.pl-chip[data-pl-tap]');
-      if (chip) poolAssign(wrap.getAttribute('data-ds') || ds, chip.getAttribute('data-name'));
-      return;
-    }
+    if (!b || b.tagName === 'SELECT') return;
     var act = b.getAttribute('data-pl-act'), nm = b.getAttribute('data-name');
     var cds = wrap.getAttribute('data-ds') || ds;
     if (act === 'menu')        plMenu(cds, nm);
@@ -9205,126 +9084,6 @@ function bindPlacementDnD(ds){
     else if (act === 'resync') plResync(cds);
     else if (act === 'hnedu')  openHnEduModal(nm);
   });
-
-  /* 目的地の解決。担当カード（.dc[data-duty-id]）と配置盤の枠を同じ入口で扱う */
-  function targetSpec(el){
-    if (!el) return null;
-    var card = el.closest && el.closest('.dc[data-duty-id]');
-    if (card) return {kind:'duty', slot:card.getAttribute('data-duty-id')};
-    var slot = el.closest && el.closest('[data-pl-kind]');
-    if (!slot) return null;
-    var k = slot.getAttribute('data-pl-kind');
-    if (k === 'zone')    return {kind:'zone', zone:slot.getAttribute('data-pl-zone')};
-    if (k === 'surplus') return {kind:'surplus', side:slot.getAttribute('data-pl-side')};
-    if (k === 'hdrole')  return {kind:'hdrole-pick'}; /* 役割は openHdRolePicker で選ばせる（'応援'という役割名は存在しない） */
-    if (k === 'pool')    return {kind:'pool'};
-    return null;
-  }
-  function highlight(el){
-    document.querySelectorAll('.pl-slot.drag-over,.dc.drag-over').forEach(function(x){ x.classList.remove('drag-over'); });
-    if (!el) return;
-    var card = el.closest && el.closest('.dc[data-duty-id]');
-    if (card) { card.classList.add('drag-over'); return; }
-    var slot = el.closest && el.closest('.pl-slot[data-pl-kind]');
-    if (slot) slot.classList.add('drag-over');
-  }
-
-  /* デスクトップ */
-  wrap.addEventListener('dragstart', function(e){
-    var chip = e.target.closest('.pl-chip[draggable]'); if (!chip) return;
-    e.dataTransfer.setData('text/plain', chip.getAttribute('data-name')||'');
-    e.dataTransfer.setData('pl', '1');
-    e.dataTransfer.effectAllowed = 'move';
-    chip.classList.add('dragging');
-  });
-  wrap.addEventListener('dragend', function(e){
-    var chip = e.target.closest('.pl-chip'); if (chip) chip.classList.remove('dragging');
-    highlight(null);
-  });
-  wrap.addEventListener('dragover', function(e){ e.preventDefault(); highlight(e.target); });
-  wrap.addEventListener('dragleave', function(e){ if (!wrap.contains(e.relatedTarget)) highlight(null); });
-  wrap.addEventListener('drop', function(e){
-    e.preventDefault();
-    var name = e.dataTransfer.getData('text/plain'); if (!name) return;
-    var spec = targetSpec(e.target); highlight(null);
-    if (!spec) return;
-    var cds = wrap.getAttribute('data-ds') || ds;
-    if (spec.kind === 'hdrole-pick') openHdRolePicker(cds, name);
-    else plMove(cds, name, spec);
-  });
-
-  /* スマホ（タッチ）。長押し（250ms）でドラッグを開始する。
-     以前は touchstart の時点で即ドラッグ状態に入り、以降の touchmove を
-     preventDefault していたため、チップの上から始めたスワイプがページスクロールに
-     ならず、指を離した位置の枠へその人が移動してしまっていた（配置盤は面積の
-     大半がチップなので誤操作が起きやすい）。長押しするまではブラウザに任せる。 */
-  var ghost = null, dragName = '', holdTimer = null, holdStart = null, holdChip = null;
-  var HOLD_MS = 250, HOLD_SLOP = 8;
-
-  function cancelHold(){
-    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-    holdStart = null; holdChip = null;
-  }
-  function startDrag(x, y){
-    if (!holdChip) return;
-    dragName = holdChip.getAttribute('data-name') || '';
-    if (!dragName) { cancelHold(); return; }
-    ghost = document.createElement('div');
-    ghost.textContent = dragName;
-    ghost.style.cssText = 'position:fixed;z-index:9999;background:var(--ac);color:var(--on-ac);border-radius:8px;'
-      + 'padding:6px 12px;font-size:13px;font-weight:700;pointer-events:none;opacity:.85;white-space:nowrap;transform:translate(-50%,-50%)';
-    document.body.appendChild(ghost);
-    ghost.style.left = x+'px'; ghost.style.top = y+'px';
-    holdChip.classList.add('dragging');
-    if (navigator.vibrate) { try { navigator.vibrate(15); } catch(e){} } /* 掴めたことを触覚で伝える */
-    holdTimer = null;
-  }
-  function endTouchDrag(){
-    if (ghost) { try { document.body.removeChild(ghost); } catch(e){} ghost = null; }
-    highlight(null);
-    document.querySelectorAll('.pl-chip.dragging').forEach(function(c){ c.classList.remove('dragging'); });
-    dragName = '';
-    cancelHold();
-  }
-
-  wrap.addEventListener('touchstart', function(e){
-    if (e.target.closest('button,select,input,textarea,a')) return;
-    var chip = e.target.closest('.pl-chip[draggable]'); if (!chip) return;
-    var t = e.touches[0];
-    holdChip = chip; holdStart = {x:t.clientX, y:t.clientY};
-    holdTimer = setTimeout(function(){ startDrag(holdStart.x, holdStart.y); }, HOLD_MS);
-  }, {passive:true});
-
-  wrap.addEventListener('touchmove', function(e){
-    var t = e.touches[0];
-    /* 長押しが成立する前に指が動いたらスクロールとみなしてドラッグ候補を捨てる */
-    if (!ghost) {
-      if (holdStart && (Math.abs(t.clientX-holdStart.x) > HOLD_SLOP || Math.abs(t.clientY-holdStart.y) > HOLD_SLOP)) cancelHold();
-      return;
-    }
-    e.preventDefault();
-    ghost.style.left = t.clientX+'px'; ghost.style.top = t.clientY+'px';
-    ghost.style.display = 'none';
-    highlight(document.elementFromPoint(t.clientX, t.clientY));
-    ghost.style.display = '';
-  }, {passive:false});
-
-  wrap.addEventListener('touchend', function(e){
-    if (!ghost || !dragName) { cancelHold(); return; }
-    var t = e.changedTouches[0];
-    ghost.style.display = 'none';
-    var el = document.elementFromPoint(t.clientX, t.clientY);
-    var name = dragName;
-    endTouchDrag();
-    var spec = targetSpec(el);
-    if (!spec) return;
-    wrap._plTapGuard = true;
-    var cds = wrap.getAttribute('data-ds') || ds;
-    if (spec.kind === 'hdrole-pick') openHdRolePicker(cds, name);
-    else plMove(cds, name, spec);
-  }, {passive:true});
-
-  wrap.addEventListener('touchcancel', function(){ endTouchDrag(); }, {passive:true});
 }
 
 /* ===== 配置ボード（新）=====
@@ -9333,16 +9092,10 @@ function bindPlacementDnD(ds){
    （入れ替えの規則はこの1つだけ。CE⇄HD・控えとの間も同じ）。スマホは行を横に払うと反対側へ。
    最初の2週間は新旧を端末ごとに切り替えられる（localStorage ce2_plv2。記録は共通なので消えない）。
    書き込みは pl2Apply だけを通す。中身は plMove と同じく plClearSpot で外してから入れる。 */
-var PL2_KEY = 'ce2_plv2';
+/* 旧配置盤との切り替え（端末ローカル ce2_plv2）は 2026-11-30 に撤去。残っている印は読まない */
 var PL2_SWIPE_PX = 60;  /* 横にこれだけ動かしたら「反対側へ」とみなす。誤作動が多ければ大きくする */
 var PL2_EDGE_PX = 20;   /* 画面の左端からこの幅で始まった指は iPhone の「戻る」に譲る */
 var _pl2Pick = null;    /* 選択中 {ds, name, cross}。cross＝スワイプで反対側へ出そうとしている */
-function plBoardV2(){ try { return localStorage.getItem(PL2_KEY) !== '0'; } catch(e){ return true; } }
-function setPlBoardV2(on){
-  try { localStorage.setItem(PL2_KEY, on ? '1' : '0'); } catch(e){}
-  _pl2Pick = null;
-  if (curDs && D.pages[curDs]) { renderPlacementBoard(curDs, D.pages[curDs], !can('duty')); refreshHdRoster(curDs); }
-}
 /* いまの居場所（plSpot の戻り値）を、そこへ人を入れるための行き先に変換する */
 function pl2SpecOf(sp){
   if (!sp) return {kind:'pool'};
@@ -9546,8 +9299,7 @@ function renderPlacementBoardV2(ds, dat){
     h += '<div class="pl-toolbar" style="margin-bottom:6px">'
       + '<button type="button" class="btn btn-g btn-sm" data-pl-act="add" data-side="ce">＋ CE</button>'
       + '<button type="button" class="btn btn-g btn-sm" data-pl-act="add" data-side="hd">＋ HD</button>'
-      + '<button type="button" class="btn btn-g btn-sm" data-pl-act="resync" title="勤務表を直したあとに押すと差分を確認して反映します">' + ico('refresh', 13) + ' 取り込み直す</button>'
-      + '<button type="button" class="pl2-switch" data-pl2="old" style="margin-left:auto">以前の画面に戻す</button></div>';
+      + '<button type="button" class="btn btn-g btn-sm" data-pl-act="resync" title="勤務表を直したあとに押すと差分を確認して反映します">' + ico('refresh', 13) + ' 取り込み直す</button></div>';
   }
   h += '<div class="pl2-cols">'
     + '<div class="pl2-col' + (pick && pick.cross && pickSide === 'ce' ? ' same' : '') + '" data-col="ce"><div class="pl2-ch ce"><span>' + ico('heart-rate-monitor', '1.15em') + ' CE</span><span>' + ceN + '</span></div>' + ceH + '</div>'
@@ -9602,8 +9354,6 @@ function bindPlacementV2(wrap){
     var ctl = e.target.closest('[data-pl2]');
     if (ctl) {
       var v = ctl.getAttribute('data-pl2');
-      if (v === 'old') { setPlBoardV2(false); return; }
-      if (v === 'new') { setPlBoardV2(true); return; }
       if (v === 'cancel') { _pl2Pick = null; pl2Rerender(ds); return; }
       if (v === 'toSurplus' && _pl2Pick) {
         var nm = _pl2Pick.name, s = plSpot(ds, nm).side === 'hd' ? 'ce' : 'hd';
@@ -9611,7 +9361,7 @@ function bindPlacementV2(wrap){
       }
       return;
     }
-    if (!plBoardV2() || e.target.closest('[data-pl-act]')) return;
+    if (e.target.closest('[data-pl-act]')) return;
     if (wrap._pl2SwipeTs && Date.now() - wrap._pl2SwipeTs < 450) return; /* スワイプ直後の合成click */
     if (!can('duty')) return;
     var el = e.target.closest('[data-t]'); if (!el) return;
@@ -9641,7 +9391,7 @@ function bindPlacementV2(wrap){
     return (el && wrap.contains(el)) ? el : null;
   }
   wrap.addEventListener('touchstart', function(e){
-    if (!plBoardV2() || !can('duty')) return;
+    if (!can('duty')) return;
     if (e.target.closest('button,[data-pl-act]')) return;
     var el = e.target.closest('[data-t][data-name]'); if (!el) return;
     var t = e.touches[0];
@@ -9701,18 +9451,17 @@ function bindPlacementV2(wrap){
 
   /* PC：名前をつかんで行き先へ落とす（タップ2回と同じ規則） */
   wrap.addEventListener('dragstart', function(e){
-    if (!plBoardV2()) return;
     var el = e.target.closest && e.target.closest('[data-t][data-name][draggable]'); if (!el) return;
     e.dataTransfer.setData('pl2', el.getAttribute('data-name'));
     e.dataTransfer.effectAllowed = 'move';
     wrap._pl2Drag = el.getAttribute('data-name');
   });
   wrap.addEventListener('dragover', function(e){
-    if (!plBoardV2() || !wrap._pl2Drag) return;
+    if (!wrap._pl2Drag) return;
     if (e.target.closest && e.target.closest('[data-t]')) e.preventDefault();
   });
   wrap.addEventListener('drop', function(e){
-    if (!plBoardV2() || !wrap._pl2Drag) return;
+    if (!wrap._pl2Drag) return;
     var name = wrap._pl2Drag; wrap._pl2Drag = '';
     var el = e.target.closest && e.target.closest('[data-t]'); if (!el) return;
     e.preventDefault();
@@ -11038,8 +10787,7 @@ function renderGuide() {
     ['準夜を増やす','準夜の見出しの「＋追加」へ動かす'],
     ['メモ・名簿から外す・相手側へ提供','名前の横の「⋯」'],
     ['勤務表を直したので反映したい','「🔄 取り込み直す」（担当枠に入っている人はそのまま）'],
-    ['他部署からのヘルプを入れる','「＋ CE」／「＋ HD」の下の欄に名前を入れる'],
-    ['以前の画面で操作したい','ボードの右上「以前の画面に戻す」（しばらくの間だけ。記録は共通）']
+    ['他部署からのヘルプを入れる','「＋ CE」／「＋ HD」の下の欄に名前を入れる']
   ]);
 
   /* ---------- オペ・カテ ---------- */
@@ -23882,7 +23630,7 @@ function hdRosterGroupRowHTML(label, btn) {
 function hdRosterEditBtnHTML(editing) {
   if (!can('duty')) return '';
   /* 新しい配置ボードでは人を動かす場所をボードに集めたので、HD担当表は見る専用（備考は書ける） */
-  if (plBoardV2() && !editing) return '';
+  if (!editing) return ''; /* 人を動かす場所は配置ボードに集めたので、普段は出さない */
   return '<button type="button" class="btn btn-g btn-sm hdr-edit-btn" data-action="hdr-edit-toggle" style="margin-left:auto;font-size:11px">' + (editing ? ico('check', 12) + ' 完了' : ico('pencil', 12) + ' 役割を編集') + '</button>';
 }
 /* variant='hd'：HD日ページの「🩸 HD担当表」見出し＋表（常に出す。0件でも編集で人を入れられる）。
