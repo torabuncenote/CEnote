@@ -59,8 +59,9 @@ var D = {
   ope: [], cath: [], sup: [],          // procedure/supply type lists
   opeTree: [], cathTree: [], supTree: [], // hierarchical masters（supTree は旧・読むだけ。使用物品は下の supMaster）
   supMaster: [],    // 使用物品マスタ [{kind:'タワー', items:[{n:'ウロタワー', depts:['泌尿器科'], all:true?}]}]。詳細は「OPE / カテカード」節
-  roboLayouts: [],  // ロボット配置マスタ [{id:'rl_…', n:'配置A', imgs:[{k}]}]。imgs は画像プールの図の置き場所。詳細は「OPE / カテカード」節
+  roboLayouts: [],  // ロボット配置マスタ [{id:'rl_…', n:'配置A', imgs:[{k}], op?:'科|中カテゴリ|術式', room?:'1R', typ?:'非スクエア'}]。imgs は画像プールの図の置き場所。詳細は「OPE / カテカード」節
   roboPool: [],     // ロボット配置図の画像プール [{k, ts, sz, cap}]。図そのものは /robotImg/{k}
+  roboRooms: [],    // ロボットの部屋の一覧 ['1R','2R','3R']（空なら ROBO_ROOMS_DEF）。読み出しは roboRoomsOf()
   featCfg: {},      // 機能のオン・オフ（管理者だけ）{ brk:false } のようにオフにした機能だけ持つ。読み出しは featOn(名前)
   homeCfg: {},      // トップページの初期の並び（管理者だけ）{ tiles:['today','cal',…] }。無ければ既定の6つ。個人の並びは /userPrefs/{uid}（/data の外）。詳細は「トップページ」節
   dutyCfgMaster: [], dutyCfg: [],     // duty slot definitions
@@ -637,6 +638,7 @@ All class names are abbreviated:
 | `supPickListHTML(o)` / `opsItemIsLap(it)` | 使用物品の一覧（使用物品・術式ポップアップ共用）／腹腔鏡下の判定（スコープ欄を出すか） |
 | `opsItemTimeMissing(it)` / `openOpsTimeFixModal(opts)` | 入室時間が空欄・OCか／終了時に実際の入室時間を聞くポップアップ |
 | `roboPoolOf()` / `roboSave(a, pool)` / `openRoboPool()` / `roboEdToggle(k)` | ロボット配置図の画像プール：読み出し（以前の形の図を含む）／配置とプールの保存（唯一の口）／プールの画面／配置に付ける・外す |
+| `roboProcs()` / `roboProcKey(dept, cat, name)` / `roboRoomsOf()` / `roboGuess(r, procs, rooms)` / `opsPickRoboRoom(ri)` | ロボットの術式の一覧／配置の術式キー／部屋の一覧／以前の配置名から術式・部屋・型を読み取る／症例のポップアップで部屋を選ぶ |
 | `renderRoboMaster()` / `openRoboImgsEditor(i)` / `compressDiagram(file, cb)` / `roboImgGet(im, cb)` / `roboFillImg(el, r, start)` / `openRoboImgModal(id, start)` | ロボット配置マスタ／配置図（最大5枚）の管理／圧縮／読み込み／1枚ずつ切り替える表示／拡大表示 |
 | `getFontScale()` / `setFontScale(v)` / `cycleFontScale()` / `applyFontScale()` / `uiZoom()` | 文字サイズ（小／標準／大／特大）。`--ui-zoom` と `data-fs` を書く。座標を測る側は `uiZoom()` で正規化する |
 | `getTheme()` / `setTheme(t)` / `cycleTheme()` / `effectiveTheme()` / `applyTheme()` | 表示テーマ（ライト／ダーク／端末設定）。`data-theme` には常に light/dark のどちらかを書く |
@@ -838,6 +840,10 @@ dat.placement = {
 - 「決定」の書き戻しは使用物品と共通の `opsApplyLiveRow(...)`：`D.pages[ds]` から読み直し、開いた時点の `supRowSig` で行を探してその行にだけ当てる。**開いた時点の `items` を丸ごと書き戻さないこと**（開いている間の他人の入力が消える）。
 - 入室時間の「今」ボタンはツリー版では廃止。フラット版 `buildItemList`（マスタが空のときの予備）は3段セレクト・「今」ボタンのまま残してある。入室時間の部品（`makeTimeHourOpts` ほか）はポップアップからも使うのでグローバルに出した。
 - **ロボット配置**：`opsItemIsRobot(it)`（中カテゴリか術式名に「ロボット」を含む）のときだけ、ポップアップに配置欄、行に `.ops-robo-chip`（押すと `openRoboImgModal(id)` で配置図。ロック中でも見るだけはできる）を出す。症例には `item.robo = {id, n}`（`n` は記録時の名前の写し＝マスタから消しても明細・CSVに名前が残る）。読み出しは必ず `opsItemRobo(it)`（マスタにあれば今の名前＝改名に追随）。ロボットでない術式に選び直したら `robo` は消す。CE集計の明細・明細CSV・横断検索に「配置」を出す。
+- **配置は「術式 → 部屋 → 型」で選ぶ（2026-11-30）**：以前は「右半結腸 1R」のように配置を名前だけで並べていた。いまは各配置が `op`（`roboProcKey(dept,cat,name)`＝術式マスタの `科|中カテゴリ|術式`）・`room`（`D.roboRooms` の1つ）・`typ`（任意。「非スクエア」など）を持つ。名前 `n` は `roboLayoutName(op,room,typ)` で作り直す（症例側の `item.robo.n` は記録時の写しなので変わらない＝過去の症例・集計はそのまま）。
+  - 症例のポップアップ（`renderOpsPickBody` の配置欄）：いま選んでいる術式の配置（`op` が一致するもの）があれば部屋のボタン（`opsPickRoboRoom(ri)`、`c.roboRoom`）を出し、その部屋が1つならそのまま決まり、2つ以上なら型のボタンを出す。術式の配置が無ければ「まだありません」と、畳んだ「ほかの術式の配置から選ぶ」（従来の一覧）。術式を、自分の配置を持つ別の術式に選び直したら `c.robo` を外す。開いたときは記録済みの配置から部屋を復元する。
+  - マスタ（`renderRoboMaster`）：ロボットの術式（`roboProcs()`＝`D.opeTree` の中で `opsIsRobotText` に当たる中カテゴリか術式）を行、部屋を列にした表。マスを押すと `openRoboCell(pi, ri)`（型の追加・改名・外す、図の編集は従来の `openRoboImgsEditor`）。部屋の一覧は `openRoboRooms`（改名すると配置の `room` と名前も付け替える）。`op` の無い配置（以前の形）は表の下に「術式・部屋が決まっていない配置」として出し、`openRoboClassify` が名前から `roboGuess` で読み取った術式・部屋・型を確認の表で直してから `roboClassifyApply` で付ける（先に `autoSaveSnapshot`、同じ術式・部屋・型が既にあるものは飛ばす）。術式マスタの名前を変えると `op` が合わなくなり、その配置は表から外れて「決まっていない配置」に戻る（消えはしない）。
+  - **本番で使うには `database.rules.json` の `roboRooms` の反映が必要**（未反映だと管理者以外の `mst` 権限者の部屋の編集が届かない）。
 - マスタは `D.roboLayouts`（業務マスタ🔪グループの「🤖 ロボット配置マスタ」、`mst`、`renderRoboMaster()`）と、**図の正本の画像プール `D.roboPool = [{k, ts, sz, cap}]`**（2026-11-16）。配置は `imgs = [{k}]` で図の置き場所だけを持ち、同じ図を何個の配置にでも付けられる（1配置に最大5枚＝`ROBO_IMG_MAX_N`、プールは `ROBO_POOL_MAX`＝50枚）。説明 `cap` は図に1つで、どの配置で見ても同じ。**図そのものは `D` に入れず `/robotImg/{k}` に置く**——`D` に入れると保存のたびに画像ごと全員へ送り直し、1時間ごとのバックアップにも毎回複製される。
   - 読み出しは `roboPoolOf()`（プール＋配置側に残る以前の形の図＝配置の imgs に ts/sz/cap まで持つ形・`r.img` の1枚だけの形）と `roboLayouts()`（各配置の imgs をプールで引いて返す。`r.img`＝1枚目の時刻・`r.sz`＝合計は「図があるか」「容量」の判定用）。**以前の形は移し替え処理を持たない**：`roboSave(a, pool)` が配置を書き換える「前に」`roboPoolOf()` を取ってプールへ書くので、どこかを保存した時点でプールへ移る（図の置き場所は変えない）。配置・プールの書き込みは必ず `roboSave`／`roboPoolSave` を通す。
   - 画面：マスタの「🖼 画像プール」（`openRoboPool`／`renderRoboPool`：追加（複数可、`roboPoolPick`→`roboPoolUpload`）・説明（`roboPoolCaption`）・差し替え（`roboPoolReplace`、同じ k で ts だけ変える＝付けている配置すべてに反映）・削除（`roboPoolRemove`、使っている配置名を出して確認し全部から外す））と、配置ごとの📷（`openRoboImgsEditor(i)`：「プールから選ぶ」で押すと付く・もう一度で外れる `roboEdToggle(k)`、新しくアップ `roboEdUpload`、並べ替え、外す `roboEdRemove`＝図はプールに残る）。配置を消しても図はプールに残る。開いている間は配置の id で引き直す。新しい図の置き場所は `rp_{時刻}{乱数}`。
