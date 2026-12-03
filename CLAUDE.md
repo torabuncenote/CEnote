@@ -95,6 +95,7 @@ var D = {
   supReq: {},       // 物品請求 { id: {n, mk?, model?, qty?, note?, reqDs, reqBy, reqUid, ts, ordDs?…, rcvDs?…, cxl?} }。詳細は「物品請求」節
   lendBook: {},     // 本分院の貸出返却の台帳 { id: {dev, dir:'h2b'|'b2h', from, to, by, note, …} }。詳細は「掲示板のカテゴリ」節の台帳の項
   boardCats: [],    // 掲示板のカテゴリ [{id:'bc_…', n:'透析'}]。空なら初期の5つ。詳細は「掲示板のカテゴリ」節
+  kbSyn: [],        // 横断検索の言い換え ['HD 透析 血液透析', …]（1行＝1組）。空なら KB_DEF_SYN。詳細は「ナレッジ検索」節
   opsChk: {},       // 6MW・PSGの確認項目 { mw:[{id,t}], psgOn:[…], psgOff:[…] }（既定値は読むときに補う。詳細は「OPE / カテカード」節）
   _migVer: 6        // data migration version flag (increment when running one-time migrations)
 };
@@ -557,6 +558,7 @@ All class names are abbreviated:
 | `renderWdDeptList()` / `addWdDept()` / `rmWdDept(i)` / `mvWdDept(i,d)` | `D.wdDepts` master list editor (add/reorder/remove) in the 曜日別業務 master section, gated by `can('wm')` |
 | `openWdSubsModal(i)` / `renderWdSubsModalBody(i)` / `addWdDeptFromModal(i)` / `saveWdSubs(i)` | Per-item department picker modal — checkboxes sourced from `D.wdDepts`; `addWdDeptFromModal` adds to the master inline without closing the modal |
 | `timelineEvents(ds)` / `refreshFlowBox(ds)` / `flowBoxHTML(ds)` | 自動の予定を集める唯一の入口／連絡表の「次の予定」の描き直し・中身（書き込まない）／流れの一覧／担当別で重なる自動の予定を横に並べる |
+| `kbSearch(q)` / `kbResultsHTML(q)` / `kbOpenHit(i)` / `kbInvalidate()` / `saveKbSyn()` | ナレッジ検索（横断検索の上半分）：探す本体／結果のHTML／押したものを開く／索引を捨てる／マスタの言い換えの保存（「ナレッジ検索」節） |
 | `renderBoard()` / `postBoard()` / `postBoardReply()` | Bulletin board (also handles read-receipt marking, tag/resolved rendering, pin-expiry sort/cleanup, filter chips) |
 | `boardCats()` / `boardCatsForWrite()` / `boardCatOf(p)` / `boardCatName(id)` / `setBoardCat(c)` / `setBoardSearch(v)` | 掲示板のカテゴリ：マスタの読み出し／書き換え用／投稿のカテゴリ（以前の投稿は kind で読み替え）／表示名／チップ／検索（「掲示板のカテゴリ」節） |
 | `openBoardImpModal()` / `parseBoardBook(wb)` / `doBoardImport()` / `boardImpRemoveAll()` | CE長期申し送り（Excel）の取り込み（管理者だけ）／取り込んだ投稿をまとめて消す |
@@ -1339,6 +1341,16 @@ The day page does **not** show an inline tablet section (it would occupy too muc
 - 一覧は未完了（未発注→発注済）が上、絞り込み `_srFilter`、検索 `_srQ`。`/data` 受信で `refreshSupReqIfOpen()`。
 - **カテゴリ（`D.supReqCats`、2026-11-24 本人）**：請求とよく使う物品に固定ID `cat` を付ける（任意）。マスタは掲示板のカテゴリと同じ作りの別物（マスタタブ「備品・台帳」の「📦 物品請求のカテゴリ」、`mst`）。読み出しは `srCats()`（空なら `DEF_SR_CATS`。D は読むだけ）、書き換えは `srCatsForWrite()`、各記録は `srCatOf(r)`（マスタに無いIDは未分類）。一覧はカテゴリのチップ（`_srCat`）×状態のチップで絞る。よく使う物品から呼び出すとカテゴリも入る。
 - **よく使う物品（`D.supReqItems`）**：一覧の「⭐ 登録」（`srItemFromReq`）か、請求するときの「よく使う物品にも登録する」で登録し、請求の入力画面の「⭐ よく使う物品から選ぶ」ボタン（`openSrItems(true)`＝入力画面の上にポップアップ、カテゴリ別に絞れる。押すと `srFillFromItem` で入れて閉じる）で品名・メーカー・型番・数量を呼び出す（備考は入れない）。部署で共通、誰でも1件ずつ登録・削除できる（`DATA_WRITE_PERM` は `'recd'`＝子 `$id` は職員も書ける・消せる、`/data/supReqItems` 丸ごとは管理者とデベロッパだけ。`syncSigMap` で1件ずつの経路。ルールは項目ごとの `.validate` と `$other: false` で知らない欄を拒否）。同じ品名・メーカー・型番は1つだけ（`srItemFind`）。書き込みは `srItemSave` だけ。ヘッダーの「⭐ よく使う物品」（`openSrItems`）で一覧・削除・そのまま請求。
+
+### ナレッジ検索（横断検索の上半分、`D.kbSyn`、2026-12-03）
+
+横断検索（🔍・Ctrl/Cmd+K、`openSearch` / `_doSearch`）の上に、**掲示板（返信を含む）・業務マニュアル・メーカー連絡先（前任を含む）・OC対応フローチャート（段落ごと）**を当てはまる順に出す。下は今までどおり連絡表の記録（入れた文字どおりの一致）。**AI・外部サービスは使わない**（2026-12-03 本人：費用をかけない。AIに答えさせる案は無料枠のサービスで後から足す余地として残した）。
+- 語の取り出しは `kbTerms(q)`：ひらがなの並びを区切りとみなし、漢字・カタカナ・英数字の並びだけを語にする（「透析の穿刺でトラブル」→ 透析／穿刺／トラブル）。ひらがなだけの語はそのまま1語。`KB_STOP`（場合・方法・何…）は捨てる。1文字の語は弱い語（点数0.3倍、強い語が1つでもあれば強い語に当たらない文書は出さない）。読み（「とうせき」）から漢字は引けない。
+- 比べる前に `kbFoldMap(s)` で揃える：NFKC・小文字・カタカナ→ひらがな、長音「ー」・空白・ハイフン・中点は捨てる（モニタ／モニター、03-1234 も当たる）。`map` で元の位置に戻してスニペットに印を付ける（`kbSnippetHTML`、中身は必ず `escH`）。
+- 言い換えは `D.kbSyn`（1行＝1組の文字列の配列）。読み出しは `kbSynLines()`（空なら `KB_DEF_SYN`）。語が組のどれかと**同じ**ときだけ組の言葉すべてで探す（部分一致では広げない）。編集はマスタ「通知・連絡」の「検索の言い換え」（`renderKbSynMaster` / `saveKbSyn`、`mst`）。初期の組と同じなら `[]` で持つ。`phiHasBlock` だけ止める。新しいトップレベル `D` 項目なので5か所＋`DATA_WRITE_PERM`（`mst`）＋`database.rules.json`（各行200字・999行まで）に載せてある——**本番で管理者以外の `mst` 権限者が保存するには `database.rules.json` の `kbSyn` の反映が必要**。
+- 点数は文書の欄ごとの重み（題名3など）×一致の強さ（語そのもの1・言い換え0.85・2文字ずつの一致率6割以上で0.5×率）の、語ごとの最大値の合計。並びは当たった語の数→点数→新しい順（`kbSearch`）。
+- 索引 `_kbIdx`（`kbBuild`）は `openSearch` で捨てて裏で作り直し、`/board` と `/data` の受信でも捨てる（`kbInvalidate`）。2000投稿・190万文字で作るのに約0.4秒、検索1回は約5ms（PC の Chromium で計測）。
+- 押したとき（`kbOpenHit`）：掲示板は `openBoardPanel` → `kbFocusBoardPost`（見えていなければ全部出してから `#bpost-{id}` へ送って光らせる）、マニュアルは `openSP(業務名)`、メーカーは `kbOpenMaker`（メーカー画面を会社名で絞り込む）、OCフローは `openOcFlowModal(段落の番号)`（段落は `kbOcChunks` で、その段落に印を付けて送る）。使用回数は `usageHit('kb_' + 種類)`。
 
 ### メーカー担当者連絡先 (`D.makers`)
 
