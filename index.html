@@ -2937,6 +2937,12 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
                 <button onclick="addShiftReqCode()">追加</button>
               </div>
             </div>
+            <!-- 勤務希望の決まり（見え方・休の上限・最低人数）。締切日は月ごとなので勤務希望タブに残す（2026-12-04 本人） -->
+            <div data-perm="adminlike">
+              <div class="pt"><span class="hm-sic" data-ic="notes"></span>勤務希望の決まり</div>
+              <div class="pn" style="margin-bottom:8px;font-size:11px">全体共通の設定です。締切日は「勤務希望」タブで月ごとに決めます。</div>
+              <div id="srq-rules"></div>
+            </div>
             <div data-perm="mst" data-mode="hd">
               <div class="pt"><span class="hm-sic" data-ic="clock"></span>遅出の勤務時間</div>
               <div class="pn" style="margin-bottom:8px">HD担当表とマイ担当に表示する時間です。</div>
@@ -6767,11 +6773,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/04-185';
+var APP_VERSION = 'Ver.2026/12/04-186';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/04-186', date:'2026-12-04', title:'勤務希望の画面をすっきりさせました', items:[
+    { t:'imp', d:'勤務希望のカレンダーの上にあった種類の一覧（色の見本）を外しました。種類は日を押したときの選ぶ画面に出ています。' },
+    { t:'imp', notify:true, admin:true, d:'勤務希望の「見え方」「休の上限」「最低勤務人数」を、マスタの「勤務希望の決まり」へ移しました。勤務希望タブには月ごとの締切日だけを残しています。' }
+  ]},
   { ver:'Ver.2026/12/04-185', date:'2026-12-04', title:'勤務希望に休の上限と最低勤務人数を付けました', items:[
     { t:'imp', d:'勤務希望のカレンダーの上に「休 1／3回」のように、今月入れた休の回数を出しました。上限を超える休を選ぶと「休の申請」の画面になり、理由を添えて管理者に申請できます。承認されると希望に入り、結果はお知らせで届きます。' },
     { t:'imp', d:'その日に勤務できる人が最低人数まであと1人になると黄色、達すると赤になり、その日は休みを選べなくなります（産休・病休・出張などは選べます）。選べない種類は薄く表示し、理由を添えています。' },
@@ -15134,7 +15144,7 @@ function renderShiftReq() {
   } else {
     noLinkWrap.style.display = 'none';
     calWrap.style.display = '';
-    document.getElementById('srq-legend').innerHTML = srqSummaryHTML(ym, targetName) + srqLegendHTML();
+    document.getElementById('srq-legend').innerHTML = srqSummaryHTML(ym, targetName); /* 種類の凡例は選ぶ画面にあるので出さない（2026-12-04 本人） */
     renderShiftReqCal(ym, targetName);
   }
 
@@ -15159,21 +15169,11 @@ function srqDeadlineBadgeHTML(ym) {
 /* カレンダーの上：休の回数と色の見方 */
 function srqSummaryHTML(ym, name) {
   var n = srqRestCount(ym, srqRecsPlain(ym, shiftReqOf(ym, name))), max = srqRestMax();
-  var hasMin = !!(D.shiftReqCfg && D.shiftReqCfg.minStaff && Object.keys(D.shiftReqCfg.minStaff).length);
   var rqn = Object.keys(srqReqOf(shiftReqOf(ym, name))).length;
   return '<div class="srq-sum"><span class="srq-pk-chip' + (n >= max ? ' full' : '') + '">休 ' + n + '／' + max + '回</span>'
     + (rqn ? '<span class="srq-pk-chip warn">申請中 ' + rqn + '件</span>' : '')
-    + (hasMin ? '<span class="srq-sum-k"><i class="srq-sw warn"></i>残1＝あと1人で最低人数</span><span class="srq-sum-k"><i class="srq-sw full"></i>満＝休みは入れられません</span>' : '')
     + '</div>';
 }
-function srqLegendHTML() {
-  var codes = shiftReqCodes(); if (!codes.length) return '';
-  return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px">' + codes.map(function (c) {
-    var col = srqCodeColor(c);
-    return '<span style="display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:3px 9px;border-radius:12px;background:' + col.bg + ';color:' + col.fg + '">' + escH(c) + '</span>';
-  }).join('') + '</div>';
-}
-
 function renderShiftReqCal(ym, name) {
   var g = document.getElementById('srq-grid'); if (!g) return;
   g.innerHTML = '';
@@ -15228,30 +15228,17 @@ function srqCellExtraHTML(ym, day, excludeName, vis) {
   return '<span class="srq-extra">' + shown + (more ? '　' + more : '') + '</span>';
 }
 
-/* ===== 管理者：設定（締切日・見え方） ===== */
+/* ===== 管理者：締切日（月ごと）。見え方・休の上限・最低人数はマスタの「勤務希望の決まり」 ===== */
 function renderShiftReqSettings(ym) {
   var el = document.getElementById('srq-settings'); if (!el) return;
-  var dl = shiftReqDeadline(ym), vis = shiftReqVisibility();
+  var dl = shiftReqDeadline(ym);
   var y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(5, 7), 10);
   var h = '<div class="srq-card">';
   h += '<div class="srq-fld"><span class="srq-fld-l">' + y + '年' + m + '月の締切日</span><div class="srq-fld-row">'
     + '<input type="date" class="srq-in" id="srq-deadline-input" value="' + escH(dl) + '" oninput="srqDlNote()">'
     + '<button type="button" class="btn btn-g btn-sm" onclick="srqDlClear()">なし</button>'
     + '<span class="srq-dl-note" id="srq-dl-note"></span></div></div>';
-  h += '<div class="srq-fld"><span class="srq-fld-l">他の人の希望の見え方（全体共通）</span><div class="srq-seg" id="srq-visibility-input" data-v="' + vis + '">'
-    + [['self', '自分だけ'], ['count', '人数だけ'], ['all', '全員']].map(function (o) {
-      return '<button type="button" data-v="' + o[0] + '" class="' + (vis === o[0] ? 'on' : '') + '" onclick="srqVisPick(this)">' + o[1] + '</button>';
-    }).join('') + '</div></div>';
-  var ms = (D.shiftReqCfg && D.shiftReqCfg.minStaff) || {};
-  h += '<div class="srq-fld"><span class="srq-fld-l">休の上限（1人・1か月、全体共通）</span><div class="srq-fld-row">'
-    + '<input type="number" min="0" max="31" class="srq-in" id="srq-restmax-input" style="width:70px" value="' + srqRestMax() + '"> 回'
-    + '<span class="srq-hint">「休の回数に数える」種類（マスタで設定）を数えます。超える分は管理者だけが入れられます</span></div></div>';
-  h += '<div class="srq-fld"><span class="srq-fld-l">最低勤務人数（曜日ごと、全体共通）</span><div class="srq-min">'
-    + SRQ_MIN_KEYS.map(function (k) {
-      var v = ms[k[0]];
-      return '<label><span>' + k[1] + '</span><input type="number" min="0" max="99" class="srq-in" data-mk="' + k[0] + '" value="' + ((v === 0 || v > 0) ? v : '') + '" placeholder="—"></label>';
-    }).join('') + '</div><span class="srq-hint">空欄の曜日は人数を見ません。あと1人で黄色、達したら赤になり、本人は休みを入れられません（産休・病休・出張など「止めない」種類は入れられます）</span></div>';
-  h += '<div class="srq-card-f"><span class="srq-hint">締切日は月ごとの設定です</span>'
+  h += '<div class="srq-card-f"><span class="srq-hint">見え方・休の上限・最低人数はマスタの「勤務希望の決まり」です</span>'
     + '<button class="btn btn-p btn-sm" onclick="saveShiftReqCfg()">保存</button></div>';
   h += '</div>';
   el.innerHTML = h;
@@ -15275,25 +15262,57 @@ function saveShiftReqCfg() {
   if (!adminLike()) return;
   var ym = _srqY + '-' + pad(_srqM + 1);
   var dlInput = document.getElementById('srq-deadline-input');
-  var visInput = document.getElementById('srq-visibility-input');
   var dl = dlInput ? dlInput.value : '';
+  if (!D.shiftReqCfg) D.shiftReqCfg = {};
+  if (!D.shiftReqCfg.deadlines) D.shiftReqCfg.deadlines = {};
+  if (dl) D.shiftReqCfg.deadlines[ym] = dl; else delete D.shiftReqCfg.deadlines[ym];
+  saveD();
+  writeLog('勤務希望設定', ym + ' 締切:' + (dl || '未設定'));
+  toast('✅ 締切日を保存しました', 'ok');
+  renderShiftReq();
+}
+
+/* ===== マスタ：勤務希望の決まり（見え方・休の上限・最低人数、全体共通） ===== */
+function renderShiftReqRules() {
+  var el = document.getElementById('srq-rules'); if (!el) return;
+  var ok = adminLike(), vis = shiftReqVisibility(); /* 以前の勤務希望タブと同じく管理者とデベロッパだけ（見え方は他人の希望の公開範囲のため） */
+  var h = '<div class="srq-card">';
+  h += '<div class="srq-fld"><span class="srq-fld-l">他の人の希望の見え方（全体共通）</span><div class="srq-seg" id="srq-visibility-input" data-v="' + vis + '">'
+    + [['self', '自分だけ'], ['count', '人数だけ'], ['all', '全員']].map(function (o) {
+      return '<button type="button" data-v="' + o[0] + '" class="' + (vis === o[0] ? 'on' : '') + '" onclick="srqVisPick(this)"'+(ok?'':' disabled')+'>' + o[1] + '</button>';
+    }).join('') + '</div></div>';
+  var ms = (D.shiftReqCfg && D.shiftReqCfg.minStaff) || {};
+  h += '<div class="srq-fld"><span class="srq-fld-l">休の上限（1人・1か月、全体共通）</span><div class="srq-fld-row">'
+    + '<input type="number" min="0" max="31" class="srq-in" id="srq-restmax-input" style="width:70px" value="' + srqRestMax() + '"> 回'
+    + '<span class="srq-hint">「勤務希望の種類」で「休の回数に数える」にした種類を数えます。超える分は管理者だけが入れられます</span></div></div>';
+  h += '<div class="srq-fld"><span class="srq-fld-l">最低勤務人数（曜日ごと、全体共通）</span><div class="srq-min">'
+    + SRQ_MIN_KEYS.map(function (k) {
+      var v = ms[k[0]];
+      return '<label><span>' + k[1] + '</span><input type="number" min="0" max="99" class="srq-in" data-mk="' + k[0] + '" value="' + ((v === 0 || v > 0) ? v : '') + '" placeholder="—"></label>';
+    }).join('') + '</div><span class="srq-hint">空欄の曜日は人数を見ません。あと1人で黄色、達したら赤になり、本人は休みを入れられません（産休・病休・出張など「止めない」種類は入れられます）</span></div>';
+  h += '<div class="srq-card-f"><span></span>'
+    + (ok ? '<button class="btn btn-p btn-sm" onclick="saveShiftReqRules()">保存</button>' : '') + '</div></div>';
+  el.innerHTML = h;
+  if (!ok) Array.prototype.forEach.call(el.querySelectorAll('input'), function (i) { i.disabled = true; });
+}
+function saveShiftReqRules() {
+  if (!adminLike()) return;
+  var visInput = document.getElementById('srq-visibility-input');
   var vis = visInput ? visInput.getAttribute('data-v') : 'self';
   if (!D.shiftReqCfg) D.shiftReqCfg = {};
   D.shiftReqCfg.visibility = (vis === 'count' || vis === 'all') ? vis : 'self';
-  if (!D.shiftReqCfg.deadlines) D.shiftReqCfg.deadlines = {};
-  if (dl) D.shiftReqCfg.deadlines[ym] = dl; else delete D.shiftReqCfg.deadlines[ym];
   var rmInp = document.getElementById('srq-restmax-input');
   if (rmInp) { var rv = parseInt(rmInp.value, 10); if (rv >= 0 && rv <= 31 && rv !== SRQ_REST_MAX_DEF) D.shiftReqCfg.restMax = rv; else delete D.shiftReqCfg.restMax; }
   var ms = {};
-  Array.prototype.forEach.call(document.querySelectorAll('#srq-settings [data-mk]'), function (inp) {
+  Array.prototype.forEach.call(document.querySelectorAll('#srq-rules [data-mk]'), function (inp) {
     var v = parseInt(inp.value, 10); if (v >= 0 && v <= 99) ms[inp.getAttribute('data-mk')] = v;
   });
   if (Object.keys(ms).length) D.shiftReqCfg.minStaff = ms; else delete D.shiftReqCfg.minStaff;
   saveD();
-  writeLog('勤務希望設定', ym + ' 締切:' + (dl || '未設定') + ' 見え方:' + D.shiftReqCfg.visibility + ' 休の上限:' + srqRestMax()
+  writeLog('勤務希望の決まり', '見え方:' + D.shiftReqCfg.visibility + ' 休の上限:' + srqRestMax()
     + ' 最低人数:' + SRQ_MIN_KEYS.map(function (k) { return k[1] + (ms[k[0]] != null ? ms[k[0]] : '—'); }).join(''));
-  toast('✅ 設定を保存しました', 'ok');
-  renderShiftReq();
+  toast('✅ 勤務希望の決まりを保存しました', 'ok');
+  renderShiftReqRules();
 }
 
 /* ===== 管理者：全員の一覧（月×スタッフのマトリクス） ===== */
@@ -33794,7 +33813,7 @@ function swTab(t) {
   if(t==='mypref'){ renderMyPref(); }
   if(t==='master'){
     renderStfList(); renderPhsList(); if (isAdmin) { renderLockList(); loadAutoDelSettings(); } /* 旧スタッフタブ・旧ロックタブの中身（2026-11-30 マスタへ） */
-    renderWdlyList();renderDlyList();renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList(); renderEduCfgUI(); renderEduItemMaster(); renderShiftReqCodeList(); renderBoardCatList(); renderSrCatList(); renderHomeCfg();
+    renderWdlyList();renderDlyList();renderWdDeptList(); renderHdTreatList(); renderHdDlyList(); renderHdWdlyList(); renderHdTabletList(); renderEduCfgUI(); renderEduItemMaster(); renderShiftReqCodeList(); renderShiftReqRules(); renderBoardCatList(); renderSrCatList(); renderHomeCfg();
     if(can('mst')){renderOpeList();renderCathList();renderSupList();renderRoboMaster();renderOpsChkMaster();renderDutyMasterList();renderHolidayMaster();}
     /* data-perm = 権限による出し分け（従来どおり）。
        data-mode = 主観モードによる出し分け（'ce'|'hd'、属性なし＝両モードで表示）。
