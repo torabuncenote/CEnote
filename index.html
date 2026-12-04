@@ -6773,11 +6773,14 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/04-186';
+var APP_VERSION = 'Ver.2026/12/04-187';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/04-187', date:'2026-12-04', title:'イベントの名前と期間を直せるようにしました', items:[
+    { t:'imp', d:'連絡表のイベントを押すと開く「イベントを直す」で、イベント名も直せるようにしました。期間のイベントは開始日・終了日も直せます（延ばすこともできます）。' }
+  ]},
   { ver:'Ver.2026/12/04-186', date:'2026-12-04', title:'勤務希望の画面をすっきりさせました', items:[
     { t:'imp', d:'勤務希望のカレンダーの上にあった種類の一覧（色の見本）を外しました。種類は日を押したときの選ぶ画面に出ています。' },
     { t:'imp', notify:true, admin:true, d:'勤務希望の「見え方」「休の上限」「最低勤務人数」を、マスタの「勤務希望の決まり」へ移しました。勤務希望タブには月ごとの締切日だけを残しています。' }
@@ -17785,7 +17788,9 @@ function evtAreaHTML(ds, dat, allEvts) {
   return h;
 }
 /* イベントの追加・直す小窓。edit を渡すと既存のものを直す（{name} その日だけ／{rid} 期間）。
-   直すときは名前は変えない（名前が記録のキーなので、変えたいときは消して足し直す） */
+   名前も直せる（2026-12-04 本人）。その日だけのイベントは名前がキーなので、改名するときは
+   events／D.evts の同じ位置を書き換え、evtKinds・evtMeta のキーも新しい名前へ移す（evtRename）。
+   期間イベントは名前に加えて開始日・終了日も直せる（範囲外になった skip は捨てる） */
 function addEvtPrompt(ds, edit) {
   if(!can('pg')) return;
   edit = edit || null;
@@ -17804,7 +17809,10 @@ function addEvtPrompt(ds, edit) {
   md.innerHTML = '<h3>' + title + '</h3>'
     + '<div class="md-flbl">イベント名</div>'
     + (isEditOne || isEditRange
-        ? '<div style="font-size:14px;font-weight:700;padding:4px 0">' + escH(isEditRange ? er.n : edit.name) + (isEditRange ? '<span style="font-weight:400;font-size:12px;color:var(--txt3)">（' + evtRangeLabel(er) + '）</span>' : '') + '</div>'
+        ? '<input type="text" id="evt-add-name" class="fi" maxlength="40" style="width:100%;box-sizing:border-box" value="' + escH(isEditRange ? er.n : edit.name) + '">'
+          + (isEditRange ? '<div class="md-flbl" style="margin-top:10px">期間</div><div style="display:flex;align-items:center;gap:6px">'
+            + '<input type="date" id="evt-add-from" class="fi" value="' + escH(er.from) + '" style="flex:1"><span>〜</span>'
+            + '<input type="date" id="evt-add-to2" class="fi" value="' + escH(er.to) + '" style="flex:1"></div>' : '')
         : '<input type="text" id="evt-add-name" class="fi" maxlength="40" style="width:100%;box-sizing:border-box" placeholder="例：病棟改修工事">')
     + (isEditOne || isEditRange ? '' :
         '<div class="evt-add-mode" style="display:flex;gap:6px;margin-top:10px">'
@@ -17831,7 +17839,7 @@ function addEvtPrompt(ds, edit) {
   };
   var nameEl = document.getElementById('evt-add-name');
   if (nameEl) {
-    nameEl.focus();
+    if (!isEditOne && !isEditRange) nameEl.focus();
     md.querySelectorAll('input[name="evt-add-mode"]').forEach(function(rb){
       rb.onchange = function(){
         var rng = md.querySelector('input[name="evt-add-mode"]:checked').value === 'range';
@@ -17862,19 +17870,42 @@ function addEvtPrompt(ds, edit) {
     var s = sEl ? sEl.value : '', e2 = eEl ? eEl.value : '';
     if (s && e2 && e2 < s) { toast('終了が開始より前になっています（日付をまたぐ場合は終了を空にしてください）', 'warn'); return; }
     var staff = picked.slice();
-    if (isEditRange) {
-      var a = evtRangesAll(), x = a.filter(function(y){ return y.id === er.id; })[0];
-      if (!x) { ov.remove(); return; }
-      if (staff.length) x.staff = staff; else delete x.staff;
-      D.evtRanges = a;
-      writeLog('期間イベントを直す', x.n + '（' + evtRangeLabel(x) + '）' + metaLog('', '', staff));
-      ov.remove(); saveD(); renderPage(ds); return;
-    }
-    if (isEditOne) {
-      var pg0 = D.pages[ds]; if (!pg0) { ov.remove(); return; }
-      putMeta(pg0, edit.name, s, e2, staff);
-      writeLog('イベントを直す', fmtJ(ds) + ' ' + edit.name + metaLog(s, e2, staff));
-      ov.remove(); saveD(); renderPage(ds); return;
+    if (isEditOne || isEditRange) {
+      var nv = fbSafeKey((nameEl.value || '').trim());
+      if (!nv) { toast('イベント名を入力してください', 'warn'); nameEl.focus(); return; }
+      var oldName = isEditRange ? er.n : edit.name;
+      var nf = '', nt = '';
+      if (isEditRange) {
+        nf = document.getElementById('evt-add-from').value; nt = document.getElementById('evt-add-to2').value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(nf) || !/^\d{4}-\d{2}-\d{2}$/.test(nt)) { toast('開始日と終了日を選んでください', 'warn'); return; }
+        if (nt < nf) { toast('終了日は開始日以降を選んでください', 'warn'); return; }
+      } else if (nv !== oldName && evtDayNames(ds).indexOf(nv) >= 0) {
+        toast('この日には同じ名前のイベントがあります', 'warn'); nameEl.focus(); return;
+      }
+      var doSave = function(){
+        if (!can('pg')) return;
+        if (isEditRange) {
+          var a = evtRangesAll(), x = a.filter(function(y){ return y.id === er.id; })[0];
+          if (!x) { ov.remove(); return; }
+          var before = x.n + '（' + evtRangeLabel(x) + '）';
+          x.n = nv; x.from = nf; x.to = nt;
+          if (x.skip) {
+            var sk = {}; Object.keys(x.skip).forEach(function(d){ if (x.skip[d] && d >= nf && d <= nt) sk[d] = true; });
+            if (Object.keys(sk).length) x.skip = sk; else delete x.skip;
+          }
+          if (staff.length) x.staff = staff; else delete x.staff;
+          D.evtRanges = a;
+          writeLog('期間イベントを直す', before + ' → ' + x.n + '（' + evtRangeLabel(x) + '）' + metaLog('', '', staff));
+          ov.remove(); saveD(); renderPage(curDs || ds); renderCal(); return;
+        }
+        var pg0 = D.pages[ds]; if (!pg0) { ov.remove(); return; }
+        if (nv !== oldName && !evtRename(ds, oldName, nv)) { ov.remove(); renderPage(ds); return; }
+        putMeta(pg0, nv, s, e2, staff);
+        writeLog('イベントを直す', fmtJ(ds) + ' ' + (nv !== oldName ? oldName + ' → ' : '') + nv + metaLog(s, e2, staff));
+        ov.remove(); saveD(); renderPage(ds); renderCal();
+      };
+      if (nv !== oldName) phiGuardText(nv, doSave, function(){ nameEl.focus(); }); else doSave();
+      return;
     }
     var v = (nameEl.value || '').trim();
     if (!v) { toast('イベント名を入力してください', 'warn'); nameEl.focus(); return; }
@@ -17948,6 +17979,34 @@ function openEvtRangeRemove(ds, rid) {
     D.evtRanges = a;
     ov.remove(); saveD(); renderPage(ds); renderCal();
   };
+}
+/* その日に出ている1日だけのイベント名（連絡表の分＋勤務表由来の分） */
+function evtDayNames(ds) {
+  var out = normArr(D.pages[ds] && D.pages[ds].events).slice();
+  var pt = ds.split('-'), ym = pt[0] + '-' + pt[1], day = parseInt(pt[2], 10);
+  normArr(D.evts && D.evts[ym] && D.evts[ym][day]).forEach(function(n){ if (out.indexOf(n) < 0) out.push(n); });
+  return out;
+}
+/* 1日だけのイベントの名前を変える。同じ位置のまま書き換え、出所の印・時刻とスタッフも新しい名前へ移す。保存はしない */
+function evtRename(ds, oldName, newName) {
+  var dat = D.pages[ds]; if (!dat) return false;
+  var hit = false;
+  if (dat.events) {
+    dat.events = normArr(dat.events);
+    var i = dat.events.indexOf(oldName);
+    if (i !== -1) { dat.events[i] = newName; hit = true; }
+  }
+  var pt = ds.split('-'), ym = pt[0] + '-' + pt[1], day = parseInt(pt[2], 10);
+  if (D.evts && D.evts[ym] && D.evts[ym][day]) {
+    D.evts[ym][day] = normArr(D.evts[ym][day]);
+    var j = D.evts[ym][day].indexOf(oldName);
+    if (j !== -1) { D.evts[ym][day][j] = newName; hit = true; }
+  }
+  if (!hit) return false;
+  if (dat.evtKinds && dat.evtKinds[oldName]) { dat.evtKinds[newName] = dat.evtKinds[oldName]; delete dat.evtKinds[oldName]; }
+  var ok = fbSafeKey(oldName), nk = fbSafeKey(newName);
+  if (dat.evtMeta && dat.evtMeta[ok] && ok !== nk) { dat.evtMeta[nk] = dat.evtMeta[ok]; delete dat.evtMeta[ok]; }
+  return true;
 }
 function removeEvt(ds, evtName) {
   if(!can('pg')) return;
