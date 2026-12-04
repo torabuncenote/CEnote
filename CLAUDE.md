@@ -791,7 +791,7 @@ dat.placement = {
 
 **期間イベント（`D.evtRanges`）**：「＋ イベント追加」（`addEvtPrompt`、小窓）で「期間」を選ぶと、開いている日から終了日までの毎日に出る。読み出しは `evtRangesOn(ds)`（`skip` の日は除く）。連絡表では点線の枠、カレンダーは期間中の毎日に印、月の一覧には始まりの日（月をまたぐときは1日）だけ期間付きで出す。消すときは `openEvtRangeRemove(ds, rid)` で「この日だけ外す（`skip`）／この日で終わり（`to` を縮める）／期間ごと消す」。権限は1日のイベントと同じ `can('pg')`。
 
-**イベントの時刻・スタッフ名（2026-11-16）**：その日だけのイベントは名前の文字列のまま、時刻と名前は別のマップ `dat.evtMeta = { fbSafeKey(名前): {s, e, staff[]} }`（勤務表由来の `D.evts` にも付く）。期間イベントはスタッフ名だけ（`r.staff`、毎日同じ時刻とは限らないため時刻は持たない）。読み出しは `evtMetaOf(dat, name)`、表示は `evtTimeLabel`（終了が空なら開始だけ）。追加と直すは同じ小窓 `addEvtPrompt(ds, edit)`（`edit`＝`{name}`／`{rid}`。直すときは名前を変えない＝名前がキーのため）。チップを押すと直す（`editEvt`／`editEvtRange`）。スタッフは名簿から選び、連絡表に出すだけ（マイ担当・通知には使わない）。`removeEvt` は `evtMeta` も片付ける。
+**イベントの時刻・スタッフ名（2026-11-16）**：その日だけのイベントは名前の文字列のまま、時刻と名前は別のマップ `dat.evtMeta = { fbSafeKey(名前): {s, e, staff[]} }`（勤務表由来の `D.evts` にも付く）。期間イベントはスタッフ名だけ（`r.staff`、毎日同じ時刻とは限らないため時刻は持たない）。読み出しは `evtMetaOf(dat, name)`、表示は `evtTimeLabel`（終了が空なら開始だけ）。追加と直すは同じ小窓 `addEvtPrompt(ds, edit)`（`edit`＝`{name}`／`{rid}`）。名前も直せる（2026-12-04 本人）：1日だけのイベントは `evtRename(ds, 旧, 新)` が `dat.events`／`D.evts` の同じ位置を書き換え、`evtKinds`・`evtMeta` のキーも移す（同じ日に同じ名前があれば止める＝`evtDayNames`）。期間イベントは名前・開始日・終了日を直せ、範囲外になった `skip` は捨てる。名前を変えたときだけ `phiGuardText` を通す。チップを押すと直す（`editEvt`／`editEvtRange`）。スタッフは名簿から選び、連絡表に出すだけ（マイ担当・通知には使わない）。`removeEvt` は `evtMeta` も片付ける。
 
 **イベントはCE/HD共通で見せ、登録した側で色分けする**（`evtAreaHTML(ds,dat,allEvts)`／`evtKindOf(dat,name)`）。同じ日の同じ現場の予定なので両方から見えるべきだが、どちら発かは分かったほうがよい。出所は `dat.evtKinds = { イベント名:'hd' }` の**別マップ**で持つ——イベント本体は文字列の配列（`dat.events` / `D.evts[ym][day]`）で既存データが入っているため、形を変えずに横へ足せる。**印が無いものはCE扱い**（CE発＝橙・📅／HD発＝紫・🩸）。`removeEvt` は削除時に印も片付ける。
 
