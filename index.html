@@ -14744,8 +14744,8 @@ function shiftReqSave(ym, name, day, code, opts) {
     if (wa !== na) {
       if (!cur.auto) cur.auto = {};
       if (na) { cur.auto[k] = true; autoAdd.push(d + '日 ' + now); } else { delete cur.auto[k]; if (d !== day) autoRm.push(d + '日 ' + wasCode[d]); }
-    } else if (na && was !== now) { autoAdd.push(d + '日 ' + now); /* 自動の中身が入れ替わった（休み→職免など） */
       paths.push(['shiftReq', ym, name, 'auto', k]);
+    } else if (na && was !== now) { autoAdd.push(d + '日 ' + now); /* 自動の中身が入れ替わった（休み→職免など）。印は同じなので送らない */
     }
   }
   if (cur.auto && !Object.keys(cur.auto).length) delete cur.auto;
@@ -14928,15 +14928,17 @@ function addShiftReqMoreCodes() {
   renderShiftReqCodeList();
 }
 /* 新しい休みの種類を1回だけ自動で足す（管理者がマスタを持つ端末で、初回受信の後に勤務希望を開いたとき）。
-   D.shiftReqCfg.more2（職免を足したときに more1 から上げた）で済んだことを覚えるので、あとで消した種類は戻らない */
+   足し終えた種類を D.shiftReqCfg.moreDone（種類名の配列）に覚えるので、あとで消した種類は戻らない */
 function srqEnsureMoreCodes() {
   if (!can('mst') || !adminLike() || _offlineMode) return;
   if (!roboIsLocal() && !_fbDataLoaded) return; /* 本番は初回受信の前に足さない（受信で上書きされ、空の状態から足してしまう） */
-  if (D.shiftReqCfg && D.shiftReqCfg.more2) return;
-  var codes = shiftReqCodes(), add = SRQ_MORE_CODES.filter(function (c) { return codes.indexOf(c) === -1; });
+  var done = normArr(D.shiftReqCfg && D.shiftReqCfg.moreDone);
+  var todo = SRQ_MORE_CODES.filter(function (c) { return done.indexOf(c) === -1; });
+  if (!todo.length) return;
+  var codes = shiftReqCodes(), add = todo.filter(function (c) { return codes.indexOf(c) === -1; });
   add.forEach(function (c) { codes.push(c); });
   if (!D.shiftReqCfg) D.shiftReqCfg = {};
-  D.shiftReqCfg.more2 = true; delete D.shiftReqCfg.more1;
+  D.shiftReqCfg.moreDone = done.concat(todo);
   saveD();
   if (add.length) { writeLog('勤務希望の種類', '自動で追加：' + add.join('、')); toast('勤務希望の種類を' + add.length + '件足しました（' + add.join('、') + '）', 'ok', 6000); }
 }
