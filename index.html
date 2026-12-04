@@ -6776,8 +6776,9 @@ var APP_CHANGELOG = [
     { t:'imp', d:'勤務希望のカレンダーの上に「休 1／3回」のように、今月入れた休の回数を出しました。上限を超える休を選ぶと「休の申請」の画面になり、理由を添えて管理者に申請できます。承認されると希望に入り、結果はお知らせで届きます。' },
     { t:'imp', d:'その日に勤務できる人が最低人数まであと1人になると黄色、達すると赤になり、その日は休みを選べなくなります（産休・病休・出張などは選べます）。選べない種類は薄く表示し、理由を添えています。' },
     { t:'imp', d:'平日に準夜が2日以上続くと、翌日（平日）に休みが自動で入り、休の回数に数えます。土曜の準夜の翌日曜は数えません。準夜を外すと休みも一緒に外れます。' },
+    { t:'imp', d:'宿直希望を入れると、翌日に「職免」が自動で入ります（休の回数には数えません）。宿直を外すと職免も一緒に外れます。' },
     { t:'imp', notify:true, admin:true, d:'勤務希望の設定に「休の上限」と「最低勤務人数（曜日ごと・祝日）」を足しました。全員の一覧の下に、日ごとの勤務できる人の数を出しました。管理者は上限や人数を超えても確認のうえ入れられます。' },
-    { t:'imp', notify:true, admin:true, d:'勤務希望の種類ごとに「休の回数に数える」「管理者だけ」「勤務する／休む（人数で止める）／休む（止めない）」を選べるようにしました。介護休・遅出1／2・OC・出張・結婚休暇・産休育休・病気休暇・早退・宿直×などの休みの種類も足しました（管理者が勤務希望を開いたときに1回だけ自動で入ります）。' },
+    { t:'imp', notify:true, admin:true, d:'勤務希望の種類ごとに「休の回数に数える」「管理者だけ」「勤務する／休む（人数で止める）／休む（止めない）」を選べるようにしました。介護休・遅出1／2・OC・出張・結婚休暇・産休育休・病気休暇・早退・宿直×・職免などの種類も足しました（管理者が勤務希望を開いたときに1回だけ自動で入ります）。' },
     { t:'new', notify:true, admin:true, d:'休の上限を超える申請が届くと、勤務希望タブの「休の申請」に並び、お知らせでも届きます。「承認」で希望に入り、「見送り」は理由を添えて本人に知らせます。' }
   ]},
   { ver:'Ver.2026/11/30-184', date:'2026-11-30', title:'ロボットの配置を「術式→部屋」で選べるようにしました', items:[
@@ -14734,15 +14735,16 @@ function shiftReqSave(ym, name, day, code, opts) {
   }
   if (chk.confirm && !confirm(chk.confirm)) return false;
   var cur = srqRecObj(ym, name);
-  var a0 = srqAutoOf(cur), paths = [], autoAdd = [], autoRm = [], days = srqDays(ym);
+  var a0 = srqAutoOf(cur), paths = [], autoAdd = [], autoRm = [], days = srqDays(ym), wasCode = {};
   if (Array.isArray(a0)) { var oa = {}; Object.keys(a0).forEach(function (k) { if (a0[k]) oa[k] = true; }); a0 = cur.auto = oa; }
   for (var d = 1; d <= days; d++) {
-    var k = String(d), was = cur[k] || '', now = sim.m[d] || '';
+    var k = String(d), was = cur[k] || '', now = sim.m[d] || ''; wasCode[d] = was;
     if (was !== now) { if (now) cur[k] = now; else delete cur[k]; paths.push(['shiftReq', ym, name, k]); }
     var wa = !!a0[k], na = !!sim.auto[d];
     if (wa !== na) {
       if (!cur.auto) cur.auto = {};
-      if (na) { cur.auto[k] = true; autoAdd.push(d); } else { delete cur.auto[k]; if (d !== day) autoRm.push(d); }
+      if (na) { cur.auto[k] = true; autoAdd.push(d + '日 ' + now); } else { delete cur.auto[k]; if (d !== day) autoRm.push(d + '日 ' + wasCode[d]); }
+    } else if (na && was !== now) { autoAdd.push(d + '日 ' + now); /* 自動の中身が入れ替わった（休み→職免など） */
       paths.push(['shiftReq', ym, name, 'auto', k]);
     }
   }
@@ -14751,10 +14753,10 @@ function shiftReqSave(ym, name, day, code, opts) {
   if (cur.req && cur.req[String(day)]) { delete cur.req[String(day)]; if (!Object.keys(cur.req).length) delete cur.req; paths.push(['shiftReq', ym, name, 'req', String(day)]); }
   if (!paths.length) { renderShiftReq(); return true; }
   saveDPaths(paths);
-  var note = (autoAdd.length ? ' ／自動の休み：' + autoAdd.join('・') + '日' : '') + (autoRm.length ? ' ／自動の休みを外す：' + autoRm.join('・') + '日' : '');
+  var note = (autoAdd.length ? ' ／自動で入れる：' + autoAdd.join('・') : '') + (autoRm.length ? ' ／自動で入れた分を外す：' + autoRm.join('・') : '');
   writeLog('勤務希望', ym + ' ' + name + ' ' + day + '日：' + (code || '消去') + note);
-  if (autoAdd.length) toast('準夜の翌日（' + autoAdd.join('・') + '日）に休みを自動で入れました', 'ok', 5000);
-  else if (autoRm.length) toast('自動で入れた休み（' + autoRm.join('・') + '日）を外しました', 'ok', 5000);
+  if (autoAdd.length) toast('自動で入れました：' + autoAdd.join('、'), 'ok', 5000);
+  else if (autoRm.length) toast('自動で入れた分を外しました：' + autoRm.join('、'), 'ok', 5000);
   renderShiftReq();
   return true;
 }
@@ -14793,14 +14795,16 @@ function srqCodeColor(code) {
    準夜の翌日：準夜（名前に「準夜」を含み「×」を含まない種類）が2日以上続き、翌日が平日（祝日を除く）なら、
    翌日に休み（srqRestCode）を自動で入れて回数に数える。土曜の準夜の翌日曜は平日でないので入らない。
    自動で入れた日は D.shiftReq[ym][氏名].auto[日] = true で覚え、準夜を外したら一緒に外す。本人が別の種類を
-   入れた日は自動で入れない（上書きしない）。月をまたぐ並び（月末の準夜→翌月1日）は見ない。 */
+   入れた日は自動で入れない（上書きしない）。月をまたぐ並び（月末の準夜→翌月1日）は見ない。
+   宿直の翌日（宿直＝名前に「宿直」を含み「×」を含まない種類）は曜日を問わず「職免」（SRQ_DUTY_OFF）を自動で入れる。
+   職免は休の回数に数えず、最低人数でも止めない（off:'free'）。覚え方・外し方は準夜の休みと同じ。 */
 var SRQ_REST_MAX_DEF = 3;
 var SRQ_OPT_DEF = {
   '休み': { cnt: 1, off: 'blk' }, '有休': { off: 'blk' }, '夏休み': { off: 'blk' }, '介護休': { off: 'blk' },
   '開院記念日': { off: 'blk' }, '計画年休': { adm: 1, off: 'blk' }, '早退希望': { adm: 1 },
-  '産休・育休': { off: 'free' }, '病気休暇': { off: 'free' }, '出張': { off: 'free' }, '結婚休暇': { off: 'free' }
+  '職免': { off: 'free' }, '産休・育休': { off: 'free' }, '病気休暇': { off: 'free' }, '出張': { off: 'free' }, '結婚休暇': { off: 'free' }
 };
-var SRQ_MORE_CODES = ['介護休', '開院記念日', '遅出1希望', '遅出2希望', 'OC希望', '出張', '結婚休暇', '産休・育休', '病気休暇', '早退希望', '準夜勤×', '宿直×', 'OC×'];
+var SRQ_MORE_CODES = ['介護休', '開院記念日', '遅出1希望', '遅出2希望', 'OC希望', '出張', '結婚休暇', '産休・育休', '病気休暇', '早退希望', '準夜勤×', '宿直×', 'OC×', '職免'];
 var SRQ_MIN_KEYS = [['d1', '月'], ['d2', '火'], ['d3', '水'], ['d4', '木'], ['d5', '金'], ['d6', '土'], ['d0', '日'], ['h', '祝']];
 function srqOpt(code) {
   var arr = normArr(D.shiftReqCfg && D.shiftReqCfg.codeOpt);
@@ -14839,6 +14843,8 @@ function srqMinStaff(ym, d) {
 function srqNames() { return D.stf.filter(function (n) { return !(D.stfHidden && D.stfHidden[n]); }); }
 function srqDays(ym) { var p = ym.split('-'); return new Date(+p[0], +p[1], 0).getDate(); }
 function srqIsNight(code) { return !!code && /準夜/.test(code) && !/×/.test(code); }
+function srqIsDuty(code) { return !!code && /宿直/.test(code) && !/×/.test(code); }
+var SRQ_DUTY_OFF = '職免'; /* 宿直の翌日に自動で入れる種類 */
 function srqWeekday(ym, d) {
   var p = ym.split('-'), w = new Date(+p[0], +p[1] - 1, d).getDay();
   return w >= 1 && w <= 5 && !jpHolidayName(ym + '-' + pad(d));
@@ -14855,12 +14861,14 @@ function srqSim(ym, recs, day, code) {
   var days = srqDays(ym), m = {}, auto = {}, a0 = srqAutoOf(recs), d;
   for (d = 1; d <= days; d++) { var c = recs[String(d)]; if (c) { m[d] = c; if (a0[String(d)]) auto[d] = 1; } }
   if (day) { if (code) m[day] = code; else delete m[day]; delete auto[day]; }
+  /* want[日] = 自動で入れる種類。宿直の翌日は毎日（曜日を問わず）職免、準夜の翌日は平日だけ休み */
   var rest = srqRestCode(), want = {};
-  for (d = 3; d <= days; d++) {
-    if (srqIsNight(m[d - 1]) && srqIsNight(m[d - 2]) && !srqIsNight(m[d]) && srqWeekday(ym, d)) want[d] = 1;
+  for (d = 2; d <= days; d++) {
+    if (srqIsDuty(m[d - 1])) want[d] = SRQ_DUTY_OFF;
+    else if (d >= 3 && srqIsNight(m[d - 1]) && srqIsNight(m[d - 2]) && !srqIsNight(m[d]) && srqWeekday(ym, d)) want[d] = rest;
   }
   for (d = 1; d <= days; d++) {
-    if (want[d]) { if (!m[d] || auto[d]) { m[d] = rest; auto[d] = 1; } }
+    if (want[d]) { if (!m[d] || auto[d]) { m[d] = want[d]; auto[d] = 1; } }
     else if (auto[d]) { delete m[d]; delete auto[d]; }
   }
   return { m: m, auto: auto };
@@ -14920,15 +14928,15 @@ function addShiftReqMoreCodes() {
   renderShiftReqCodeList();
 }
 /* 新しい休みの種類を1回だけ自動で足す（管理者がマスタを持つ端末で、初回受信の後に勤務希望を開いたとき）。
-   D.shiftReqCfg.more1 で済んだことを覚えるので、あとで消した種類は戻らない */
+   D.shiftReqCfg.more2（職免を足したときに more1 から上げた）で済んだことを覚えるので、あとで消した種類は戻らない */
 function srqEnsureMoreCodes() {
   if (!can('mst') || !adminLike() || _offlineMode) return;
   if (!roboIsLocal() && !_fbDataLoaded) return; /* 本番は初回受信の前に足さない（受信で上書きされ、空の状態から足してしまう） */
-  if (D.shiftReqCfg && D.shiftReqCfg.more1) return;
+  if (D.shiftReqCfg && D.shiftReqCfg.more2) return;
   var codes = shiftReqCodes(), add = SRQ_MORE_CODES.filter(function (c) { return codes.indexOf(c) === -1; });
   add.forEach(function (c) { codes.push(c); });
   if (!D.shiftReqCfg) D.shiftReqCfg = {};
-  D.shiftReqCfg.more1 = true;
+  D.shiftReqCfg.more2 = true; delete D.shiftReqCfg.more1;
   saveD();
   if (add.length) { writeLog('勤務希望の種類', '自動で追加：' + add.join('、')); toast('勤務希望の種類を' + add.length + '件足しました（' + add.join('、') + '）', 'ok', 6000); }
 }
@@ -15059,7 +15067,7 @@ function openShiftReqPicker(ym, name, day) {
     + '<span class="srq-pk-chip' + (restN >= restMax ? ' full' : '') + '">休 ' + restN + '／' + restMax + '回</span>'
     + (dst.min !== null ? '<span class="srq-pk-chip ' + dst.st + '">勤務できる人 ' + dst.avail + '人（最低' + dst.min + '人）</span>' : '')
     + '</div>';
-  if (srqAutoOf(recs0)[String(day)]) h += '<div class="srq-pk-auto">準夜が続いた翌日なので、休みが自動で入っています（準夜を外すと一緒に外れます）</div>';
+  if (srqAutoOf(recs0)[String(day)]) h += '<div class="srq-pk-auto">' + (cur === SRQ_DUTY_OFF ? '宿直の翌日なので、職免が自動で入っています（宿直を外すと一緒に外れます）' : '準夜が続いた翌日なので、休みが自動で入っています（準夜を外すと一緒に外れます）') + '</div>';
   var rq = srqReqOf(recs0)[String(day)];
   if (rq) h += '<div class="srq-pk-req"><b>申請中：' + escH(rq.c) + '</b>（管理者の確認待ち）' + (rq.note ? '<div class="srq-pk-req-n">' + escH(rq.note) + '</div>' : '')
     + '<button type="button" class="btn btn-g btn-sm" id="srq-req-cancel">申請を取り下げる</button></div>';
@@ -15401,7 +15409,7 @@ var DEF_SHIFT_REQ_MARKS = { '休み':['','休'], '有休':['年','休'], '計画
   '日勤希望':['','CE'], '準夜勤希望':['','準'], '宿直希望':['','宿直'],
   '介護休':['','介'], '開院記念日':['創立','特休'], '遅出1希望':['','遅1'], '遅出2希望':['','遅2'], 'OC希望':['','OC'],
   '出張':['','出張'], '結婚休暇':['','結'], '産休・育休':['','育'], '病気休暇':['','病'], '早退希望':['','早'],
-  '準夜勤×':['','準×'], '宿直×':['','宿×'], 'OC×':['','OC×'] };
+  '準夜勤×':['','準×'], '宿直×':['','宿×'], 'OC×':['','OC×'], '職免':['','職免'] };
 var SRQ_TPL_WARN = 1024 * 1024, SRQ_TPL_MAX = 3 * 1024 * 1024;
 var SRQ_XL = { firstRow: 7, lastRow: 56, firstCol: 4, days: 31, fillTop: 4 }; /* D7:BM56・塗りは4行目から */
 var EXCELJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
