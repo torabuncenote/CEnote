@@ -736,8 +736,45 @@ function kbSearch() {
     KB.res.weak = kbWeak(KB.res);
     KB.res.q = q;
     kbRenderResults();
-    if (kbAiAvail() && kbAiOn() && KB.res.hits.length) kbAsk(q);
+    if (kbAiAvail() && kbAiOn()) kbExpand(q);
   });
+}
+/* AIに質問を検索語へ言い換えてもらい、元の質問と合わせて探し直す（「お腹をふくらませる」→ 気腹 など）。
+   先に元の質問の結果を出しておき、言い換えが届いたら差し替える。失敗しても元の結果のまま答えをまとめる */
+function kbExpand(q) {
+  var phiQ = typeof detectPHI === 'function' && typeof phiHasBlock === 'function' && phiHasBlock(detectPHI(q));
+  if (phiQ) { if (KB.res.hits.length) kbAsk(q); return; }
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  var st = document.getElementById('kb-ai');
+  if (st) st.innerHTML = '<div class="kb-note">AIが言い換えて探し直しています…</div>';
+  var p = kbIsLocal() ? Promise.resolve({ terms: [] }) : kbPost('/expand', { q: kbMask(KB.ctx, q).slice(0, 300) });
+  var timeout = new Promise(function(res) { setTimeout(function() { res(null); }, 8000); });
+  Promise.race([p, timeout]).then(function(j) {
+    if (KB.q !== q) return null;
+    var terms = kbExpandTerms(j);
+    if (!terms.length) return null;
+    var q2 = q + ' ' + terms.join(' ');
+    var emb = (KB.sem === 'ready') ? kbEmbed(['検索クエリ: ' + q2]).then(function(v) { return v[0]; }, function() { return null; }) : Promise.resolve(null);
+    return emb.then(function(qv2) {
+      if (KB.q !== q) return null;
+      var r2 = kbRank(KB.ix, q2, qv2, KB.vecs);
+      r2.missing = KB.res.missing;      /* 「含む記録はありません」は元の質問の言葉で判断する */
+      r2.weak = kbWeak(r2); r2.q = q; r2.terms = terms; r2.hq = q2;
+      KB.res = r2;
+      kbRenderResults();
+      return true;
+    });
+  }, function() { return null; }).then(function() {
+    if (KB.q !== q) return;
+    if (st && /言い換えて/.test(st.textContent)) st.innerHTML = '';
+    if (KB.res.hits.length) kbAsk(q);
+  });
+}
+/* 言い換えの語を確かめる：文字だけ・30字まで・伏せ字を含まない・8語まで */
+function kbExpandTerms(j) {
+  return kbArr(j && j.terms).filter(function(t) { return typeof t === 'string'; })
+    .map(function(t) { return t.trim().slice(0, 30); })
+    .filter(function(t) { return t && t.indexOf('［') === -1; }).slice(0, 8);
 }
 function kbRenderResults() {
   var el = document.getElementById('kb-res'); if (!el) return;
@@ -753,6 +790,7 @@ function kbRenderResults() {
     if (!rec.length) h += '<div class="kb-note">見つかりませんでした。言葉を変えて探してみてください。</div>';
     el.innerHTML = h; return;
   }
+  if (r.terms && r.terms.length) h += '<div class="kb-note">AIの言い換え「' + r.terms.map(kbEsc).join('・') + '」も合わせて探しました。</div>';
   if (recFirst) h += '<div class="kb-sec">決まり・知識の記録（掲示板・申し送り・マニュアル）</div>';
   else if (r.weak && !r.missing.length) h += '<div class="kb-note">ぴったりの記録は見つかりませんでした。近いものを出しています。</div>';
   var n = (KB.ai && !KB.ai.none) ? Math.max(KB_SHOW, Math.max.apply(null, KB.ai.cites)) : KB_SHOW;
@@ -789,7 +827,7 @@ function kbCardHTML(hit, i) {
     (d.nimg ? '<span>📷 写真' + d.nimg + (d.img ? '（文字あり）' : '') + '</span>' : '') +
     (d.done ? '<span>済</span>' : '') + '</div>';
   if (d.title) h += '<div class="kb-tt">' + kbEsc(d.title) + '</div>';
-  h += '<div class="kb-sn">' + kbSnippet(d, KB.q) + '</div>';
+  h += '<div class="kb-sn">' + kbSnippet(d, (KB.res && KB.res.hq) || KB.q) + '</div>';
   h += '<div class="kb-cf"><span>' + (hit.dups && hit.dups.length ? '同じ内容の記録がほかに' + hit.dups.length + '件' : '') + '</span>' +
     '<button class="btn btn-g btn-sm" type="button" onclick="kbOpen(' + i + ')">開く</button></div></div>';
   return h;

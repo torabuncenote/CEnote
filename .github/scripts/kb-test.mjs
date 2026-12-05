@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { handle, verifyIdToken } from '../../worker/src/index.js';
-import { validateAsk, validateOcr, buildAskRequest, parseAsk } from '../../worker/src/ask.js';
+import { validateAsk, validateOcr, buildAskRequest, parseAsk, parseExpand, validateExpand } from '../../worker/src/ask.js';
 
 let fails = 0, n = 0;
 function t(name, cond) { n++; if (cond) console.log('  ✓ ' + name); else { fails++; console.log('  ✗ ' + name); } }
@@ -101,6 +101,10 @@ const req = buildAskRequest({ q: '質問', docs: [{ n: 1, ds: '2026-11-21', kind
 t('Gemini への形：JSONで返させる', req.generationConfig.response_mime_type === 'application/json' && req.contents[0].parts[0].text.indexOf('【根拠1】2026-11-21') === 0);
 t('Gemini の返事を読む', parseAsk({ candidates: [{ content: { parts: [{ text: '{"answer":"a [1]","cites":[1,9],"none":false}' }] } }] }, 2).cites.join() === '1');
 
+t('言い換え：伏せ字を含む語・空の語は捨てる', JSON.stringify(parseExpand({ candidates: [{ content: { parts: [{ text: '{"terms":["気腹"," ","［人物1］","Hugo"]}' }] } }] }).terms) === '["気腹","Hugo"]');
+t('言い換え：読めない返事は空', parseExpand({}).terms.length === 0 && validateExpand({ q: '' }) === 'bad_q');
+t('言い換え（端末側）：8語まで・30字まで', K.kbExpandTerms({ terms: ['a'.repeat(40), 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] }).length === 8 && K.kbExpandTerms({ terms: ['a'.repeat(40)] })[0].length === 30);
+
 console.log('■ 中継役：ログインの確認');
 const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
 const pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
@@ -147,6 +151,9 @@ t('トークンが無ければ断る', res.status === 401);
 res = await handle(mkReq('/ocr', { images: ['data:image/jpeg;base64,AAAA'] }, tok), env, fakeFetch);
 j = await res.json();
 t('写真の書き起こし', res.status === 200 && j.text === '1. 手順');
+res = await handle(mkReq('/expand', { q: 'お腹をふくらませる圧' }, tok), env, fakeFetch);
+j = await res.json();
+t('言い換えの入口も同じ確認を通って答える', res.status === 200 && Array.isArray(j.terms));
 res = await handle(mkReq('/ask', pl, tok), {}, fakeFetch);
 t('キーが無いときは準備中', res.status === 503);
 res = await handle(mkReq('/ask', pl, tok), { GEMINI_KEY: 'TESTKEY' }, fakeFetch);

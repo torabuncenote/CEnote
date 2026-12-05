@@ -1,14 +1,15 @@
 /* CENOTE ナレッジの中継役（Cloudflare Workers）
+   入口：/ask（答えをまとめる）・/expand（質問を検索語に言い換える）・/ocr（写真の書き起こし）
    役目：①CENOTE のログイン証明（Firebase の IDトークン）を確かめる ②承認済みの職員か確かめる
         ③1人1日の回数を数える（KV が要る） ④Gemini を呼ぶ。Gemini の APIキーはここ（シークレット GEMINI_KEY）にだけ置く。
    送られてくる文は端末で伏せ字済み。質問文や答えは記録しない。 */
-import { validateAsk, validateOcr, buildAskRequest, buildOcrRequest, parseAsk, geminiText } from './ask.js';
+import { validateAsk, validateOcr, validateExpand, buildAskRequest, buildOcrRequest, buildExpandRequest, parseAsk, parseExpand, geminiText } from './ask.js';
 
 const PROJECT = 'torabunce-ce814';
 const DB_URL = 'https://torabunce-ce814-default-rtdb.asia-southeast1.firebasedatabase.app';
 const JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const DEF_ORIGINS = 'https://torabuncenote.github.io';
-const LIMIT = { ask: 30, ocr: 20 };   /* 1人1日の上限（日本時間で数える） */
+const LIMIT = { ask: 30, expand: 40, ocr: 20 };   /* 1人1日の上限（日本時間で数える） */
 
 let jwkCache = { keys: null, exp: 0 };
 const accessCache = new Map();        /* uid → {ok, exp} */
@@ -108,7 +109,7 @@ export async function handle(req, env, fetcher) {
   const cors = corsHeaders(env, origin);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const path = new URL(req.url).pathname;
-  if (req.method !== 'POST' || (path !== '/ask' && path !== '/ocr')) return json({ error: 'not_found' }, 404, cors);
+  if (req.method !== 'POST' || ['/ask', '/expand', '/ocr'].indexOf(path) === -1) return json({ error: 'not_found' }, 404, cors);
   if (!env.GEMINI_KEY) return json({ error: 'not_ready' }, 503, cors);
   const len = parseInt(req.headers.get('content-length') || '0', 10);
   if (len > 2500000) return json({ error: 'too_large' }, 413, cors);
@@ -123,8 +124,8 @@ export async function handle(req, env, fetcher) {
 
   let body;
   try { body = await req.json(); } catch (e) { return json({ error: 'bad_body' }, 400, cors); }
-  const kind = path === '/ask' ? 'ask' : 'ocr';
-  const bad = kind === 'ask' ? validateAsk(body) : validateOcr(body);
+  const kind = path.slice(1);
+  const bad = kind === 'ask' ? validateAsk(body) : kind === 'expand' ? validateExpand(body) : validateOcr(body);
   if (bad) return json({ error: bad }, 400, cors);
   const cnt = await countUp(env, uid, kind);
   if (cnt === null) return json({ error: 'not_ready' }, 503, cors);
@@ -137,6 +138,7 @@ export async function handle(req, env, fetcher) {
       if (!out) return json({ error: 'bad_answer' }, 502, cors);
       return json(out, 200, cors);
     }
+    if (kind === 'expand') return json(parseExpand(await callGemini(env, buildExpandRequest(body), fetcher)), 200, cors);
     const j = await callGemini(env, buildOcrRequest(body), fetcher);
     return json({ text: geminiText(j).slice(0, 4000) }, 200, cors);
   } catch (e) {
