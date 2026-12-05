@@ -2456,13 +2456,6 @@ select.srq-in{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:
 .srq-pk-clr{border:none;background:none;font-family:var(--fn);font-size:12px;font-weight:700;color:var(--rd);cursor:pointer;padding:10px 4px;min-height:44px}
 .srq-pk-clr:disabled{color:var(--txt3);opacity:.5;cursor:default}
 /* ===== 検索モーダル ===== */
-.srch-inp{width:100%;font-size:15px;padding:10px 12px;border:2px solid var(--ac);border-radius:8px;box-sizing:border-box;outline:none;font-family:var(--mo)}
-.srch-res{max-height:420px;overflow-y:auto;margin-top:8px}
-.srch-item{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:6px;cursor:pointer;border-bottom:1px solid var(--bdr)}
-.srch-item:hover{background:var(--ac-bg)}
-.srch-date{font-size:12px;font-weight:700;color:var(--ac)}
-.srch-snip{font-size:12px;color:var(--txt2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.srch-empty{padding:20px;text-align:center;color:var(--txt3);font-size:13px}
 .db-add-link{font-size:11px;color:var(--ac);background:none;border:1px dashed var(--ac);border-radius:var(--rs);padding:2px 8px;cursor:pointer;margin-top:2px}
 .dash-highlight{outline:2px solid var(--ac);outline-offset:2px}
 /* ===== 印刷スタイル ===== */
@@ -2611,7 +2604,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
     <button class="btn btn-g btn-sm" id="mode-toggle" onclick="toggleViewMode()" title="CEモード（タップでHDモードへ切替）"><span class="hm-sic" data-ic="heart-rate-monitor"></span><span class="mt-text"> CE</span></button>
     <button class="btn btn-g btn-sm" id="theme-toggle" onclick="cycleTheme()" title="表示テーマ">☀️<span class="mt-text"> ライト</span></button>
     <button class="btn btn-g btn-sm" id="fs-toggle" onclick="cycleFontScale()" title="文字サイズ">🔠<span class="mt-text"> 標準</span></button>
-    <button class="btn btn-g btn-sm srch-btn" onclick="openSearch()" title="横断検索"><span class="hm-sic" data-ic="search"></span></button>
+    <button class="btn btn-g btn-sm srch-btn" onclick="openSearch()" title="探す（ナレッジ・連絡表の記録）"><span class="hm-sic" data-ic="search"></span></button>
     <!-- 「1ヶ月生成」はここから外した（2026-11-29 本人：使わない。連絡表は1日ずつ作る）。担当表タブには残す -->
   </div>
   <div class="sd" id="sync-dot"></div>
@@ -3641,7 +3634,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
 </div>
 
 <!-- スタッフ選択モーダル -->
-<!-- ===== 横断検索モーダル ===== -->
 <!-- ===== 変更履歴（一般公開・フィルタ済み）モーダル ===== -->
 <div class="ov hd" id="modal-changelog-public" onclick="if(event.target===this)closeChangelogPublic()">
   <div class="md" style="max-width:560px">
@@ -3652,17 +3644,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
     <div id="changelog-public-body"></div>
     <div class="mdb">
       <button class="btn btn-g" onclick="closeChangelogPublic()">閉じる</button>
-    </div>
-  </div>
-</div>
-<div class="ov hd" id="modal-search">
-  <div class="md" style="max-width:560px">
-    <h3><span class="hm-sic" data-ic="search"></span>横断検索</h3>
-    <input type="text" class="srch-inp" id="srch-inp" placeholder="スタッフ名・申し送り・担当などを検索..." autocomplete="off">
-    <div id="srch-hint" style="font-size:11px;color:var(--txt3);margin:4px 0 2px">キーワードを入力してください（全日付のメモ・担当・術式を検索）</div>
-    <div class="srch-res" id="srch-res"></div>
-    <div class="mdb" style="margin-top:10px">
-      <button class="btn btn-g" onclick="closeSearch()">閉じる</button>
     </div>
   </div>
 </div>
@@ -5867,7 +5848,7 @@ function renderSpec() {
   S += '<div class="spec-box">' + ico('alert-triangle', 14) + ' 入力欄上部の注意書き「患者氏名・病室番号・診断名・カルテ番号は入力しないでください」は常時表示。</div>';
   S += '<div class="spec-p"><strong>返信</strong>：各投稿は <code>m.replies</code>（キー付きオブジェクト <code>{rid: {uid,name,isAdmin,text,media,ts}}</code>）に返信を持つ。memos が配列のため返信まで配列にすると同時投稿でインデックスが競合する＝掲示板の <code>replies</code> と同じ形にしている。親投稿の特定は配列インデックスではなく <code>memoKeyOf</code>（ts+uid）。読み出しは <code>memoReplies</code> / <code>memoReplyMediaArr</code> 経由。返信の添付は画像のみ（<code>memo/{ds}/reply_{ts}_{idx}_{file}</code>）。返信内の @メンションは通知は飛ぶが消し込みバーには数えない（返信には個別の「済」が無いため）。</div>';
   S += '<div class="spec-h2">4-7. 横断検索</div>';
-  S += '<div class="spec-p">画面上部の🔍ボタン（Ctrl/Cmd+K）から全日付を対象に検索。対象：スタッフ名・申し送り本文・担当・オペ/カテの科・中カテゴリ・術式／種別・症例ごとの備考（<code>item.note</code>）・担当カードの備考（<code>dutyNotes</code>）。オペ/カテの表示は必ず <code>opsItemDept</code> / <code>opsItemCat</code> / <code>opsItemName</code> を経由するため、自由入力・マスタ選択のどちらも同じ条件でヒットする。</div>';
+  S += '<div class="spec-p">画面上部の🔍ボタン（Ctrl/Cmd+K）でナレッジを開き、その結果の下に「連絡表の記録」として全日付を対象に出す（<code>_doSearch</code>。空白で区切った言葉が同じ日に全部出てくる日だけ）。対象：スタッフ名・申し送り本文・担当・オペ/カテの科・中カテゴリ・術式／種別・症例ごとの備考（<code>item.note</code>）・担当カードの備考（<code>dutyNotes</code>）。オペ/カテの表示は必ず <code>opsItemDept</code> / <code>opsItemCat</code> / <code>opsItemName</code> を経由するため、自由入力・マスタ選択のどちらも同じ条件でヒットする。</div>';
   S += '<div class="spec-h2">4-8. 消し込みバー</div>';
   S += '<div class="spec-p">日ページを開いている間、画面下端に固定表示。数え元は <code>closeItems(ds)</code> 1つに統一され、次の6種類だけを未了として数える：①自分あてメンションを含む未完了の申し送り　②チェックリスト未了　③オペ終了未チェック　④カテ終了未チェック　⑤タブレット未返却　⑥オンコール担当未設定。「今日は対象外」で個別に数から外した状態は <code>D.pages[ds].closeSkip[key]</code>（その日限り、<code>saveDPage</code> で保存）に保持される。</div>';
   S += '<div class="spec-box">' + ico('search', 14) + ' 今回のリリースでトップレベルの <code>D</code> プロパティは1つも増えていません（<code>closeSkip</code>・<code>item.note</code>・<code>deptTxt</code>/<code>catTxt</code>/<code>nameTxt</code> はすべて既存の <code>pages</code>/<code>ops</code> 配下に追加したフィールド）。そのためバックアップのキー配列（3箇所の <code>forEach</code>）を変更する必要はない。</div>';
@@ -6796,7 +6777,8 @@ var APP_VERSION = 'Ver.2026/12/06-190';
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
   { ver:'Ver.2026/12/06-190', date:'2026-12-06', title:'ナレッジの探し方を調整しました', items:[
-    { t:'imp', d:'ナレッジで、言い回しが違う質問（例：「お腹をふくらませる圧」）でも近い記録が上に出やすくなるよう、意味の近さを重く見るようにしました。' }
+    { t:'imp', d:'ナレッジで、言い回しが違う質問（例：「お腹をふくらませる圧」）でも近い記録が上に出やすくなるよう、意味の近さを重く見るようにしました。' },
+    { t:'imp', d:'上の🔍（横断検索）をナレッジにまとめました。🔍を押すとナレッジが開き、決まり・知識の記録に加えて、連絡表の記録（担当・術式・申し送り・OC担当）も日付ごとに出ます。名前と業務を空白で区切ると、両方が出てくる日だけに絞れます（例：○○ カテ）。' }
   ]},
   { ver:'Ver.2026/12/06-189', date:'2026-12-06', title:'ナレッジ（決まり・過去の記録をさがす）', items:[
     { t:'new', d:'「ナレッジ」を足しました（トップの機能の一覧から開けます）。「DFPPのアルブミンはいくつまで？」のように普段の言葉で聞くと、掲示板・申し送り・業務マニュアル・OC対応フローから近い記録を探して、日付と一緒に並べます。言い方が違っても意味の近い記録を探します。押すとその記録へ移ります。' },
@@ -36822,111 +36804,75 @@ function shouldTakeDailySnapshot() {
   return localStorage.getItem(FB_SNAP_KEY) !== toDS(new Date());
 }
 
-/* ===== 横断検索 ===== */
+/* ===== 横断検索（連絡表の記録を探す） =====
+   画面はナレッジ（kb.js）にまとめた（2026-12-06）。🔍ボタンと Ctrl/Cmd+K はナレッジを開く。
+   ここは「その日の記録」を探して結果を返すだけ（ナレッジの結果の下に「連絡表の記録」として並ぶ）。 */
 function openSearch() {
-  var m = document.getElementById('modal-search'); if (!m) return;
-  m.classList.remove('hd');
-  var inp = document.getElementById('srch-inp');
-  inp.value = ''; inp.focus();
-  document.getElementById('srch-res').innerHTML = '';
-  document.getElementById('srch-hint').style.display = '';
-}
-function closeSearch() {
-  document.getElementById('modal-search').classList.add('hd');
+  swTab('kb');
+  kbLoad(function() { var i = document.getElementById('kb-q'); if (i) { i.focus(); i.select(); } });
 }
 (function(){
   document.addEventListener('keydown', function(e){
-    if ((e.ctrlKey||e.metaKey) && e.key==='k') { e.preventDefault(); openSearch(); }
-    if (e.key==='Escape') {
-      var m=document.getElementById('modal-search');
-      if (m && !m.classList.contains('hd')) closeSearch();
-    }
+    if ((e.ctrlKey||e.metaKey) && (e.key==='k' || e.key==='K')) { e.preventDefault(); openSearch(); }
   });
 })();
 
+/* 連絡表の記録を探す。空白で区切った言葉が「同じ日に全部」出てくる日を、新しい順に最大100日返す（[{ds, snippets}]）。
+   例：「○○ カテ」＝○○さんがカテの担当・症例に出てくる日。1語なら今までの横断検索と同じ。 */
 function _doSearch(q) {
-  q = q.trim().toLowerCase();
-  var el = document.getElementById('srch-res');
-  var hint = document.getElementById('srch-hint');
-  if (!q) { el.innerHTML = ''; hint.style.display = ''; return; }
-  hint.style.display = 'none';
+  var terms = String(q || '').trim().toLowerCase().split(/[\s　]+/).filter(Boolean).slice(0, 5);
+  if (!terms.length) return [];
   var results = [];
   Object.keys(D.pages).sort().reverse().forEach(function(ds) {
+    if (results.length >= 100) return;
     var pg = D.pages[ds]; if (!pg) return;
-    var snippets = [];
-    /* 申し送り。CE(memos)とHD(hdMemos)の両方を対象にする——検索は「どこかに書いたはず」を
-       探す機能なので、今どちらの主観で見ているかに関係なくヒットさせる。 */
+    var items = []; /* {hay: 照合する文字, snip: 表示} */
+    function add(label, text, hay) {
+      if (!text) return;
+      text = String(text);
+      items.push({ hay: ((hay || '') + ' ' + text).toLowerCase(), snip: label + ': ' + text.slice(0, 60) });
+    }
+    /* 申し送り。CE(memos)とHD(hdMemos)の両方を対象にする——「どこかに書いたはず」を探すので主観に関係なく */
     [['memos','申し送り'],['hdMemos','申し送り(HD)']].forEach(function(src){
       if (!Array.isArray(pg[src[0]])) return;
-      pg[src[0]].forEach(function(m) {
-        if (m && m.text && m.text.toLowerCase().indexOf(q) !== -1)
-          snippets.push(src[1] + ': ' + m.text.slice(0, 60));
-      });
+      pg[src[0]].forEach(function(m) { if (m && m.text) add(src[1], m.text, src[1]); });
     });
-    if (pg.memo && pg.memo.toLowerCase().indexOf(q) !== -1)
-      snippets.push('メモ: ' + pg.memo.slice(0, 60));
-    /* 担当 */
+    if (pg.memo) add('メモ', pg.memo);
+    /* 担当（枠の名前でも当たる：「○○ カテ」） */
     if (pg.duties) {
-      var cfg = getDutyCfg(pg);
-      cfg.forEach(function(slot) {
+      getDutyCfg(pg).forEach(function(slot) {
         var name = pg.duties[slot.id];
-        if (name && name.toLowerCase().indexOf(q) !== -1)
-          snippets.push(slot.label + ': ' + name);
+        if (name) add(slot.label, name, slot.label);
       });
     }
-    /* OPE/カテの術式・科・中カテゴリ・症例ごとの備考。
+    /* OPE/カテの術式・科・中カテゴリ・症例ごとの備考・担当者。
        item.name / item.sel を直接読むと、マスタから選んだ術式（ツリー版は item.sel）も
        自由入力（item.name==='__free__' で実体は item.nameTxt）も拾えないため、
        表示用ヘルパー（opsItemName/opsItemDept/opsItemCat）を必ず経由する */
-    ['ope_items','cath_items'].forEach(function(key) {
-      var arr = pg.ops && pg.ops[key];
+    [['ope_items','オペ'],['cath_items','カテ']].forEach(function(kv) {
+      var arr = pg.ops && pg.ops[kv[0]];
       if (!Array.isArray(arr)) return;
       arr.forEach(function(item) {
-        if (typeof item === 'string') {
-          if (item.toLowerCase().indexOf(q) !== -1) snippets.push('術式: ' + item.slice(0, 50));
-          return;
-        }
-        [['術式', opsItemName(item)], ['科', opsItemDept(item)], ['中カテゴリ', opsItemCat(item)], ['配置', (opsItemRobo(item) || {}).n || ''], ['スコープの依頼Dr.', opsItemScopeDr(item)], ['症例の備考', item.note || '']]
-          .forEach(function(pair) {
-            var v = pair[1];
-            if (v && String(v).toLowerCase().indexOf(q) !== -1) snippets.push(pair[0] + ': ' + String(v).slice(0, 50));
-          });
+        if (typeof item === 'string') { add(kv[1], item, kv[1]); return; }
+        if (!item) return;
+        var who = opsItemStaff(item).join('・');
+        var title = [opsItemDept(item), opsItemCat(item), opsItemName(item)].filter(Boolean).join(' ');
+        var extra = [(opsItemRobo(item) || {}).n || '', opsItemScopeDr(item), item.note || ''].filter(Boolean).join(' ');
+        if (title || who || extra) add(kv[1], title + (who ? '（' + who + '）' : '') + (extra ? ' ' + extra : ''), kv[1]);
       });
     });
     /* 担当カードの備考 */
-    if (pg.dutyNotes) {
-      for (var dnk in pg.dutyNotes) {
-        var dnv = pg.dutyNotes[dnk];
-        if (dnv && String(dnv).toLowerCase().indexOf(q) !== -1) snippets.push('担当の備考: ' + String(dnv).slice(0, 50));
-      }
-    }
+    if (pg.dutyNotes) for (var dnk in pg.dutyNotes) if (pg.dutyNotes[dnk]) add('担当の備考', pg.dutyNotes[dnk]);
     /* OC担当 */
-    if (pg.ocData && pg.ocData.staff && pg.ocData.staff.toLowerCase().indexOf(q) !== -1)
-      snippets.push('OC担当: ' + pg.ocData.staff);
-    if (snippets.length) results.push({ds: ds, snippets: snippets});
+    if (pg.ocData && pg.ocData.staff) add('OC担当', pg.ocData.staff, 'oc オンコール');
+    /* 全部の言葉がその日のどこかに出てくる日だけ。表示するのは言葉に当たった行 */
+    var ok = terms.every(function(t) { return items.some(function(it) { return it.hay.indexOf(t) !== -1; }); });
+    if (!ok) return;
+    var snippets = items.filter(function(it) { return terms.some(function(t) { return it.hay.indexOf(t) !== -1; }); }).map(function(it) { return it.snip; });
+    results.push({ ds: ds, snippets: snippets });
   });
-  if (!results.length) {
-    el.innerHTML = '<div class="srch-empty">「'+escH(q)+'」に一致する記録が見つかりませんでした</div>';
-    return;
-  }
-  el.innerHTML = results.slice(0, 100).map(function(r) {
-    return '<div class="srch-item" onclick="closeSearch();openPage(\''+escH(r.ds)+'\')">'
-      + '<span class="srch-date">'+escH(fmtJ(r.ds))+'</span>'
-      + r.snippets.slice(0, 3).map(function(s){ return '<span class="srch-snip">'+escH(s)+'</span>'; }).join('')
-      + '</div>';
-  }).join('');
+  return results;
 }
-(function(){
-  document.addEventListener('input', function(e){
-    if (e.target && e.target.id === 'srch-inp') _doSearch(e.target.value);
-  });
-  document.addEventListener('keydown', function(e){
-    if (e.target && e.target.id === 'srch-inp' && e.key === 'Enter') {
-      var first = document.querySelector('#srch-res .srch-item');
-      if (first) first.click();
-    }
-  });
-})();
 
 /* ===== 自動割り当て ===== */
 var EDU_BOOST = 3; /* 教育設定スタッフのスロット別カウントをこの値分マイナス扱いにして優先的に選ぶ */

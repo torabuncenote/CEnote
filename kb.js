@@ -19,7 +19,8 @@ var KB_SEM_MARGIN = 0.12;   /* 意味の近さ：一番近いものからこれ�
 var KB_SEM_W = 2;     /* 意味の近さの重み（文字の一致を1として） */
 var KB_REC_W = 0.15;  /* 新しさの重み（今日の記録は最大でこれだけ上乗せ） */
 var KB_RRF_K = 20;   /* 順位を混ぜるときのならし（小さいほど上位を重く見る） */
-var KB_SHOW = 5;                      /* 根拠を何件見せるか */
+var KB_SHOW = 5;
+var KB_REC_SHOW = 10;                  /* 連絡表の記録を一度に何日出すか */                      /* 根拠を何件見せるか */
 var KB_AI_N = 8;                      /* AIに何件渡すか */
 var KB_STALE_DAYS = 365;              /* これより古い投稿に⚠ */
 var KB_EMB_CHARS = 800;               /* 1件を数値にするときの文字数の上限 */
@@ -633,6 +634,11 @@ function kbCss() {
   var st = document.createElement('style'); st.id = 'kb-css';
   st.textContent = [
     '#kb-root{max-width:860px}',
+    '.kb-sec{font-size:12px;font-weight:700;color:var(--txt2);margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--bdr)}',
+    '.kb-rec{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:var(--sur);border:1px solid var(--bdr);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font:inherit;color:var(--txt)}',
+    '.kb-rec:hover{background:var(--ac-bg)}',
+    '.kb-rec-d{font-size:12px;font-weight:700;color:var(--ac)}',
+    '.kb-rec-s{font-size:12px;color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.kb-qrow{display:flex;gap:8px}',
     '.kb-qrow input{flex:1;min-width:0;font-size:15px;padding:10px 12px;border:1px solid var(--bdr);border-radius:10px}',
     '.kb-opt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:8px 2px 12px;font-size:12px;color:var(--txt2)}',
@@ -655,7 +661,7 @@ function kbCss() {
     '.kb-old{color:var(--or);font-weight:700}',
     '.kb-tt{font-weight:700;font-size:14px;color:var(--txt1);margin-bottom:2px}',
     '.kb-sn{font-size:13px;line-height:1.6;color:var(--txt1)}',
-    '.kb-sn mark{background:color-mix(in srgb,var(--gd) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}',
+    '.kb-sn mark,.kb-rec mark{background:color-mix(in srgb,var(--gd) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}',
     '.kb-cf{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:11px;color:var(--txt3)}',
     '.kb-more{font-size:12px;color:var(--ac);cursor:pointer;background:none;border:none;padding:4px 0}',
     '.kb-bar{height:4px;border-radius:3px;background:var(--sur2);overflow:hidden;margin-top:4px;max-width:220px}',
@@ -689,7 +695,7 @@ function kbAiOn() { try { return localStorage.getItem('ce2_kb_ai') !== '0'; } ca
 function kbSetAiOn(v) { try { localStorage.setItem('ce2_kb_ai', v ? '1' : '0'); } catch (e) {} }
 function kbRenderEmpty() {
   var el = document.getElementById('kb-res'); if (!el || KB.res) return;
-  el.innerHTML = '<div class="kb-note">掲示板・申し送り・業務マニュアル・OCフローから探します。言い回しが違っても近い記録を出します。' +
+  el.innerHTML = '<div class="kb-note">掲示板・申し送り・業務マニュアル・OCフローから探します。言い回しが違っても近い記録を出します。名前や術式を入れると、連絡表の記録（担当・術式・OC）も出します。' +
     '<div class="kb-ex">' + KB_EXAMPLES.map(function(x, i) { return '<button type="button" onclick="kbExample(' + i + ')">' + kbEsc(x) + '</button>'; }).join('') + '</div></div>';
 }
 function kbExample(i) { var q = document.getElementById('kb-q'); if (q) { q.value = KB_EXAMPLES[i]; kbSearch(); } }
@@ -724,6 +730,9 @@ function kbSearch() {
   }).then(function(qv) {
     if (KB.q !== q) return;
     KB.res = kbRank(KB.ix, q, qv, KB.vecs);
+    /* 連絡表の記録（担当・術式・OC など。index.html の _doSearch＝以前の横断検索） */
+    KB.rec = typeof _doSearch === 'function' ? _doSearch(q) : [];
+    KB.recN = KB_REC_SHOW;
     KB.res.weak = kbWeak(KB.res);
     KB.res.q = q;
     kbRenderResults();
@@ -732,15 +741,42 @@ function kbSearch() {
 }
 function kbRenderResults() {
   var el = document.getElementById('kb-res'); if (!el) return;
-  var r = KB.res, h = '';
-  if (r.missing.length) {
+  var r = KB.res, h = '', rec = KB.rec || [];
+  /* 決まり・知識の記録が弱く、連絡表の記録が見つかったとき（「○○ カテ」のような問い）は、連絡表の記録を先に出す */
+  var recFirst = rec.length && (!r.hits.length || r.weak);
+  if (recFirst) h += kbRecHTML();
+  else if (rec.length) h += '<div class="kb-note"><a href="#" onclick="kbRecJump();return false">連絡表の記録も ' + (rec.length >= 100 ? '100日以上' : rec.length + '日') + ' 見つかりました ↓</a></div>';
+  if (r.missing.length && !recFirst) {
     h += '<div class="kb-note">「' + r.missing.map(kbEsc).join('」「') + '」を含む記録はありません。' + (r.hits.length ? '近い記録を出しています。' : '') + '</div>';
   }
-  if (!r.hits.length) { el.innerHTML = h + '<div class="kb-note">見つかりませんでした。言葉を変えて探してみてください。</div>'; return; }
-  if (r.weak && !r.missing.length) h += '<div class="kb-note">ぴったりの記録は見つかりませんでした。近いものを出しています。</div>';
+  if (!r.hits.length) {
+    if (!rec.length) h += '<div class="kb-note">見つかりませんでした。言葉を変えて探してみてください。</div>';
+    el.innerHTML = h; return;
+  }
+  if (recFirst) h += '<div class="kb-sec">決まり・知識の記録（掲示板・申し送り・マニュアル）</div>';
+  else if (r.weak && !r.missing.length) h += '<div class="kb-note">ぴったりの記録は見つかりませんでした。近いものを出しています。</div>';
   var n = (KB.ai && !KB.ai.none) ? Math.max(KB_SHOW, Math.max.apply(null, KB.ai.cites)) : KB_SHOW;
   r.hits.slice(0, Math.min(n, KB_AI_N)).forEach(function(hit, i) { h += kbCardHTML(hit, i); });
+  if (rec.length && !recFirst) h += kbRecHTML();
   el.innerHTML = h;
+}
+/* 連絡表の記録（以前の横断検索の結果）。日付ごとに当たった行を3つまで。押すとその日の連絡表を開く */
+function kbRecHTML() {
+  var rec = KB.rec || [], n = KB.recN || KB_REC_SHOW;
+  var h = '<div class="kb-sec" id="kb-rec">連絡表の記録（担当・術式・申し送り・OC）' + (rec.length >= 100 ? '　新しい100日' : '　' + rec.length + '日') + '</div>';
+  rec.slice(0, n).forEach(function(x) {
+    h += '<button type="button" class="kb-rec" onclick="kbOpenDay(\'' + kbEsc(x.ds) + '\')"><span class="kb-rec-d">' + kbEsc(x.ds.replace(/-/g, '/')) + '</span>' +
+      x.snippets.slice(0, 3).map(function(t) { return '<span class="kb-rec-s">' + kbMark(t, KB.q) + '</span>'; }).join('') +
+      (x.snippets.length > 3 ? '<span class="kb-rec-s" style="color:var(--txt3)">ほか' + (x.snippets.length - 3) + '件</span>' : '') + '</button>';
+  });
+  if (rec.length > n) h += '<button type="button" class="btn btn-g btn-sm" style="margin-top:6px" onclick="KB.recN+=' + KB_REC_SHOW + ';kbRenderResults()">さらに表示（残り' + (rec.length - n) + '日）</button>';
+  h += '<div class="kb-note" style="margin-top:6px">名前と業務は空白で区切ると、両方が出てくる日だけに絞れます（例：○○ カテ）。</div>';
+  return h;
+}
+function kbRecJump() { var e = document.getElementById('kb-rec'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+function kbOpenDay(ds) {
+  if (!D.pages[ds]) { toast('この日の連絡表は削除されたようです', 'warn'); return; }
+  swTab('cal'); openPage(ds);
 }
 function kbCardHTML(hit, i) {
   var d = hit.doc, k = KB_KIND[d.kind] || {}, now = Date.now();
