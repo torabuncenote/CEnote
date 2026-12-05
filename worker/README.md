@@ -33,7 +33,7 @@ CENOTE の「ナレッジ」で、AIの答え（`/ask`）と写真の書き起�
    npx wrangler secret put GEMINI_KEY
    ```
 
-5. （任意・おすすめ）1人1日の回数を数える場所を作る。表示された id を `wrangler.toml` の `[[kv_namespaces]]` に貼って `#` を外す
+5. 1人1日の回数を数える場所を作る（必須。無料。無いと使いすぎを止められないので、中継役は動きません）。表示された id を `wrangler.toml` の `[[kv_namespaces]]` に貼って `#` を外す
 
    ```bash
    npx wrangler kv namespace create KB
@@ -47,7 +47,7 @@ CENOTE の「ナレッジ」で、AIの答え（`/ask`）と写真の書き起�
 
 7. その住所を `kb.js` の `KB_AI_URL` に入れて、アプリを公開し直す（Claude に頼めばよい）
 
-公開前に自分の端末だけで試すときは、ブラウザの開発ツールで `localStorage.setItem('ce2_kb_ai_url', '住所')` を入れると、その端末だけ中継役を使います（https の住所だけ受け付けます）。
+公開前に自分の端末だけで試すときは、ブラウザの開発ツールで `localStorage.setItem('ce2_kb_ai_url', '住所')` を入れると、その端末だけ中継役を使います（`https://○○.workers.dev` の住所だけ、管理者・デベロッパのアカウントのときだけ受け付けます）。
 
 ## Firebase のルール
 

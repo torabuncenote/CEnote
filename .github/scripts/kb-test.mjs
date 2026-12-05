@@ -87,6 +87,8 @@ t('範囲外の番号は通さない', K.kbCheckAnswer({ answer: '[5]', cites: [
 t('番号の無い答えは通さない', K.kbCheckAnswer({ answer: 'たぶん5本', cites: [], none: false }, 3) === null);
 t('「記載なし」は番号が無くても通す', K.kbCheckAnswer({ answer: '記載が見つかりませんでした。', cites: [], none: true }, 3).none === true);
 const pl = K.kbAskPayload('山田さんに聞いたDFPPの件', K.kbRank(ix, 'DFPP', null, null, now).hits, mc);
+const pl2 = K.kbAskPayload('DFPP', K.kbRank(ix, 'DFPP', null, null, now).hits, mc, t => t.indexOf('アルブミン') !== -1);
+t('患者情報の疑いがある根拠は本文を送らない（番号は保つ）', pl2.docs[0].text.indexOf('送っていません') !== -1 && pl2.docs[0].n === 1);
 t('送る中身は伏せ字済み・形が正しい', pl.q.indexOf('山田') === -1 && validateAsk(pl) === null);
 
 console.log('■ 中継役：形の確認');
@@ -128,7 +130,8 @@ t('期限切れは弾く', await verifyIdToken(await mkToken(Object.assign({}, g
 const tok = await mkToken(good);
 const forged = tok.slice(0, -4) + (tok.slice(-4) === 'AAAA' ? 'BBBB' : 'AAAA');
 t('署名を書き換えたものは弾く', await verifyIdToken(forged, fakeFetch) === null);
-const env = { GEMINI_KEY: 'TESTKEY', ALLOWED_ORIGINS: 'https://torabuncenote.github.io' };
+const kv = new Map();
+const env = { GEMINI_KEY: 'TESTKEY', ALLOWED_ORIGINS: 'https://torabuncenote.github.io', KB: { get: async k => kv.get(k) || null, put: async (k, v) => kv.set(k, v) } };
 const mkReq = (path, body, token, origin = 'https://torabuncenote.github.io') => new Request('https://w.example' + path, {
   method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, origin }, body: JSON.stringify(body)
 });
@@ -144,10 +147,11 @@ j = await res.json();
 t('写真の書き起こし', res.status === 200 && j.text === '1. 手順');
 res = await handle(mkReq('/ask', pl, tok), {}, fakeFetch);
 t('キーが無いときは準備中', res.status === 503);
-const kv = new Map();
-const envKV = Object.assign({}, env, { KB: { get: async k => kv.get(k) || null, put: async (k, v) => kv.set(k, v) } });
+res = await handle(mkReq('/ask', pl, tok), { GEMINI_KEY: 'TESTKEY' }, fakeFetch);
+t('回数を数える場所（KV）が無いときも準備中（数えずに動かさない）', res.status === 503);
+kv.clear();
 let last = 200;
-for (let i = 0; i < 31; i++) last = (await handle(mkReq('/ask', pl, tok), envKV, fakeFetch)).status;
+for (let i = 0; i < 31; i++) last = (await handle(mkReq('/ask', pl, tok), env, fakeFetch)).status;
 t('1人1日30回を超えたら断る', last === 429);
 t('質問文をどこにも書いていない（KVは回数だけ）', [...kv.values()].every(v => /^\d+$/.test(v)));
 

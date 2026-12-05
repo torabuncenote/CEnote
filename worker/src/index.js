@@ -1,6 +1,6 @@
 /* CENOTE ナレッジの中継役（Cloudflare Workers）
    役目：①CENOTE のログイン証明（Firebase の IDトークン）を確かめる ②承認済みの職員か確かめる
-        ③1人1日の回数を数える ④Gemini を呼ぶ。Gemini の APIキーはここ（シークレット GEMINI_KEY）にだけ置く。
+        ③1人1日の回数を数える（KV が要る） ④Gemini を呼ぶ。Gemini の APIキーはここ（シークレット GEMINI_KEY）にだけ置く。
    送られてくる文は端末で伏せ字済み。質問文や答えは記録しない。 */
 import { validateAsk, validateOcr, buildAskRequest, buildOcrRequest, parseAsk, geminiText } from './ask.js';
 
@@ -75,13 +75,15 @@ export async function isApproved(uid, token, fetcher) {
     const r = await fetcher(`${DB_URL}/${p}/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(token)}`);
     if (r.ok && (await r.json()) === true) { ok = true; break; }
   }
-  accessCache.set(uid, { ok, exp: Date.now() + 10 * 60 * 1000 });
+  /* 利用停止がすぐ効くよう、覚えておくのは1分だけ */
+  accessCache.set(uid, { ok, exp: Date.now() + 60 * 1000 });
   return ok;
 }
 function jstDay() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
-/* 1人1日の回数。KV（KB）が無ければ数えない（その場合も Gemini 側の上限で止まる） */
+/* 1人1日の回数。KV（KB）が無ければ使わせない（数えられないまま動かさない）。
+   読んでから書くので、同時に送ると1〜2回多く通ることはある（上限の目安としては足りる） */
 async function countUp(env, uid, kind) {
-  if (!env.KB) return true;
+  if (!env.KB) return null;
   const k = `n:${jstDay()}:${kind}:${uid}`;
   const n = parseInt((await env.KB.get(k)) || '0', 10);
   if (n >= LIMIT[kind]) return false;
@@ -124,7 +126,9 @@ export async function handle(req, env, fetcher) {
   const kind = path === '/ask' ? 'ask' : 'ocr';
   const bad = kind === 'ask' ? validateAsk(body) : validateOcr(body);
   if (bad) return json({ error: bad }, 400, cors);
-  if (!(await countUp(env, uid, kind))) return json({ error: 'limit' }, 429, cors);
+  const cnt = await countUp(env, uid, kind);
+  if (cnt === null) return json({ error: 'not_ready' }, 503, cors);
+  if (!cnt) return json({ error: 'limit' }, 429, cors);
 
   try {
     if (kind === 'ask') {

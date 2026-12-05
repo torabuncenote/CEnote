@@ -394,11 +394,14 @@ function kbNamesFrom(Dx) {
 }
 
 /* ---------- AIに渡す形（worker/src/ask.js と同じ約束） ---------- */
-function kbAskPayload(q, hits, ctx) {
+/* phiBad(text)：真なら患者情報の疑いありとして、その根拠の本文は送らない（番号は保つ＝引用の番号がずれないように） */
+function kbAskPayload(q, hits, ctx, phiBad) {
   var docs = hits.slice(0, KB_AI_N).map(function(h, i) {
     var d = h.doc;
     var body = (d.title ? '見出し：' + d.title + '\n' : '') + d.text + (d.img ? '\n［写真の文字］' + d.img : '');
-    return { n: i + 1, ds: d.ds || '', kind: (KB_KIND[d.kind] || {}).n || '', cat: d.cat || '', text: kbMask(ctx, body).slice(0, 1400) };
+    var text = kbMask(ctx, body).slice(0, 1400);
+    if (phiBad && phiBad(text)) text = '（患者情報の疑いがあるため、この記録の本文は送っていません）';
+    return { n: i + 1, ds: d.ds || '', kind: (KB_KIND[d.kind] || {}).n || '', cat: d.cat || '', text: text };
   });
   return { q: kbMask(ctx, q).slice(0, 300), docs: docs };
 }
@@ -424,7 +427,11 @@ var KB = {
 };
 function kbIsLocal() { return (typeof roboIsLocal === 'function') ? roboIsLocal() : true; }
 function kbAiUrl() {
-  try { var o = localStorage.getItem('ce2_kb_ai_url'); if (o && /^https:\/\//.test(o)) return o.replace(/\/+$/, ''); } catch (e) {}
+  /* 試し用の上書き（端末ごと）。ログインの証明を送る先になるので、Cloudflare Workers の住所だけ・管理者とデベロッパだけ受け付ける */
+  try {
+    var o = localStorage.getItem('ce2_kb_ai_url');
+    if (o && /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.workers\.dev\/?$/.test(o) && (kbIsLocal() || (typeof adminLike === 'function' && adminLike()))) return o.replace(/\/+$/, '');
+  } catch (e) {}
   return KB_AI_URL;
 }
 function kbAiAvail() { return kbIsLocal() || !!kbAiUrl(); }
@@ -808,6 +815,12 @@ function kbAiErrMsg(e) {
   if (e.name === 'AbortError') return 'AIの返事が遅いため打ち切りました';
   return 'AIのまとめを作れませんでした（' + (e.message || e) + '）';
 }
+/* 送る根拠の患者情報の確認。伏せ字の後の文で見る。氏名の判定は外す（職員・メーカーの名前で当たるため。掲示板の台帳と同じ判断） */
+function kbPhiBad(text) {
+  if (typeof detectPHI !== 'function') return false;
+  var res = detectPHI(text || '');
+  return (res.red || []).some(function(x) { return x.indexOf('氏名') === -1; });
+}
 function kbAsk(q) {
   var aiEl = document.getElementById('kb-ai'); if (!aiEl) return;
   if (typeof detectPHI === 'function' && typeof phiHasBlock === 'function' && phiHasBlock(detectPHI(q))) {
@@ -815,7 +828,7 @@ function kbAsk(q) {
     return;
   }
   if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
-  var hits = KB.res.hits, payload = kbAskPayload(q, hits, KB.ctx);
+  var hits = KB.res.hits, payload = kbAskPayload(q, hits, KB.ctx, kbPhiBad);
   aiEl.innerHTML = '<div class="kb-ai"><div class="kb-ai-h">' + (typeof ico === 'function' ? ico('message-circle', 14) : '') + ' AIのまとめ</div><div class="kb-ai-b" style="color:var(--txt3)">まとめています…</div></div>';
   if (typeof usageHit === 'function') usageHit('kb_ai');
   var p = kbIsLocal() ? kbAiMock(payload) : kbPost('/ask', payload);
