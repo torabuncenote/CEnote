@@ -742,9 +742,8 @@ function kbSearch() {
 /* AIに質問を検索語へ言い換えてもらい、元の質問と合わせて探し直す（「お腹をふくらませる」→ 気腹 など）。
    先に元の質問の結果を出しておき、言い換えが届いたら差し替える。失敗しても元の結果のまま答えをまとめる */
 function kbExpand(q) {
-  var phiQ = typeof detectPHI === 'function' && typeof phiHasBlock === 'function' && phiHasBlock(detectPHI(q));
-  if (phiQ) { if (KB.res.hits.length) kbAsk(q); return; }
   if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  if (kbPhiQ(q)) { if (KB.res.hits.length) kbAsk(q); return; }   /* kbAsk も同じ判定で送らない */
   var st = document.getElementById('kb-ai');
   if (st) st.innerHTML = '<div class="kb-note">AIが言い換えて探し直しています…</div>';
   var p = kbIsLocal() ? Promise.resolve({ terms: [] }) : kbPost('/expand', { q: kbMask(KB.ctx, q).slice(0, 300) });
@@ -911,9 +910,18 @@ function kbPhiBad(text) {
   var res = detectPHI(text || '');
   return (res.red || []).length > 0;
 }
+/* 質問を外へ送ってよいか。伏せ字の後の質問で見て、赤が1つでもあれば（氏名も含む）送らない。
+   職員・医師の名前は先に伏せ字になるので、残る赤は患者情報の疑いがある */
+function kbPhiQ(q) {
+  if (typeof detectPHI !== 'function') return false;
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  var res = detectPHI(kbMask(KB.ctx, q));
+  return (res.red || []).length > 0;
+}
 function kbAsk(q) {
   var aiEl = document.getElementById('kb-ai'); if (!aiEl) return;
-  if (typeof detectPHI === 'function' && typeof phiHasBlock === 'function' && phiHasBlock(detectPHI(q))) {
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  if (kbPhiQ(q)) {
     aiEl.innerHTML = '<div class="kb-note">質問に患者さんの情報らしき文字があるため、AIには送りませんでした。下の記録をご覧ください。</div>';
     return;
   }
