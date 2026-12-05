@@ -15,6 +15,10 @@ var KB_MODEL = 'ruri-v3-30m';         /* models/ruri-v3-30m/ に同梱（名古�
 var KB_VEC_VER = 'r3q1';              /* 数値化のやり方を変えたら上げる（保存済みの数値を作り直させる） */
 var KB_AI_URL = '';                   /* 中継役（worker/）のURL。空ならAIの回答は出さない。公開後に入れる */
 var KB_SEM_MARGIN = 0.12;   /* 意味の近さ：一番近いものからこれ以上離れたら候補から外す */
+/* 重みは tools/kb-eval.mjs（20問＋言い換え6問）で決めた（2026-12-06）。変えたら測り直す */
+var KB_SEM_W = 2;     /* 意味の近さの重み（文字の一致を1として） */
+var KB_REC_W = 0.15;  /* 新しさの重み（今日の記録は最大でこれだけ上乗せ） */
+var KB_RRF_K = 20;   /* 順位を混ぜるときのならし（小さいほど上位を重く見る） */
 var KB_SHOW = 5;                      /* 根拠を何件見せるか */
 var KB_AI_N = 8;                      /* AIに何件渡すか */
 var KB_STALE_DAYS = 365;              /* これより古い投稿に⚠ */
@@ -187,7 +191,11 @@ function kbMissingTerms(ix, q) {
   m.forEach(function(w) {
     if (out.indexOf(w) !== -1) return;
     if (/^何/.test(w) || /^(ml|mmhg|cm|mm|kg)$/.test(w)) return;   /* 「何度」「何時間」などの問いの言葉と単位は数えない */
-    if (ix.corpus.indexOf(w) === -1) out.push(w);
+    if (ix.corpus.indexOf(w) !== -1) return;
+    /* 言い換え表の仲間（在宅酸素→HOT など）が記録にあれば「無い」とは言わない */
+    var syn = KB_SYN.filter(function(g) { return g.indexOf(w) !== -1; })[0];
+    if (syn && syn.some(function(x) { return ix.corpus.indexOf(x) !== -1; })) return;
+    out.push(w);
   });
   return out;
 }
@@ -231,13 +239,13 @@ function kbRank(ix, q, qv, vecs, now) {
     var semTop = semList.length ? sem[semList[0]] : 0;
     semList = semList.filter(function(i) { return sem[i] >= semTop - KB_SEM_MARGIN; }).slice(0, 60);
   }
-  var score = {}, K = 60;
+  var score = {}, K = KB_RRF_K;
   bmList.slice(0, 60).forEach(function(i, r) { score[i] = (score[i] || 0) + 1 / (K + r + 1); });
-  semList.forEach(function(i, r) { score[i] = (score[i] || 0) + 1 / (K + r + 1); });
+  semList.forEach(function(i, r) { score[i] = (score[i] || 0) + KB_SEM_W / (K + r + 1); });
   var out = Object.keys(score).map(function(k) {
     var i = +k, d = ix.docs[i], kw = (KB_KIND[d.kind] || {}).w || 1;
     if ((d.kind === 'memo' || d.kind === 'hdmemo') && d.text.length < 15) kw *= 0.6;
-    var rec = d.ts ? 1 + 0.3 * Math.exp(-Math.max(0, now - d.ts) / 864e5 / 180) : 1.15;
+    var rec = d.ts ? 1 + KB_REC_W * Math.exp(-Math.max(0, now - d.ts) / 864e5 / 180) : 1.15;
     return { i: i, doc: d, score: score[i] * kw * rec, bm: bm[i] || 0, sem: sem[i] == null ? null : sem[i] };
   });
   out.sort(function(a, b) { return b.score - a.score; });

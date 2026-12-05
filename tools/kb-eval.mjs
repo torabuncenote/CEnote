@@ -59,7 +59,7 @@ if (!NOSEM) {
 
 const tail = (id) => String(id).slice(-6);
 const ds = (d) => d.ts ? new Date(d.ts).toISOString().slice(5, 10) : '--';
-let hit = 0, total = 0, noneOk = 0, noneN = 0, falseWeak = 0;
+let hit = 0, total = 0, noneOk = 0, noneN = 0, falseWeak = 0, paraHit = 0, paraN = 0;
 const lines = [];
 for (const Q of set) {
   const qv = embed ? (await embed(['検索クエリ: ' + Q.q]))[0] : null;
@@ -74,11 +74,11 @@ for (const Q of set) {
     lines.push(`Q${String(Q.n).padStart(2)} ${weak || r.missing.length ? '○' : '×'}（記録なし問題） ${sig}`);
     continue;
   }
-  total++;
+  if (!Q.para) total++; else paraN++;
   const found = Q.expect.map(e => shown.find(s => s.id && s.id.endsWith(e))).filter(Boolean);
   const best = found.length ? Math.min(...found.map(f => f.rank)) : null;
-  if (best) hit++;
-  if (weak) falseWeak++;
+  if (best) { if (Q.para) paraHit++; else hit++; }
+  if (weak && !Q.para) falseWeak++;
   let extra = '';
   if (Q.expect.length > 1) extra += ` 網羅 ${found.length}/${Q.expect.length}`;
   if (Q.newest) {
@@ -90,7 +90,7 @@ for (const Q of set) {
     (best ? '' : `\n      上位: ${top.map(h => `${h.doc.kind}:${tail(h.doc.id)}(${ds(h.doc)})`).join(' ')}`));
 }
 console.log('\n' + lines.join('\n'));
-console.log(`\n上位${K.KB_SHOW}件に正解：${hit}/${total}（目安 16 以上）　記録なし問題の抑止：${noneOk}/${noneN}　正解があるのに「足りない」：${falseWeak}`);
+console.log(`\n上位${K.KB_SHOW}件に正解：${hit}/${total}（目安 16 以上）　記録なし問題の抑止：${noneOk}/${noneN}　正解があるのに「足りない」：${falseWeak}　言い換え：${paraHit}/${paraN}`);
 
 if (AI) {
   const key = process.env.GEMINI_API_KEY;

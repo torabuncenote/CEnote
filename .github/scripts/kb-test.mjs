@@ -51,6 +51,7 @@ t('同じ内容の2件は1件にまとめ、新しい方を残す', top.doc.id =
 r = K.kbRank(ix, 'CHDFの回路交換は何時間ごと？', null, null, now);
 t('どこにも無い言葉を知らせる', r.missing.indexOf('chdf') !== -1);
 t('「何時間」のような問いの言葉は数えない', r.missing.indexOf('何時間') === -1);
+t('言い換えの仲間があれば「無い言葉」にしない', K.kbMissingTerms(K.kbIndex(K.kbCollect({}, { x: { title: 'HUGO', text: 'ドレープ', ts: 1 } }, {})), 'ヒューゴのドレープ').length === 0);
 t('関係ない質問は「足りない」', K.kbWeak(K.kbRank(ix, 'ECMOのプライミング', null, null, now)));
 t('意味検索なしでも、関係ある質問は足りる', !K.kbWeak(K.kbRank(ix, 'DFPPのアルブミン', null, null, now)));
 
