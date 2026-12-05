@@ -49,6 +49,16 @@ if (existsSync('manifest.json')) {
   }
 }
 
+/* ===== 2b. kb.js（ナレッジ。index.html とは別ファイルで、開いたときだけ読み込む） ===== */
+if (existsSync('kb.js')) {
+  try {
+    new Function(readFileSync('kb.js', 'utf8'));
+    ok('kb.js 構文OK');
+  } catch (e) {
+    fail('kb.js 構文エラー: ' + e.message);
+  }
+}
+
 /* ===== 3. sw.js ===== */
 if (existsSync('sw.js')) {
   try {
@@ -203,8 +213,9 @@ if (existsSync(htmlPath)) {
     for (const m of MD.matchAll(/`([a-zA-Z_][a-zA-Z0-9_]*)\(\)`/g)) names.add(m[1]);
     for (const row of MD.matchAll(/^\|\s*`([^`]+)`/gm))
       for (const f of row[1].matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) names.add(f[1]);
+    const HK = H + (existsSync('kb.js') ? '\n' + readFileSync('kb.js', 'utf8') : ''); /* ナレッジの関数は kb.js にある */
     const ghosts = [...names].filter(n =>
-      !IGNORE.has(n) && !new RegExp('\\bfunction ' + n + '\\s*\\(').test(H));
+      !IGNORE.has(n) && !new RegExp('\\bfunction ' + n + '\\s*\\(').test(HK));
     if (ghosts.length) fail(`CLAUDE.md が存在しない関数を参照: ${ghosts.join(', ')}`);
     else ok(`CLAUDE.md の関数参照OK（${names.size}件）`);
   }
@@ -215,7 +226,9 @@ if (existsSync(htmlPath)) {
      機器リストが一切出なくなった（例外も出ないので気づけない）。 */
   {
     const seen = new Map(), dups = new Set();
-    for (const m of H.matchAll(/^function ([A-Za-z0-9_$]+)\s*\(/gm)) {
+    /* kb.js も同じ画面（グローバル）で動くので、index.html と名前がぶつかっても上書きになる */
+    const KBJ = existsSync('kb.js') ? readFileSync('kb.js', 'utf8') : '';
+    for (const src of [H, KBJ]) for (const m of src.matchAll(/^function ([A-Za-z0-9_$]+)\s*\(/gm)) {
       if (seen.has(m[1])) dups.add(m[1]); else seen.set(m[1], true);
     }
     if (dups.size) fail(`同じ名前のトップレベル関数が複数あります（後の定義が前を上書きします）: ${[...dups].join(', ')}`);

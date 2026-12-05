@@ -335,6 +335,8 @@ On logout also reset: `_saveWriting`, `_savePending`, `_saveQueued`, `_fbEverCon
 /devs/{uid}                 — デベロッパの印（true。付け外しは管理者だけ）
 /feedbackMemo/{id}          — 改善要望の管理者メモ（文字列。管理者だけ。本人が要望を読めるので本体から分けた）
 /robotImg/{id}              — ロボット配置図 {data, ts, by, size}（/data の外。D.roboLayouts[i].img が登録時刻）
+/kb/vec/{記録キー}           — ナレッジの意味の数値 {h, s, v, ts}（承認済みの職員が作る。kb.js）
+/kb/img/{投稿id}             — 掲示板の写真の書き起こし {t, ts, uid}（書いた本人と管理者・デベロッパ）
 /media/{id}                 — 添付画像1枚 {d: dataURL, by: uid, ts}。記録側は url/data に 'media:{id}' を持つ（Media Uploads 節）。/media 全体は誰も読めず1枚ずつ読む
 /honin/{YYYY-MM}            — 本院の勤務 {ts, by, secs:[{t:部署名, rows:[{n:氏名, a:上段(タブ区切り), b:下段(タブ区切り)}]}]}（/data の外。読むのは承認済みの職員、書くのは管理者とデベロッパ）
 /shiftReqTpl                — 勤務希望のExcel出力テンプレ {data, ts, by, size}（/data の外。D.shiftReqCfg.tpl に名前・日時。書き込みは管理者のみ）
@@ -1377,6 +1379,19 @@ D.makers = {
   - **`D.makers` へ書き戻すときは必ず `mkPut(cats, list, reps?)` を通す**（`{cats, list}` を直書きすると `reps`・`tree` が消える）。カテゴリを消したときは `reps` を未分類へ・`tags` から外す、Excelの全入れ替えはカテゴリ名で `reps`・`tags` を付け替える。
   - 1人だけの会社は開いたまま（枠1つ）、2人以上は既定で閉じて担当者名だけを出す。開閉は `_mkCoOpen`（非永続）、検索中は当たった会社を開く。検索は会社名か代表番号に当たれば全員、そうでなければ当たった人だけ。会社の並びは株式会社などを外した名前の順（`mkCoSortKey`）。更新日（`upd`）が `MK_STALE_DAYS`（365日）より前なら「⚠ 1年以上前」。タップで電話をかける機能は入れない（11/02合意）。
 - Manufacturer/person/phone/email fields are intentionally excluded from `detectPHI` (see PHI Detection section above); only `note` is guarded.
+
+### ナレッジ（`kb.js`、🔎 ナレッジ、2026-12-06）
+
+掲示板・申し送り（CE/HD、返信込み）・業務マニュアル・OC対応フローを、自然な言葉の質問で探す画面（`pane-kb`、トップ／すべての機能の「ナレッジ」、全ユーザー）。正本の設計は Obsidian `60_アプリ開発/2026-12-05_CENOTEナレッジベース設計.md`。
+
+- **コードは別ファイル `kb.js`**（index.html を太らせないため）。`swTab('kb')` が初めて開いたときに `kbLoad(cb)` で `kb.js?v=APP_SEQ` を読み込み、`kbRender()` を呼ぶ。index.html 側に置くのは `kbLoad`・`kbOcrOpen`・タブの配線と、`/data`・`/board` の受信で呼ぶ `kbOnData()`（読み込み前は無視）だけ。validate.mjs は kb.js の構文・関数名の重複・CLAUDE.md の関数名も見る。
+- **検索は端末だけで動く**（外へ何も送らない）。`kbCollect` が記録を集め（キー：`b_{投稿id}`／`m_c_`・`m_h_{ts_uid}`／`u_{業務名}`／`o_flow`）、`kbIndex`（かな漢字は2文字ずつ・英数字は1語。見出しは2倍）→ `kbRank` が 文字の一致（BM25）と意味の近さ（ruri-v3-30m、`KB_SEM_MARGIN` 以内だけ）を順位で混ぜ（RRF）、種類の重み（`KB_KIND`、短い申し送りは軽く）と新しさで並べ、ほぼ同じ本文は `kbDedup` で1件にまとめて新しい方を残す。「ぴったりの記録が無い」は `kbWeak`、どこにも無い言葉は `kbMissingTerms`。
+- **意味の検索のモデルは自前で置く**（`models/ruri-v3-30m/`、q8 で約37MB。外部のモデル置き場は使わない＝`env.remoteHost` を自分の `models/` に向ける。`localModelPath` に http の住所を入れるとブラウザ版はファイルの有無を確かめずに失敗するので戻さない）。Transformers.js は jsDelivr から module Worker で読む（`kbWorkerSrc`）。sw.js は `/models/` を素通しし、`transformers` で始まるキャッシュを消さない。
+- 意味の数値は `/kb/vec/{記録キー} = {h, s, v, ts}`（256次元を8bitに縮めた base64、`kbQuant`）。**画面を開いた端末が足りない分を作って書く**（`kbFillVecs`、本文が変われば `h` が変わって作り直し）。端末の IndexedDB `cenote-kb` に写しを持ち、2回目からは `ts` 以降の差分だけ読む。モデルや作り方を変えたら `KB_VEC_VER` を上げる（全部作り直しになる）。
+- **AIの答え（任意、既定オン・端末ごとに切り替え `ce2_kb_ai`）**：上位 `KB_AI_N` 件を `kbMask` で伏せ字（職員・医師・メーカー担当者の名前、電話・内線、パスワード、@の宛先）にして中継役（`worker/`、Cloudflare Workers）へ送り、Gemini の答えを `kbCheckAnswer` で確かめて（根拠の番号が無い・範囲外なら出さない）から `kbUnmask` で戻して出す。質問に患者情報の赤が出たら送らない。**中継役の住所 `KB_AI_URL` が空のうちはAIの部分を出さない**（端末ごとの試しは `ce2_kb_ai_url`）。中継役は Firebase の IDトークンと `/access`・`/admins` を確かめ、1人1日30問（KV があるとき）。置き方は `worker/README.md`。
+- **写真の書き起こし**：掲示板の画像付き投稿の「写真を文字に」（書いた本人と `adminLike()`）→ `kbOcrOpen(投稿id)` → 患者情報が写っていないことの確認 → 中継役 `/ocr` → 直して保存 → `/kb/img/{投稿id} = {t, ts, uid}`。検索の対象に入り、結果には「写真の文字」と出す。
+- **評価**：`tools/kb-eval.json`（20問、正解の投稿キーの末尾）と `node tools/kb-eval.mjs [--nosem|--ai]`（本番を読むだけ。本文・名前は出さない）。2026-12-06：上位5件に正解 18/18、記録の無い2問は2問とも「足りない」。`kbWeak` のしきい値はこの結果で決めたので、問いを足したら測り直す。単体試験は `node .github/scripts/kb-test.mjs`（CI でも実行）。
+- **本番で使うには `database.rules.json` の `kb` の反映が必要**（未反映だと意味の数値は端末にだけ残り毎回作り直し、写真の文字は保存できない）。
 
 ### Changelog System
 

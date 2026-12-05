@@ -80,7 +80,8 @@ self.addEventListener('install', function(e) {
 self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
-      return Promise.all(keys.filter(function(k){ return k !== CACHE; }).map(function(k){ return caches.delete(k); }));
+      /* transformers-cache はナレッジの意味検索のモデル（約40MB）。アプリを更新するたびに消すと、全員が取り直すことになるので残す */
+      return Promise.all(keys.filter(function(k){ return k !== CACHE && k.indexOf('transformers') !== 0; }).map(function(k){ return caches.delete(k); }));
     })
   );
   self.clients.claim();
@@ -101,6 +102,8 @@ self.addEventListener('fetch', function(e) {
     );
     return;
   }
+  /* ナレッジのモデル（models/）は部品（Transformers.js）が自分で保存する。ここでも保存すると同じ40MBを二重に持つ */
+  if (url.indexOf('/models/') !== -1) return;
   if (url.indexOf('firebaseio.com') !== -1 ||
       url.indexOf('firebase') !== -1 ||
       url.indexOf('googleapis.com') !== -1 ||
