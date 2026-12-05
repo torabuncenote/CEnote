@@ -4354,6 +4354,7 @@ function fbInit() {
         dreqStop(); var _dqo = document.getElementById('dreq-ov'); if (_dqo) _dqo.remove(); var _dpb = document.getElementById('dreq-pane-body'); if (_dpb) _dpb.innerHTML = ''; dreqRefreshBadge(); /* 担当の希望も前の人の分を残さない */
         if (_accessRef) { _accessRef.off(); _accessRef = null; }
         if (fbDB) { fbDB.ref('/data').off(); fbDB.ref('/board').off(); fbDB.ref('/tasks').off(); } /* リスナーを解除して再ログイン時に再設定できるようにする */
+        if (typeof kbReset === 'function') kbReset(); /* ナレッジの検索結果・AIの答えを次の人に残さない */
         dataListenerOn = false;
         _hnData = {}; _hnErr = {};
         _tasksData = {}; _tasksListenerOn = false; _tasksLoaded = false; _taskView = null; _taskFilter = 'all'; _taskDoneOpen = {}; _taskDoneItemOpen = {};
@@ -6771,11 +6772,17 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/06-190';
+var APP_VERSION = 'Ver.2026/12/06-191';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/06-191', date:'2026-12-06', title:'ナレッジの細かい不具合を直しました', items:[
+    { t:'fix', d:'電波が弱い・つながらない場所や災害モードで、ナレッジの検索が「探しています…」のまま止まることがあったのを直しました。' },
+    { t:'fix', d:'あとから名簿に入った職員の名前が、AIに送るときに伏せ字にならないことがあったのを直しました。' },
+    { t:'fix', d:'ログアウトしたあと、前の人のナレッジの検索結果とAIのまとめが画面に残っていたのを直しました。' },
+    { t:'imp', d:'ナレッジからHDの申し送りを開いてHDモードに切り替わったときに、そのことを知らせるようにしました。写真の書き起こしで写真が大きすぎるときの説明も分かりやすくしました。' }
+  ]},
   { ver:'Ver.2026/12/06-190', date:'2026-12-06', title:'ナレッジの探し方を調整しました', items:[
     { t:'imp', d:'ナレッジで、言い回しが違う質問（例：「お腹をふくらませる圧」）でも近い記録が上に出やすくなるよう、意味の近さを重く見るようにしました。' },
     { t:'new', d:'ナレッジに「AIのまとめ」が出るようになりました。見つかった記録をもとにAIが短くまとめ、どの記録を見たかを番号で示します。名前や電話番号は伏せてから送ります。大事なことは番号を押して元の記録で確かめてください。画像付きの掲示板の投稿は、書いた人が「写真を文字に」で写真の文字も探せるようにできます。' },
@@ -10917,7 +10924,7 @@ function renderGuide() {
   S += tbl(['機能','場所・使い方'],[
     ['🕒 タイムライン','連絡表の上のボタン。その日の症例・貸出・通知などを時刻順に並べる「流れ」と、人ごとの「担当別」'],
     ['📢 掲示板','連絡表の上のボタン。お知らせ・依頼を投稿（📌 ピン留め・既読の確認・依頼の解決済み）'],
-    ['🔍 検索','上のバー（パソコンは Ctrl+K ／ ⌘+K）。全日付の申し送り・症例・備考・名前を探せる'],
+    ['🔍 ナレッジ（検索）','上のバーの🔍（パソコンは Ctrl+K ／ ⌘+K）。普段の言葉で聞くと、掲示板・申し送り・マニュアルから近い記録を出し、AIが番号付きでまとめる。名前や術式を入れると連絡表の記録（担当・症例・OC）も出る。空白で区切ると全部が出てくる日に絞れる'],
     ['📊 担当表','月の担当一覧。「マイ担当」で自分の1か月の担当とHDの役割、「実績」で経験や到達度'],
     ['📈 集計','CE集計（オペ・カテ・PSG）、OC集計、HD集計。月・年・期間で切り替え、CSVと印刷も'],
     ['📋 タスク','仕事を人に割り振って、未着手→進行中→完了で管理。上に🔒自分専用メモ（本人しか見えない）'],

@@ -8,7 +8,7 @@ import { validateAsk, validateOcr, buildAskRequest, parseAsk, parseExpand, valid
 let fails = 0, n = 0;
 function t(name, cond) { n++; if (cond) console.log('  ✓ ' + name); else { fails++; console.log('  ✗ ' + name); } }
 
-const ctx = { console, btoa, atob, Date, Math, JSON, Float32Array, Array, Object, String, Number, RegExp, parseInt };
+const ctx = { console, btoa, atob, Date, Math, JSON, Float32Array, Array, Object, String, Number, RegExp, parseInt, Promise, setTimeout };
 vm.createContext(ctx);
 vm.runInContext(readFileSync(new URL('../../kb.js', import.meta.url), 'utf8'), ctx);
 const K = ctx;
@@ -55,6 +55,10 @@ t('短い言い換え（BI）が別の言葉の一部に当たっても「ある
 t('言い換えの仲間があれば「無い言葉」にしない', K.kbMissingTerms(K.kbIndex(K.kbCollect({}, { x: { title: 'HUGO', text: 'ドレープ', ts: 1 } }, {})), 'ヒューゴのドレープ').length === 0);
 t('関係ない質問は「足りない」', K.kbWeak(K.kbRank(ix, 'ECMOのプライミング', null, null, now)));
 t('意味検索なしでも、関係ある質問は足りる', !K.kbWeak(K.kbRank(ix, 'DFPPのアルブミン', null, null, now)));
+
+console.log('■ 待たない仕組み');
+t('時間切れなら決めた値で先へ進む', await K.kbTimeout(new Promise(() => {}), 20, 'x') === 'x');
+t('間に合えば元の値', await K.kbTimeout(Promise.resolve('y'), 50, 'x') === 'y');
 
 console.log('■ 意味の数値');
 const v = new Float32Array(256).map((_, i) => Math.sin(i));
