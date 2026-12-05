@@ -13,9 +13,14 @@
 var KB_TF_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 var KB_MODEL = 'ruri-v3-30m';         /* models/ruri-v3-30m/ に同梱（名古屋大の日本語の文の意味を数値にするモデル） */
 var KB_VEC_VER = 'r3q1';              /* 数値化のやり方を変えたら上げる（保存済みの数値を作り直させる） */
-var KB_AI_URL = '';                   /* 中継役（worker/）のURL。空ならAIの回答は出さない。公開後に入れる */
+var KB_AI_URL = 'https://cenote-kb.cenote-kb-lbgo7.workers.dev';   /* AIの受付（worker/。Cloudflare Workers）。空にするとAIの部分を出さない */
 var KB_SEM_MARGIN = 0.12;   /* 意味の近さ：一番近いものからこれ以上離れたら候補から外す */
-var KB_SHOW = 5;                      /* 根拠を何件見せるか */
+/* 重みは tools/kb-eval.mjs（20問＋言い換え6問）で決めた（2026-12-06）。変えたら測り直す */
+var KB_SEM_W = 2;     /* 意味の近さの重み（文字の一致を1として） */
+var KB_REC_W = 0.15;  /* 新しさの重み（今日の記録は最大でこれだけ上乗せ） */
+var KB_RRF_K = 20;   /* 順位を混ぜるときのならし（小さいほど上位を重く見る） */
+var KB_SHOW = 5;
+var KB_REC_SHOW = 10;                  /* 連絡表の記録を一度に何日出すか */                      /* 根拠を何件見せるか */
 var KB_AI_N = 8;                      /* AIに何件渡すか */
 var KB_STALE_DAYS = 365;              /* これより古い投稿に⚠ */
 var KB_EMB_CHARS = 800;               /* 1件を数値にするときの文字数の上限 */
@@ -187,7 +192,14 @@ function kbMissingTerms(ix, q) {
   m.forEach(function(w) {
     if (out.indexOf(w) !== -1) return;
     if (/^何/.test(w) || /^(ml|mmhg|cm|mm|kg)$/.test(w)) return;   /* 「何度」「何時間」などの問いの言葉と単位は数えない */
-    if (ix.corpus.indexOf(w) === -1) out.push(w);
+    if (ix.corpus.indexOf(w) !== -1) return;
+    /* 言い換え表の仲間（在宅酸素→HOT など）が記録にあれば「無い」とは言わない */
+    var syn = KB_SYN.filter(function(g) { return g.indexOf(w) !== -1; })[0];
+    if (syn && syn.some(function(x) {
+      /* 部分一致ではなく索引の語で見る（「bi」「va」のような短い語が別の言葉の一部に当たらないように） */
+      var ts = kbTokens(x); return ts.length > 0 && ts.every(function(t) { return ix.df[t]; });
+    })) return;
+    out.push(w);
   });
   return out;
 }
@@ -231,25 +243,26 @@ function kbRank(ix, q, qv, vecs, now) {
     var semTop = semList.length ? sem[semList[0]] : 0;
     semList = semList.filter(function(i) { return sem[i] >= semTop - KB_SEM_MARGIN; }).slice(0, 60);
   }
-  var score = {}, K = 60;
+  var score = {}, K = KB_RRF_K;
   bmList.slice(0, 60).forEach(function(i, r) { score[i] = (score[i] || 0) + 1 / (K + r + 1); });
-  semList.forEach(function(i, r) { score[i] = (score[i] || 0) + 1 / (K + r + 1); });
+  semList.forEach(function(i, r) { score[i] = (score[i] || 0) + KB_SEM_W / (K + r + 1); });
   var out = Object.keys(score).map(function(k) {
     var i = +k, d = ix.docs[i], kw = (KB_KIND[d.kind] || {}).w || 1;
     if ((d.kind === 'memo' || d.kind === 'hdmemo') && d.text.length < 15) kw *= 0.6;
-    var rec = d.ts ? 1 + 0.3 * Math.exp(-Math.max(0, now - d.ts) / 864e5 / 180) : 1.15;
+    var rec = d.ts ? 1 + KB_REC_W * Math.exp(-Math.max(0, now - d.ts) / 864e5 / 180) : 1.15;
     return { i: i, doc: d, score: score[i] * kw * rec, bm: bm[i] || 0, sem: sem[i] == null ? null : sem[i] };
   });
   out.sort(function(a, b) { return b.score - a.score; });
   /* 根拠が足りるかの目安：意味の近さが全体の中でどれだけ飛び抜けているか（z）と、文字の一致の強さ */
   var semZ = null;
-  if (semAll.length > 5 && out.length && out[0].sem != null) {
+  /* 混ぜ方（重み）に左右されないよう、意味は意味だけの1位、文字は文字だけの1位で測る */
+  if (semAll.length > 5 && semList.length) {
     var mean = semAll.reduce(function(s, x) { return s + x; }, 0) / semAll.length;
     var sd = Math.sqrt(semAll.reduce(function(s, x) { return s + (x - mean) * (x - mean); }, 0) / semAll.length) || 1;
-    semZ = (Math.max.apply(null, out.slice(0, 3).map(function(h) { return h.sem == null ? -1 : h.sem; })) - mean) / sd;
+    semZ = (sem[semList[0]] - mean) / sd;
   }
   var qMax = Object.keys(qw).reduce(function(s, t) { return s + qw[t] * kbIdf(ix, t); }, 0) || 1;
-  var bmCover = out.length ? Math.min(1, Math.max.apply(null, out.slice(0, 3).map(function(h) { return h.bm; })) / (qMax * 2.2)) : 0;
+  var bmCover = bmList.length ? Math.min(1, bm[bmList[0]] / (qMax * 2.2)) : 0;
   return { hits: kbDedup(out), semZ: semZ, bmCover: bmCover, missing: kbMissingTerms(ix, q), qw: qw };
 }
 /* 本文がほとんど同じもの（Excel取り込みと投稿し直しなど）は1件にまとめ、新しい方を残す */
@@ -277,8 +290,9 @@ function kbJaccard(a, b) {
 /* 根拠が足りないか。意味検索がある：飛び抜けておらず文字の一致も弱い。意味検索がない：文字の一致が弱い */
 function kbWeak(r) {
   if (!r.hits.length) return true;
-  /* しきい値は評価セット20問（tools/kb-eval.mjs）で決めた。正解のある18問は 意味z 2.48以上か文字0.22以上、
-     記録の無い「停電の透析室」は z 2.59・文字0.12。問いが増えたら測り直すこと */
+  /* 目安にすぎない（2026-12-06 の評価：正解のある24問は 意味z 2.82〜6.37、記録の無い「停電の透析室」は z 3.78 で
+     数値だけでは見分けられない）。ここで止めるのは明らかに遠いものだけにし、「記録なし」の判断は AI の答え（none）に任せる。
+     しきい値を上げると正解のある問いまで「ぴったりの記録なし」と出るので上げないこと */
   if (r.semZ != null) return r.semZ < 2.7 && r.bmCover < 0.2;
   return r.bmCover < 0.08;
 }
@@ -620,6 +634,11 @@ function kbCss() {
   var st = document.createElement('style'); st.id = 'kb-css';
   st.textContent = [
     '#kb-root{max-width:860px}',
+    '.kb-sec{font-size:12px;font-weight:700;color:var(--txt2);margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--bdr)}',
+    '.kb-rec{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:var(--sur);border:1px solid var(--bdr);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font:inherit;color:var(--txt)}',
+    '.kb-rec:hover{background:var(--ac-bg)}',
+    '.kb-rec-d{font-size:12px;font-weight:700;color:var(--ac)}',
+    '.kb-rec-s{font-size:12px;color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.kb-qrow{display:flex;gap:8px}',
     '.kb-qrow input{flex:1;min-width:0;font-size:15px;padding:10px 12px;border:1px solid var(--bdr);border-radius:10px}',
     '.kb-opt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:8px 2px 12px;font-size:12px;color:var(--txt2)}',
@@ -642,7 +661,7 @@ function kbCss() {
     '.kb-old{color:var(--or);font-weight:700}',
     '.kb-tt{font-weight:700;font-size:14px;color:var(--txt1);margin-bottom:2px}',
     '.kb-sn{font-size:13px;line-height:1.6;color:var(--txt1)}',
-    '.kb-sn mark{background:color-mix(in srgb,var(--gd) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}',
+    '.kb-sn mark,.kb-rec mark{background:color-mix(in srgb,var(--gd) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}',
     '.kb-cf{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:11px;color:var(--txt3)}',
     '.kb-more{font-size:12px;color:var(--ac);cursor:pointer;background:none;border:none;padding:4px 0}',
     '.kb-bar{height:4px;border-radius:3px;background:var(--sur2);overflow:hidden;margin-top:4px;max-width:220px}',
@@ -676,7 +695,7 @@ function kbAiOn() { try { return localStorage.getItem('ce2_kb_ai') !== '0'; } ca
 function kbSetAiOn(v) { try { localStorage.setItem('ce2_kb_ai', v ? '1' : '0'); } catch (e) {} }
 function kbRenderEmpty() {
   var el = document.getElementById('kb-res'); if (!el || KB.res) return;
-  el.innerHTML = '<div class="kb-note">掲示板・申し送り・業務マニュアル・OCフローから探します。言い回しが違っても近い記録を出します。' +
+  el.innerHTML = '<div class="kb-note">掲示板・申し送り・業務マニュアル・OCフローから探します。言い回しが違っても近い記録を出します。名前や術式を入れると、連絡表の記録（担当・術式・OC）も出します。' +
     '<div class="kb-ex">' + KB_EXAMPLES.map(function(x, i) { return '<button type="button" onclick="kbExample(' + i + ')">' + kbEsc(x) + '</button>'; }).join('') + '</div></div>';
 }
 function kbExample(i) { var q = document.getElementById('kb-q'); if (q) { q.value = KB_EXAMPLES[i]; kbSearch(); } }
@@ -711,23 +730,91 @@ function kbSearch() {
   }).then(function(qv) {
     if (KB.q !== q) return;
     KB.res = kbRank(KB.ix, q, qv, KB.vecs);
+    /* 連絡表の記録（担当・術式・OC など。index.html の _doSearch＝以前の横断検索） */
+    KB.rec = typeof _doSearch === 'function' ? _doSearch(q) : [];
+    KB.recN = KB_REC_SHOW;
     KB.res.weak = kbWeak(KB.res);
     KB.res.q = q;
     kbRenderResults();
-    if (kbAiAvail() && kbAiOn() && KB.res.hits.length) kbAsk(q);
+    if (kbAiAvail() && kbAiOn()) kbExpand(q);
   });
+}
+/* AIに質問を検索語へ言い換えてもらい、元の質問と合わせて探し直す（「お腹をふくらませる」→ 気腹 など）。
+   先に元の質問の結果を出しておき、言い換えが届いたら差し替える。失敗しても元の結果のまま答えをまとめる */
+function kbExpand(q) {
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  if (kbPhiQ(q)) { if (KB.res.hits.length) kbAsk(q); return; }   /* kbAsk も同じ判定で送らない */
+  var st = document.getElementById('kb-ai');
+  if (st) st.innerHTML = '<div class="kb-note">AIが言い換えて探し直しています…</div>';
+  var p = kbIsLocal() ? Promise.resolve({ terms: [] }) : kbPost('/expand', { q: kbMask(KB.ctx, q).slice(0, 300) });
+  var timeout = new Promise(function(res) { setTimeout(function() { res(null); }, 8000); });
+  Promise.race([p, timeout]).then(function(j) {
+    if (KB.q !== q) return null;
+    var terms = kbExpandTerms(j);
+    if (!terms.length) return null;
+    var q2 = q + ' ' + terms.join(' ');
+    var emb = (KB.sem === 'ready') ? kbEmbed(['検索クエリ: ' + q2]).then(function(v) { return v[0]; }, function() { return null; }) : Promise.resolve(null);
+    return emb.then(function(qv2) {
+      if (KB.q !== q) return null;
+      var r2 = kbRank(KB.ix, q2, qv2, KB.vecs);
+      r2.missing = KB.res.missing;      /* 「含む記録はありません」は元の質問の言葉で判断する */
+      r2.weak = kbWeak(r2); r2.q = q; r2.terms = terms; r2.hq = q2;
+      KB.res = r2;
+      kbRenderResults();
+      return true;
+    });
+  }, function() { return null; }).then(function() {
+    if (KB.q !== q) return;
+    if (st && /言い換えて/.test(st.textContent)) st.innerHTML = '';
+    if (KB.res.hits.length) kbAsk(q);
+  });
+}
+/* 言い換えの語を確かめる：文字だけ・30字まで・伏せ字を含まない・8語まで */
+function kbExpandTerms(j) {
+  return kbArr(j && j.terms).filter(function(t) { return typeof t === 'string'; })
+    .map(function(t) { return t.trim().slice(0, 30); })
+    .filter(function(t) { return t && t.indexOf('［') === -1; }).slice(0, 8);
 }
 function kbRenderResults() {
   var el = document.getElementById('kb-res'); if (!el) return;
-  var r = KB.res, h = '';
-  if (r.missing.length) {
+  var r = KB.res, h = '', rec = KB.rec || [];
+  /* 決まり・知識の記録が弱く、連絡表の記録が見つかったとき（「○○ カテ」のような問い）は、連絡表の記録を先に出す */
+  var recFirst = rec.length && (!r.hits.length || r.weak);
+  if (recFirst) h += kbRecHTML();
+  else if (rec.length) h += '<div class="kb-note"><a href="#" onclick="kbRecJump();return false">連絡表の記録も ' + (rec.length >= 100 ? '100日以上' : rec.length + '日') + ' 見つかりました ↓</a></div>';
+  if (r.missing.length && !recFirst) {
     h += '<div class="kb-note">「' + r.missing.map(kbEsc).join('」「') + '」を含む記録はありません。' + (r.hits.length ? '近い記録を出しています。' : '') + '</div>';
   }
-  if (!r.hits.length) { el.innerHTML = h + '<div class="kb-note">見つかりませんでした。言葉を変えて探してみてください。</div>'; return; }
-  if (r.weak && !r.missing.length) h += '<div class="kb-note">ぴったりの記録は見つかりませんでした。近いものを出しています。</div>';
+  if (!r.hits.length) {
+    if (!rec.length) h += '<div class="kb-note">見つかりませんでした。言葉を変えて探してみてください。</div>';
+    el.innerHTML = h; return;
+  }
+  if (r.terms && r.terms.length) h += '<div class="kb-note">AIの言い換え「' + r.terms.map(kbEsc).join('・') + '」も合わせて探しました。</div>';
+  if (recFirst) h += '<div class="kb-sec">決まり・知識の記録（掲示板・申し送り・マニュアル）</div>';
+  else if (r.weak && !r.missing.length) h += '<div class="kb-note">ぴったりの記録は見つかりませんでした。近いものを出しています。</div>';
   var n = (KB.ai && !KB.ai.none) ? Math.max(KB_SHOW, Math.max.apply(null, KB.ai.cites)) : KB_SHOW;
   r.hits.slice(0, Math.min(n, KB_AI_N)).forEach(function(hit, i) { h += kbCardHTML(hit, i); });
+  if (rec.length && !recFirst) h += kbRecHTML();
   el.innerHTML = h;
+}
+/* 連絡表の記録（以前の横断検索の結果）。日付ごとに当たった行を3つまで。押すとその日の連絡表を開く */
+function kbRecHTML() {
+  var rec = KB.rec || [], n = KB.recN || KB_REC_SHOW;
+  var h = '<div class="kb-sec" id="kb-rec">連絡表の記録（担当・術式・申し送り・OC）' + (rec.length >= 100 ? '　新しい100日' : '　' + rec.length + '日') + '</div>';
+  rec.slice(0, n).forEach(function(x) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.ds)) return; /* 日付の形以外は出さない（属性に入れるため） */
+    h += '<button type="button" class="kb-rec" data-ds="' + x.ds + '" onclick="kbOpenDay(this.dataset.ds)"><span class="kb-rec-d">' + kbEsc(x.ds.replace(/-/g, '/')) + '</span>' +
+      x.snippets.slice(0, 3).map(function(t) { return '<span class="kb-rec-s">' + kbMark(t, KB.q) + '</span>'; }).join('') +
+      (x.snippets.length > 3 ? '<span class="kb-rec-s" style="color:var(--txt3)">ほか' + (x.snippets.length - 3) + '件</span>' : '') + '</button>';
+  });
+  if (rec.length > n) h += '<button type="button" class="btn btn-g btn-sm" style="margin-top:6px" onclick="KB.recN+=' + KB_REC_SHOW + ';kbRenderResults()">さらに表示（残り' + (rec.length - n) + '日）</button>';
+  h += '<div class="kb-note" style="margin-top:6px">名前と業務は空白で区切ると、両方が出てくる日だけに絞れます（例：○○ カテ）。</div>';
+  return h;
+}
+function kbRecJump() { var e = document.getElementById('kb-rec'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+function kbOpenDay(ds) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ds)) || !D.pages[ds]) { toast('この日の連絡表は削除されたようです', 'warn'); return; }
+  swTab('cal'); openPage(ds);
 }
 function kbCardHTML(hit, i) {
   var d = hit.doc, k = KB_KIND[d.kind] || {}, now = Date.now();
@@ -739,7 +826,7 @@ function kbCardHTML(hit, i) {
     (d.nimg ? '<span>📷 写真' + d.nimg + (d.img ? '（文字あり）' : '') + '</span>' : '') +
     (d.done ? '<span>済</span>' : '') + '</div>';
   if (d.title) h += '<div class="kb-tt">' + kbEsc(d.title) + '</div>';
-  h += '<div class="kb-sn">' + kbSnippet(d, KB.q) + '</div>';
+  h += '<div class="kb-sn">' + kbSnippet(d, (KB.res && KB.res.hq) || KB.q) + '</div>';
   h += '<div class="kb-cf"><span>' + (hit.dups && hit.dups.length ? '同じ内容の記録がほかに' + hit.dups.length + '件' : '') + '</span>' +
     '<button class="btn btn-g btn-sm" type="button" onclick="kbOpen(' + i + ')">開く</button></div></div>';
   return h;
@@ -823,9 +910,18 @@ function kbPhiBad(text) {
   var res = detectPHI(text || '');
   return (res.red || []).length > 0;
 }
+/* 質問を外へ送ってよいか。伏せ字の後の質問で見て、赤が1つでもあれば（氏名も含む）送らない。
+   職員・医師の名前は先に伏せ字になるので、残る赤は患者情報の疑いがある */
+function kbPhiQ(q) {
+  if (typeof detectPHI !== 'function') return false;
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  var res = detectPHI(kbMask(KB.ctx, q));
+  return (res.red || []).length > 0;
+}
 function kbAsk(q) {
   var aiEl = document.getElementById('kb-ai'); if (!aiEl) return;
-  if (typeof detectPHI === 'function' && typeof phiHasBlock === 'function' && phiHasBlock(detectPHI(q))) {
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  if (kbPhiQ(q)) {
     aiEl.innerHTML = '<div class="kb-note">質問に患者さんの情報らしき文字があるため、AIには送りませんでした。下の記録をご覧ください。</div>';
     return;
   }

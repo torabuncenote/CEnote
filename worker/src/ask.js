@@ -23,6 +23,16 @@ export const SYS_OCR = [
   '読めない部分は推測で補わず「（読めず）」と書いてください。前置きは不要です。'
 ].join('\n');
 
+export const SYS_EXPAND = [
+  'あなたは病院の臨床工学部（CE：透析・人工呼吸器・手術室・心臓カテーテル・医療機器管理）の記録を探す手伝いをします。',
+  '職員の質問を、記録の中で使われていそうな検索語に言い換えてください。',
+  '決まり：',
+  '1. 専門用語・略語・機器名・製品名・部署名の言い換えを含める（例：お腹をふくらませる→気腹、ロボット手術→Hugo・ダヴィンチ、透析の針→穿刺針）。',
+  '2. 日本語か英字の短い語で、多くても8語。文や説明は書かない。',
+  '3. ［人物1］などの伏せ字は使わない。答えを推測して書かない（数値や結論は入れない）。'
+].join('\n');
+export const EXPAND_SCHEMA = { type: 'OBJECT', properties: { terms: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['terms'] };
+
 export const ASK_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -50,6 +60,25 @@ export function validateAsk(b) {
   }
   if (total > LIM.total) return 'too_long';
   return null;
+}
+export function validateExpand(b) {
+  if (!b || typeof b.q !== 'string' || !b.q.trim() || b.q.length > LIM.q) return 'bad_q';
+  return null;
+}
+export function buildExpandRequest(b) {
+  return {
+    system_instruction: { parts: [{ text: SYS_EXPAND }] },
+    contents: [{ role: 'user', parts: [{ text: '【質問】' + b.q }] }],
+    generationConfig: { temperature: 0.2, response_mime_type: 'application/json', response_schema: EXPAND_SCHEMA }
+  };
+}
+export function parseExpand(j) {
+  let o;
+  try { o = JSON.parse(geminiText(j)); } catch (e) { return { terms: [] }; }
+  const terms = (o && Array.isArray(o.terms) ? o.terms : [])
+    .filter(t => typeof t === 'string').map(t => t.trim().slice(0, 30))
+    .filter(t => t && t.indexOf('［') === -1).slice(0, 8);
+  return { terms };
 }
 export function validateOcr(b) {
   if (!b || !Array.isArray(b.images) || !b.images.length || b.images.length > LIM.imgs) return 'bad_images';
