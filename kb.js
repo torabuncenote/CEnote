@@ -815,11 +815,13 @@ function kbAiErrMsg(e) {
   if (e.name === 'AbortError') return 'AIの返事が遅いため打ち切りました';
   return 'AIのまとめを作れませんでした（' + (e.message || e) + '）';
 }
-/* 送る根拠の患者情報の確認。伏せ字の後の文で見る。氏名の判定は外す（職員・メーカーの名前で当たるため。掲示板の台帳と同じ判断） */
+/* 送る根拠の患者情報の確認。伏せ字の後の文で見て、赤が1つでもあれば（氏名も含む）その記録の本文は送らない。
+   職員・医師・メーカーの名前は先に伏せ字になっているので、残る氏名の赤は患者の名前の疑いがある
+   （2026-12-06 本番777件で数えると、止まるのは5件だけ） */
 function kbPhiBad(text) {
   if (typeof detectPHI !== 'function') return false;
   var res = detectPHI(text || '');
-  return (res.red || []).some(function(x) { return x.indexOf('氏名') === -1; });
+  return (res.red || []).length > 0;
 }
 function kbAsk(q) {
   var aiEl = document.getElementById('kb-ai'); if (!aiEl) return;
