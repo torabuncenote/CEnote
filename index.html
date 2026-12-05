@@ -3184,7 +3184,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
       <div class="sp" style="padding-bottom:calc(40px + var(--cbar-h, 0px))">
         <div class="hm-tabs-host" data-set="help"></div>
         <div class="pt" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center">
-          <span><span class="hm-sic" data-ic="book"></span>使い方ガイド</span>
+          <span><span class="hm-sic" data-ic="book"></span>使い方</span>
           <button class="btn btn-g btn-sm" onclick="startDisasterDrill()" title="災害でネットが止まったときの手順を練習します（記録は残りません）"><span class="hm-sic" data-ic="test-pipe"></span>災害モードの練習</button>
         </div>
         <div id="guide-body"></div>
@@ -6777,7 +6777,8 @@ var APP_VERSION = 'Ver.2026/12/06-191';
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
-  { ver:'Ver.2026/12/06-191', date:'2026-12-06', title:'ナレッジの細かい不具合を直しました', items:[
+  { ver:'Ver.2026/12/06-191', date:'2026-12-06', title:'使い方を短く作り直し、ナレッジの不具合を直しました', items:[
+    { t:'imp', d:'「ヘルプ」の使い方を作り直しました。はじめに覚える3つと、やりたいことのカード（押すと短い手順だけ開く）、困ったとき、守ることだけにしました。上の欄で使い方の中を絞り込めます。' },
     { t:'fix', d:'電波が弱い・つながらない場所や災害モードで、ナレッジの検索が「探しています…」のまま止まることがあったのを直しました。' },
     { t:'fix', d:'あとから名簿に入った職員の名前が、AIに送るときに伏せ字にならないことがあったのを直しました。' },
     { t:'fix', d:'ログアウトしたあと、前の人のナレッジの検索結果とAIのまとめが画面に残っていたのを直しました。' },
@@ -10767,201 +10768,168 @@ function renderHdFairness() {
   });
 }
 
-/* ===== 一般ユーザー向け使い方ガイド =====
-   現場で実際に使う順（ログイン → 朝の確認 → 配置 → 業務の記録 → 申し送り → 困ったとき）に並べる。
-   画面や操作を変えたらここも直すこと（以前は存在しない部品 tip() を呼んでいてガイド全体が空になっていた）。
-   見出しは gdSec(id, 題) で作り、上の目次から guideJump(id) で飛ぶ。 */
-function guideJump(id){
-  var t = document.getElementById('gd-' + id); if (!t) return;
-  var sp = t.closest('.sp');
-  /* 画面上の位置の差で動かす（文字サイズの zoom が掛かっているので uiZoom() で割り戻す） */
-  if (sp) sp.scrollTop += (t.getBoundingClientRect().top - sp.getBoundingClientRect().top) / uiZoom() - 8; else t.scrollIntoView();
+/* ===== 一般ユーザー向け使い方ガイド（2026-12-06 作り直し） =====
+   「読まれない・細かすぎる」との声で、長い表の連なりをやめた。
+   上に「まずはこの3つ」、その下に「やりたいこと」のカード（押すと2〜4行の手順だけ開く）、困ったとき、守ることの順。
+   中身は GD_CARDS / GD_FAQ の文字だけ。画面や操作を変えたらここも直すこと。
+   カードの色・アイコンはトップページと同じ（.hc-xx／homeIcon）。絵文字ではなく線のアイコンを使う。 */
+var GD_CARDS = [
+  { id:'today', c:'ac', i:'clipboard-list', t:'連絡表（1日の流れ）', s:'朝ひらいて、帰る前に「残り0」を確認', steps:[
+    'トップの「連絡表」で今日の連絡表が開きます。別の日は「カレンダー」か、見出しの ‹ › （スマホは左右に払う）',
+    'いちばん上の「前日以前の未完了申し送り」と「次の予定」を見ます',
+    '1日の中で、担当・症例・チェックリストなどを記録します',
+    '帰る前に、画面下のバーが「✅ 残り0」か確認。「▶ 次へ」で残っている所へ飛べます' ] },
+  { id:'place', c:'gr', i:'users', t:'担当・人員配置', s:'名前をタップ → 行き先をタップ', steps:[
+    '人員配置のボードで、動かしたい人の名前 → 行き先の順にタップ。人がいれば2人が入れ替わります',
+    'スマホは名前を横に払って運べます。間違えたら下に出る「取り消す」',
+    '担当カードの名前を押すと、休み・業務のチェック・PHS・兼務・備考をまとめて直せます（「決定」で反映）',
+    '@brk' ] },
+  { id:'ops', c:'rd', i:'blade', t:'オペ・カテ', s:'症例の行を押して選ぶ', steps:[
+    '症例の行を押して、術式・入室時間・使用物品を選び「決定」',
+    '担当者を入れます',
+    '終わったら「終了」。時刻が自動で入ります。中止になったら ⛔' ] },
+  { id:'memo', c:'pu', i:'message-2', t:'申し送り', s:'「@氏名」で相手に知らせる', steps:[
+    '下の欄に書いて送ります（写真も付けられます）',
+    '「@氏名」を入れると、その人に知らせが届きます',
+    '対応が済んだら「済」。🔁 を付けておくと、済になるまで次の連絡表へ自動で移ります' ] },
+  { id:'check', c:'gd', i:'checklist', t:'チェックリスト', s:'済んだらチェック', steps:[
+    '終わった項目にチェック。曜日や週によって出る項目が変わります',
+    '「自分の役割だけ」を押すと、自分の分に絞れます',
+    '部署や機器ごとの点検は、項目の下でそれぞれ記録します' ] },
+  { id:'oc', c:'oc', i:'phone-call', t:'オンコール', s:'時刻を入れれば対応済み', steps:[
+    '担当者を選びます',
+    '呼ばれて出たら「🚑 OC出動対応」、手術の残りなら「🕔 残り当番」',
+    '開始と退勤の時刻を入れると対応済み。翌日の出勤ルールも出ます' ] },
+  { id:'tablet', c:'gr', i:'device-tablet', t:'タブレット貸出', s:'貸出は今日の分だけ', steps:[
+    'トップの「タブレット貸出」から記録します（連絡表の 📱 からも）',
+    '貸出は今日の連絡表だけ。返却は日をまたいでも記録できます',
+    '返していない台数は赤い数字で出ます' ] },
+  { id:'board', c:'gd', i:'speakerphone', t:'掲示板', s:'カテゴリで絞って読む', steps:[
+    'トップの「掲示板」。カテゴリと種類で絞れます',
+    '依頼の投稿は、片づいたら「解決」',
+    '⚙ 設定で「セルフ既読」を使うと、読んだ印を自分だけに残せます' ] },
+  { id:'kb', c:'pu', i:'search', t:'ナレッジ（さがす）', s:'ふだんの言葉で聞く', steps:[
+    '上の 🔍 （パソコンは Ctrl+K ／ ⌘+K）か、トップの「ナレッジ」',
+    '「〇〇のときはどうする？」のように聞くと、掲示板・申し送り・マニュアルから近い記録とAIのまとめが出ます',
+    '名前や術式を入れると、連絡表の記録（担当・症例・OC）も出ます',
+    'AIのまとめは、下の元の記録で必ず確かめてください' ] },
+  { id:'duty', c:'or', i:'calendar-user', t:'勤務・担当', s:'担当表・勤務希望・担当の希望', steps:[
+    '「担当表」で月の担当、「マイ担当」で自分の分',
+    '「勤務希望」はカレンダーで入力。締切までは何度でも直せます',
+    '「担当の希望」で「この日はこの担当に」を前もって出せます' ] },
+  { id:'task', c:'pu', i:'checklist', t:'タスク', s:'仕事を割り振って進み具合を見る', steps:[
+    '「＋」で作って担当者を選びます',
+    '状態の札を押すたびに 未着手 → 進行中 → 完了',
+    'コメントで相談できます。いちばん上は自分だけのメモ' ] },
+  { id:'supreq', c:'or', i:'package', t:'物品請求', s:'請求 → 発注 → 受け取り', steps:[
+    '品名と数を入れて請求します。⭐ よく使う物品から呼び出せます',
+    '発注・受け取りを押すと、請求した人に知らせが届きます' ] },
+  { id:'hd', c:'pu', i:'dialyzer', t:'HDモード', s:'上の「CE」を押すと切り替わる', steps:[
+    '上のバーの「CE」を押すと紫の「HD」に。切り替わるのは自分の端末だけです',
+    '血液浄化の件数はタイルの数字をそのまま直します。特殊・緊急・病棟はタイルを押して開く',
+    'HD担当表の名前を押すと、休み・病棟・兼務・備考。役割の入れ替えは人員配置のボードで' ] },
+  { id:'me', c:'gy', i:'settings', t:'自分の設定', s:'名前・文字の大きさ・トップの並び', steps:[
+    '右上の名前から、表示名とパスワードを変えられます',
+    '上のバーの 🔠 で文字の大きさ、☀️ でライト／ダーク',
+    'トップのタイルを長押しすると、つかんで並べ替え・✕ で外せます。足すのは「すべての機能」の ☆',
+    '⚙ 設定で、最初に開く画面（トップ／今日の連絡表）を選べます' ] }
+];
+var GD_FAQ = [
+  ['ログインできない','メールとパスワード（大文字・小文字）を確かめて、だめならログイン画面の「パスワードを忘れた方はこちら」。それでもだめなら管理者へ'],
+  ['「同期しています」から進まない','少し待ちます。15秒たつと「再読み込み」のボタンが出ます'],
+  ['上に「オフライン」の帯が出た','そのまま入力して大丈夫です。電波が戻れば自動で送られます'],
+  ['「新しいバージョンがあります」と出た','画面を再読み込みしてください。古い画面のまま保存して記録を消さないための安全装置です'],
+  ['他の人の入力が出てこない','「他の人の更新があります」を押すか、入力欄から離れると出ます'],
+  ['勝手にログアウトした','5分さわらないと自動でログアウトします（残り1分で知らせが出ます）'],
+  ['間違えて動かした・消した','下に出る「取り消す」。消えてしまったときは管理者がバックアップから戻せます'],
+  ['災害でネットが止まった','紙用の様式と「災害モード」で記録を続けられます。右上の「災害モードの練習」で一度試しておくと安心です']
+];
+function guideFilter(q) {
+  q = String(q || '').trim().toLowerCase();
+  var n = 0;
+  document.querySelectorAll('#guide-body .gd2-c, #guide-body .gd2-q').forEach(function(el){
+    var hit = !q || el.textContent.toLowerCase().indexOf(q) !== -1;
+    el.style.display = hit ? '' : 'none';
+    if (hit) n++;
+    if (q && hit && el.tagName === 'DETAILS' && el.classList.contains('gd2-c')) el.open = false;
+  });
+  var none = document.getElementById('gd2-none'); if (none) none.style.display = n ? 'none' : '';
+}
+function guideOpen(el) {
+  /* 開いたカードだけ1つにする（たくさん開くと結局長いページに戻るため） */
+  if (!el.open) return;
+  document.querySelectorAll('#guide-body .gd2-c[open]').forEach(function(o){ if (o !== el) o.open = false; });
 }
 function renderGuide() {
   var el = document.getElementById('guide-body');
   if (!el || el.innerHTML) return;
   var SS = '<style>'
-    +'.gd-wrap{font-size:13px;line-height:1.85;color:var(--txt)}'
-    +'.gd-toc{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}'
-    +'.gd-toc button{font-family:var(--fn);font-size:12px;font-weight:700;border:1px solid var(--bdr);background:var(--sur);color:var(--txt2);border-radius:999px;padding:5px 11px;cursor:pointer}'
-    +'.gd-toc button:hover{border-color:var(--ac);color:var(--ac)}'
-    +'.gd-h1{font-size:16px;font-weight:900;color:var(--ac);border-bottom:3px solid var(--ac);padding-bottom:5px;margin:22px 0 10px}'
-    +'.gd-h2{font-size:13px;font-weight:800;margin:14px 0 5px;padding:3px 0 3px 9px;border-left:4px solid var(--ac);color:var(--txt)}'
-    +'.gd-p{margin:0 0 8px;font-size:12.5px}'
-    +'.gd-step{display:flex;gap:10px;margin:7px 0;align-items:flex-start;font-size:12.5px}'
-    +'.gd-num{background:var(--ac);color:var(--on-ac);border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;margin-top:2px}'
-    +'.gd-ok{background:var(--gr-bg);border:1px solid var(--gr);border-radius:6px;padding:7px 11px;margin:7px 0;font-size:12px}'
-    +'.gd-warn{background:var(--or-bg);border:1px solid var(--or);border-radius:6px;padding:7px 11px;margin:7px 0;font-size:12px}'
-    +'.gd-tip{background:var(--ac-bg);border:1px solid var(--ac);border-radius:6px;padding:7px 11px;margin:7px 0;font-size:12px}'
-    +'.gd-tbl{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}'
-    +'.gd-tbl th{background:var(--ac);color:var(--on-ac);padding:5px 9px;text-align:left}'
-    +'.gd-tbl td{padding:5px 9px;border:1px solid var(--bdr);vertical-align:top}'
-    +'.gd-tbl tr:nth-child(even) td{background:var(--sur2)}'
-    +'.gd-k{display:inline-block;font-size:11px;font-weight:700;border:1px solid var(--bdr2);border-radius:5px;padding:0 6px;background:var(--sur2);white-space:nowrap}'
+    +'.gd2{max-width:820px;font-size:13px;line-height:1.7;color:var(--txt)}'
+    +'.gd2-hero{background:var(--ac-bg);border:1px solid var(--ac);border-radius:14px;padding:14px 16px 12px;margin:0 0 18px}'
+    +'.gd2-hero h3{margin:0 0 10px;font-size:15px;font-weight:900;color:var(--ac)}'
+    +'.gd2-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}'
+    +'.gd2-one{display:flex;gap:10px;align-items:flex-start;background:var(--sur);border-radius:10px;padding:9px 11px}'
+    +'.gd2-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--ac);color:var(--on-ac);font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:1px}'
+    +'.gd2-one b{display:block;font-size:13px}.gd2-one span{font-size:12px;color:var(--txt2)}'
+    +'.gd2-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 8px}'
+    +'.gd2-lbl{font-size:12px;font-weight:800;color:var(--txt2);letter-spacing:.04em}'
+    +'.gd2-q-in{flex:1;min-width:160px;max-width:260px;font-family:var(--fn);font-size:13px;border:1px solid var(--bdr);border-radius:999px;padding:6px 12px}'
+    +'.gd2-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin:0 0 22px}'
+    +'.gd2-c{background:var(--sur);border:1px solid var(--bdr);border-radius:12px;overflow:hidden}'
+    +'.gd2-c[open]{grid-column:1/-1;border-color:var(--hc)}'
+    +'.gd2-c summary{list-style:none;display:flex;align-items:center;gap:11px;padding:11px 12px;cursor:pointer}'
+    +'.gd2-c summary::-webkit-details-marker{display:none}'
+    +'.gd2-c summary:hover{background:var(--sur2)}'
+    +'.gd2-ic{flex:none;width:36px;height:36px;border-radius:50%;background:var(--hc);color:var(--on-ac);display:flex;align-items:center;justify-content:center}'
+    +'.gd2-tt{flex:1;min-width:0}.gd2-tt b{display:block;font-size:13.5px}.gd2-tt span{display:block;font-size:11.5px;color:var(--txt2)}'
+    +'.gd2-chev{flex:none;color:var(--txt3);transition:transform .15s}.gd2-c[open] .gd2-chev{transform:rotate(90deg)}'
+    +'.gd2-st{margin:0;padding:2px 14px 12px 59px;list-style:none;counter-reset:g}'
+    +'.gd2-st li{counter-increment:g;position:relative;padding:5px 0 5px 2px;font-size:13px;border-top:1px dashed var(--bdr)}'
+    +'.gd2-st li:first-child{border-top:0}'
+    +'.gd2-st li::before{content:counter(g);position:absolute;left:-26px;top:7px;width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--hc) 16%,var(--sur));color:var(--hc);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}'
+    +'.gd2-h{font-size:12px;font-weight:800;color:var(--txt2);letter-spacing:.04em;margin:0 0 8px}'
+    +'.gd2-faq{border:1px solid var(--bdr);border-radius:12px;overflow:hidden;margin:0 0 22px;background:var(--sur)}'
+    +'.gd2-q{border-top:1px solid var(--bdr)}.gd2-q:first-child{border-top:0}'
+    +'.gd2-q summary{list-style:none;cursor:pointer;padding:10px 14px;font-weight:700;font-size:13px;display:flex;gap:8px;align-items:center}'
+    +'.gd2-q summary::-webkit-details-marker{display:none}'
+    +'.gd2-q summary::before{content:"Q";flex:none;font-size:11px;font-weight:900;color:var(--ac)}'
+    +'.gd2-q summary:hover{background:var(--sur2)}'
+    +'.gd2-q div{padding:0 14px 11px 32px;font-size:12.5px;color:var(--txt2)}'
+    +'.gd2-rule{border:1px solid var(--rd-bdr);border-left:5px solid var(--rd);background:var(--rd-bg);border-radius:12px;padding:11px 14px;margin:0 0 16px}'
+    +'.gd2-rule b{color:var(--rd)}.gd2-rule ul{margin:6px 0 0;padding-left:18px;font-size:12.5px}'
+    +'.gd2-foot{font-size:11.5px;color:var(--txt3);display:flex;gap:12px;flex-wrap:wrap;align-items:center}'
+    +'.gd2-foot button{font-family:var(--fn);font-size:11.5px;background:none;border:0;color:var(--ac);cursor:pointer;padding:0;text-decoration:underline}'
+    +'@media (max-width:520px){.gd2-st{padding-left:46px}.gd2-q-in{max-width:none}}'
     +'</style>';
-  function step(n,t,d){ return '<div class="gd-step"><div class="gd-num">'+n+'</div><div><strong>'+t+'</strong>'+(d?'<br><span style="color:var(--txt2)">'+d+'</span>':'')+'</div></div>'; }
-  function sec(id,t){ return '<div class="gd-h1" id="gd-'+id+'">'+t+'</div>'; }
-  function h2(t){ return '<div class="gd-h2">'+t+'</div>'; }
-  function p(t){ return '<div class="gd-p">'+t+'</div>'; }
-  function ok(t){ return '<div class="gd-ok">' + ico('circle-check', 14) + ' '+t+'</div>'; }
-  function warn(t){ return '<div class="gd-warn">' + ico('alert-triangle', 14) + ' '+t+'</div>'; }
-  function tip(t){ return '<div class="gd-tip">' + ico('bulb', 14) + ' '+t+'</div>'; }
-  function k(t){ return '<span class="gd-k">'+t+'</span>'; }
-  function tbl(head, rows){
-    return '<table class="gd-tbl"><tr>'+head.map(function(h){ return '<th>'+h+'</th>'; }).join('')+'</tr>'
-      + rows.map(function(r){ return '<tr>'+r.map(function(c){ return '<td>'+c+'</td>'; }).join('')+'</tr>'; }).join('') + '</table>';
-  }
-
-  var TOC = [['start','はじめに'],['screen','画面の見方'],['morning','朝の流れ'],['place','人員配置'],['ops','オペ・カテ'],
-    ['memo','申し送り'],['other','記録いろいろ'],['hd','HDモード'],['tools','便利な機能'],['my','自分のこと'],['faq','困ったとき'],['rule','守ること']];
-  var S = SS + '<div class="gd-wrap">';
-  S += '<div class="gd-toc">' + TOC.map(function(t){ return '<button type="button" onclick="guideJump(\''+t[0]+'\')">'+t[1]+'</button>'; }).join('') + '</div>';
-  S += p('<span style="color:var(--txt3)">現在のバージョン：'+escH(APP_VERSION)+'　／　新しくなった点は上の「ヘルプ」タブ「変更履歴」で見られます。</span>');
-
-  /* ---------- はじめに ---------- */
-  S += sec('start','🔐 はじめに（ログイン）');
-  S += step(1,'共有されたURLを開く','スマホはブラウザの「ホーム画面に追加」をしておくと、アプリのように1タップで開けます。');
-  S += step(2,'メールアドレスとパスワードでログイン','管理者から伝えられたものを使います。パスワードを忘れたときは、ログイン画面の「パスワードを忘れた方はこちら」から再設定メールを受け取れます。');
-  S += step(3,'「同期しています」の表示が消えるまで待つ','最新の記録を読み込み終わるまでは入力できません（読み込み前に書いた内容が消えるのを防ぐため）。');
-  S += h2('最初に1回だけ');
-  S += step(1,'右上の名前（👤 〇〇）を押して、表示名を自分の氏名にする','申し送り・操作の記録にこの名前が残ります。');
-  S += step(2,'同じ画面の「🔑 パスワードを変更する」で、自分だけのパスワードにする','8文字以上・英字と数字を両方含めます。');
-  S += warn('何も操作しないまま5分たつと自動でログアウトします（残り1分で警告が出ます）。共有の端末では使い終わったら必ず右上の「ログアウト」を押してください。');
-
-  /* ---------- 画面の見方 ---------- */
-  S += sec('screen','📱 画面の見方');
-  S += tbl(['場所','できること'],[
-    ['上のバー', k('🩺 CE')+'／'+k('🩸 HD')+' 見る立場の切り替え、'+k('☀️')+' ライト／ダーク、'+k('🔠')+' 文字サイズ（小・標準・大・特大）、'+k('🔍')+' 全日付の検索、'+k('📅')+' 1か月分の連絡表をまとめて作る（権限のある人）'],
-    ['左のタブ（スマホは ☰ で開く）','トップ（よく使う機能のタイル。タイルを長押し（または「編集」）すると、つかんで並べ替え・右上の ✕ で外せます）／すべての機能（カレンダー・勤務・担当・集計・タスク・ヘルプなど。☆ でトップに足せます）／設定（最初に開く画面）。「勤務・担当」（担当表・勤務希望・担当の希望）と「ヘルプ」（使い方・変更履歴・改善要望）は、開いた画面の上のタブで行き来できます'],
-    ['右のメイン','選んだ日の連絡表'],
-    ['いちばん下のバー','その日にまだ終わっていないこと（消し込みバー）。「▶ 次へ」で1件ずつ飛べます']
-  ]);
-  S += h2('カレンダーの印');
-  S += tbl(['印','意味'],[
-    ['🔴 赤い点','連絡表あり・チェックリストが残っている'],
-    ['🔵 青い点','チェックリストがすべて完了'],
-    ['🟢 緑の点','月の自動割り当て済み（まだ手で変えていない）'],
-    ['🟡 黄色の点','イベントなどの予定あり']
-  ]);
-  S += p('連絡表が無い日を押すと、その日の連絡表を作れます（権限のある人のみ）。');
-
-  /* ---------- 朝の流れ ---------- */
-  S += sec('morning','🌅 朝の流れ（CEモード）');
-  S += step(1,'今日の連絡表を開く','アプリを開くと「トップ」が出ます。「📒 連絡表」を押すと今日の連絡表が開きます（⚙ 設定で、最初から今日の連絡表を出すこともできます）。別の日はトップの「📅 カレンダー」から。');
-  S += step(2,'いちばん上の「⚠️ 前日以前の未完了申し送り」を確認','押すと元の申し送りへ飛べます。');
-  S += step(3,'👥 人員配置で、その日の担当を決める','やり方は次の「人員配置」を見てください。');
-  S += step(4,'担当カードで HDプライミング・PSG取り外しなどのチェック、PHS番号、備考を入れる','休んだ人は右上の「休」にチェック。');
-  S += step(5,'オペ・カテの症例、タブレットの貸出、チェックリストを1日の中で記録していく','');
-  S += step(6,'帰る前に下の消し込みバーが「✅ 残り0」になっているか確認','「自分だけ」を押すと、自分に関係するものだけに絞れます。');
-  S += p('連絡表のいちばん上の4枚のカード（✅ 進捗・📊 業務・📞 オンコール・📝 申し送り）を押すと、その場所まで自動でスクロールします。');
-
-  /* ---------- 人員配置 ---------- */
-  S += sec('place','👥 人員配置（配置ボード）');
-  S += p('左に <b>CEの担当枠</b>、右に <b>HDの役割</b> が1行ずつ並び、下に <b>控え</b>（未割当・余剰・メンテ・休み・その他）があります。空いている枠は点線です。');
-  S += h2('人を動かす・入れ替える（基本はタップ2回）');
-  S += step(1,'動かしたい人の名前をタップ','行き先の候補が点線で光ります。人がいる行には ⇄ が付きます。');
-  S += step(2,'行き先をタップ','空きならそこへ移動。<b>人がいれば2人の居場所がそっくり入れ替わります</b>（CE⇄HD、控えとの間も同じ）。');
-  S += step(3,'間違えたら、下に出るお知らせの「取り消す」','');
-  S += h2('スマホは横に払っても動かせます');
-  S += p('名前の行を横に払うと名前が指に付いてきます。<b>指を離した行へ移動（人がいれば入れ替え）</b>します。余剰の人を上の担当枠へ運ぶこともできます。何もない所で離すと、反対側（CE⇄HD）の行き先を選ぶ画面になります。パソコンはマウスでつかんで落とすだけです。');
-  S += h2('その他');
-  S += tbl(['やりたいこと','やり方'],[
-    ['準夜を増やす','準夜の見出しの「＋追加」へ動かす'],
-    ['メモ・名簿から外す・相手側へ提供','名前の横の「⋯」'],
-    ['勤務表を直したので反映したい','「🔄 取り込み直す」（担当枠に入っている人はそのまま）'],
-    ['他部署からのヘルプを入れる','「＋ CE」／「＋ HD」の下の欄に名前を入れる']
-  ]);
-
-  /* ---------- オペ・カテ ---------- */
-  S += sec('ops','🔪 オペ・カテの記録');
-  S += step(1,'症例の行を押すと、術式・入室時間を選ぶ画面が開く','科ごとにたたまれています。マスタに無いときは「自由入力」。入室時間は時刻を入れるか AMOC／PMOC。');
-  S += step(2,'使用物品・スコープも同じ画面の下で選べる','その症例の科でよく使う物品が先頭に出ます。ロボットの症例は配置も選べます。');
-  S += step(3,'👤 担当者を入れる','入れないと、タイムラインではその日のオペ担当・カテ担当の人に仮に並びます。');
-  S += step(4,'終わったら「終了」','終了時刻が自動で入ります。入室時間が「AMOC」などのままだと、実際の時刻を聞かれます。');
-  S += tbl(['ボタン','意味'],[
-    ['🚑 急患','急患の症例（オペのみ）'],
-    ['⛔ 中止','中止になった症例。連絡表の件数には入り、集計・実績からは外れます'],
-    ['＋備考','その症例だけのメモ']
-  ]);
-
-  /* ---------- 申し送り ---------- */
-  S += sec('memo','📝 申し送り');
-  S += step(1,'下の申し送り欄に書いて送る','画像も付けられます。');
-  S += step(2,'特定の人に知らせたいときは「@氏名」を入れる','相手に通知が届き、相手の消し込みバーにも載ります。');
-  S += tbl(['ボタン','できること'],[
-    ['済','対応が終わったら付ける'],
-    ['返信','その申し送りに続けて書く（画像も可）'],
-    ['🔁 繰越','済にならないまま日付が変わると、次の連絡表へ自動で移る'],
-    ['📅 移動','別の日へ手で移す'],
-    ['✏️ 編集','書いた本人と管理者だけが直せる']
-  ]);
-  S += warn('患者さんの氏名・ID・生年月日など、<b>個人が特定できることは絶対に書かない</b>でください。それらしい文字があると警告が出ます。');
-
-  /* ---------- 記録いろいろ ---------- */
-  S += sec('other','🗂 記録いろいろ');
-  S += h2('チェックリスト');
-  S += p('その日の点検・業務を済ませたらチェック。曜日や第何週かによって出る項目が変わります。「月内どれか1回でよい」項目は、その月のどこかで済ませていれば済扱いになります。部署ごとの点検はそれぞれにサインします。');
-  S += h2('オンコール');
-  S += p('担当者を選び、対応したら「🚑 OC出動対応」か「🕔 残り当番」にチェック。開始と退勤の時刻を入れると対応済みになります。翌日の出勤ルールも表示されます。フローチャートは 📈 集計 → OC集計 の上のボタンから見られます。');
-  S += h2('タブレット貸出');
-  S += p('連絡表の上の「📱 タブレット」から、貸出（今日の連絡表だけ）と返却を記録します。返していない台数がボタンに赤で出ます。日をまたいだ返却もできます。');
-  S += h2('イベント');
-  S += p('連絡表の上の「＋ イベント追加」で、勉強会などの予定を入れられます。CEとHDの両方から見えます。');
-
-  /* ---------- HD ---------- */
-  S += sec('hd','🩸 HDモード（透析の立場）');
-  S += p('上のバーの ' + k(ico('heart-rate-monitor', 14) + ' CE') + ' を押すと HDモードになり、ボタンが紫の ' + k(ico('dialyzer', 14) + ' HD') + ' に変わります。<b>この切り替えは自分の端末だけ</b>で、ほかの人の画面は変わりません。');
-  S += tbl(['','CEモード','HDモード'],[
-    ['連絡表の中身','担当割り当て・オペ／カテ・オンコール','血液浄化の件数・HD担当表・HDチェックリスト'],
-    ['チェックリスト・申し送り・掲示板・タイムライン・タブレット','CE用','HD用（別々）'],
-    ['人員配置・イベント','両方同じ','両方同じ']
-  ]);
-  S += step(1,'血液浄化の件数を区分ごとに入れる','特殊治療は治療名を選び、実施者も入れます。');
-  S += step(2,'HD担当表で誰がどの役割かを確認','役割の変更は 👥 人員配置（配置ボード）で行います。担当表の備考欄には書き込めます。');
-
-  /* ---------- 便利な機能 ---------- */
-  S += sec('tools','🧰 便利な機能');
-  S += tbl(['機能','場所・使い方'],[
-    ['🕒 タイムライン','連絡表の上のボタン。その日の症例・貸出・通知などを時刻順に並べる「流れ」と、人ごとの「担当別」'],
-    ['📢 掲示板','連絡表の上のボタン。お知らせ・依頼を投稿（📌 ピン留め・既読の確認・依頼の解決済み）'],
-    ['🔍 ナレッジ（検索）','上のバーの🔍（パソコンは Ctrl+K ／ ⌘+K）。普段の言葉で聞くと、掲示板・申し送り・マニュアルから近い記録を出し、AIが番号付きでまとめる。名前や術式を入れると連絡表の記録（担当・症例・OC）も出る。空白で区切ると全部が出てくる日に絞れる'],
-    ['📊 担当表','月の担当一覧。「マイ担当」で自分の1か月の担当とHDの役割、「実績」で経験や到達度'],
-    ['📈 集計','CE集計（オペ・カテ・PSG）、OC集計、HD集計。月・年・期間で切り替え、CSVと印刷も'],
-    ['📋 タスク','仕事を人に割り振って、未着手→進行中→完了で管理。上に🔒自分専用メモ（本人しか見えない）'],
-    ['📝 勤務希望','翌月などの希望をカレンダーで入力（締切までは何度でも直せる）'],
-    ['🏭 メーカー','📚 資料の中。メーカー担当者の電話・メールを検索して、押すだけでコピー'],
-    ['🖨 印刷','連絡表の上のボタン。紙はいつもライト表示・標準の文字サイズで出ます']
-  ]);
-
-  /* ---------- 自分のこと ---------- */
-  S += sec('my','👤 自分のこと');
-  S += tbl(['やりたいこと','やり方'],[
-    ['表示名を変える','右上の名前 → 名前を入れて「保存」'],
-    ['パスワードを変える','右上の名前 →「🔑 パスワードを変更する」→ 今のパスワードと新しいパスワード'],
-    ['今のパスワードを忘れた','同じ画面の「再設定メールを自分に送る」か、ログイン画面の「パスワードを忘れた方はこちら」'],
-    ['文字を大きくしたい','上のバーの 🔠 を押すたびに 小→標準→大→特大'],
-    ['画面を暗くしたい','上のバーの ☀️ を押すたびに ライト→ダーク→端末に合わせる'],
-    ['自分の担当を見たい','📊 担当表 →「マイ担当」']
-  ]);
-
-  /* ---------- 困ったとき ---------- */
-  S += sec('faq','❓ 困ったとき');
-  S += tbl(['こんなとき','こうする'],[
-    ['ログインできない','メールとパスワード（大文字・小文字）を確認。忘れたら「パスワードを忘れた方はこちら」。それでもだめなら管理者へ'],
-    ['「利用停止になっています」と出る','管理者に連絡してください'],
-    ['画面の上に「オフライン」の帯が出ている','電波が戻れば自動で送られます。そのまま入力して大丈夫です'],
-    ['「新しいバージョンがあります」と出て保存できない','画面を再読み込みしてください（古い画面のまま保存して記録を消さないための安全装置です）'],
-    ['他の人の入力が反映されない','数秒待つか、再読み込み'],
-    ['文字や枠が見切れる','🔠 で文字サイズを標準に戻す'],
-    ['間違えて動かした・消した','お知らせの「取り消す」。消えたときは管理者がバックアップから戻せます']
-  ]);
-
-  /* ---------- 守ること ---------- */
-  S += sec('rule','🛡 守ること');
-  S += ok('患者さんが特定できる情報（氏名・ID・生年月日・病室と組み合わせた情報など）は、申し送り・備考・掲示板・タスクのどこにも書かない');
-  S += ok('写真を付けるときは、名札・リストバンド・画面の患者情報が写っていないか確認する');
-  S += ok('共有の端末では使い終わったらログアウトする。パスワードは人に教えない');
-  S += tip('分からないことや「こうなると便利」という意見は、📢 掲示板の「依頼」で気軽に書いてください。');
+  function one(n, b, s){ return '<div class="gd2-one"><div class="gd2-n">'+n+'</div><div><b>'+b+'</b><span>'+s+'</span></div></div>'; }
+  var S = SS + '<div class="gd2">';
+  S += '<div class="gd2-hero"><h3>はじめての人は、この3つだけ</h3><div class="gd2-three">'
+    + one(1,'トップのタイルから開く','使う機能は全部トップか「すべての機能」にあります')
+    + one(2,'帰る前に「残り0」','連絡表の下のバーで、やり残しが分かります')
+    + one(3,'迷ったら 🔍 で聞く','決まりや過去の記録をふだんの言葉でさがせます')
+    + '</div></div>';
+  S += '<div class="gd2-bar"><div class="gd2-lbl">やりたいことから探す</div>'
+    + '<input class="gd2-q-in" type="search" placeholder="このページの中を絞り込む" oninput="guideFilter(this.value)" aria-label="使い方を絞り込む"></div>';
+  S += '<div class="gd2-grid">' + GD_CARDS.map(function(c){
+    var st = c.steps.filter(function(x){ return x !== '@brk' || featOn('brk'); }).map(function(x){
+      return x === '@brk' ? '担当者の下の ☕ を押すと、休憩に入った時刻が残ります' : x;
+    });
+    return '<details class="gd2-c hc-'+c.c+'" ontoggle="guideOpen(this)">'
+      + '<summary><span class="gd2-ic">'+homeIcon(c.i, 19)+'</span><span class="gd2-tt"><b>'+escH(c.t)+'</b><span>'+escH(c.s)+'</span></span>'
+      + '<span class="gd2-chev">'+ico('chevron-right', 16)+'</span></summary>'
+      + '<ol class="gd2-st">' + st.map(function(x){ return '<li>'+escH(x)+'</li>'; }).join('') + '</ol></details>';
+  }).join('') + '</div>';
+  S += '<div id="gd2-none" style="display:none;font-size:12.5px;color:var(--txt3);margin:-14px 0 20px">見つかりません。🔍 のナレッジでも聞いてみてください。</div>';
+  S += '<div class="gd2-h">困ったとき</div><div class="gd2-faq">' + GD_FAQ.map(function(q){
+    return '<details class="gd2-q"><summary>'+escH(q[0])+'</summary><div>'+escH(q[1])+'</div></details>';
+  }).join('') + '</div>';
+  S += '<div class="gd2-rule"><b>' + ico('alert-triangle', 15) + ' 守ること</b><ul>'
+    + '<li>患者さんが特定できること（氏名・ID・生年月日など）は、どこにも書かない</li>'
+    + '<li>写真を付けるときは、名札・リストバンド・画面の患者情報が写っていないか確かめる</li>'
+    + '<li>共有の端末は使い終わったらログアウト。パスワードは人に教えない</li></ul></div>';
+  S += '<div class="gd2-foot"><span>'+escH(APP_VERSION)+'</span>'
+    + '<button type="button" onclick="swTab(\'chglog\')">新しくなった点（変更履歴）</button>'
+    + '<button type="button" onclick="swTab(\'feedback\')">こうしてほしい（改善要望）</button></div>';
   S += '</div>';
   el.innerHTML = S;
 }
@@ -34111,6 +34079,7 @@ var HOME_ICONS = {
   'heart': '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/>',
   'eye': '<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
   'search': '<path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>',
+  'chevron-right': '<path d="M9 6l6 6l-6 6"/>',
   'chart-line': '<path d="M4 19l16 0"/><path d="M4 15l4 -6l4 2l4 -5l4 4"/>',
   'building-factory': '<path d="M4 21c1.147 -4.02 1.983 -8.027 2 -12h6c.017 3.973 .853 7.98 2 12"/><path d="M12.5 13h4.5c.025 2.612 .894 5.296 2 8"/><path d="M9 5a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1"/><path d="M3 21l19 0"/>',
   'target': '<path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12 12m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/>',
