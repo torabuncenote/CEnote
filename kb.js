@@ -765,7 +765,8 @@ function kbRecHTML() {
   var rec = KB.rec || [], n = KB.recN || KB_REC_SHOW;
   var h = '<div class="kb-sec" id="kb-rec">連絡表の記録（担当・術式・申し送り・OC）' + (rec.length >= 100 ? '　新しい100日' : '　' + rec.length + '日') + '</div>';
   rec.slice(0, n).forEach(function(x) {
-    h += '<button type="button" class="kb-rec" onclick="kbOpenDay(\'' + kbEsc(x.ds) + '\')"><span class="kb-rec-d">' + kbEsc(x.ds.replace(/-/g, '/')) + '</span>' +
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.ds)) return; /* 日付の形以外は出さない（属性に入れるため） */
+    h += '<button type="button" class="kb-rec" data-ds="' + x.ds + '" onclick="kbOpenDay(this.dataset.ds)"><span class="kb-rec-d">' + kbEsc(x.ds.replace(/-/g, '/')) + '</span>' +
       x.snippets.slice(0, 3).map(function(t) { return '<span class="kb-rec-s">' + kbMark(t, KB.q) + '</span>'; }).join('') +
       (x.snippets.length > 3 ? '<span class="kb-rec-s" style="color:var(--txt3)">ほか' + (x.snippets.length - 3) + '件</span>' : '') + '</button>';
   });
@@ -775,7 +776,7 @@ function kbRecHTML() {
 }
 function kbRecJump() { var e = document.getElementById('kb-rec'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
 function kbOpenDay(ds) {
-  if (!D.pages[ds]) { toast('この日の連絡表は削除されたようです', 'warn'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ds)) || !D.pages[ds]) { toast('この日の連絡表は削除されたようです', 'warn'); return; }
   swTab('cal'); openPage(ds);
 }
 function kbCardHTML(hit, i) {
