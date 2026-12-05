@@ -439,6 +439,9 @@ var KB = {
   sem: 'off', semDone: 0, semTotal: 0, semErr: '', remoteOk: null,
   q: '', res: null, ai: null, aiBusy: false, worker: null, wq: {}, wid: 0, ctx: null, syncTimer: null
 };
+/* ネットにつながっていない・災害モードのときは Firebase を待たない（once() は回線が戻るまで返らないため） */
+function kbNetDown() { return (typeof _offlineMode !== 'undefined' && _offlineMode) || (typeof navigator !== 'undefined' && navigator.onLine === false); }
+function kbTimeout(p, ms, val) { return Promise.race([p, new Promise(function(res) { setTimeout(function() { res(val); }, ms); })]); }
 function kbIsLocal() { return (typeof roboIsLocal === 'function') ? roboIsLocal() : true; }
 function kbAiUrl() {
   /* 試し用の上書き（端末ごと）。ログインの証明を送る先になるので、Cloudflare Workers の住所だけ・管理者とデベロッパだけ受け付ける */
@@ -448,11 +451,20 @@ function kbAiUrl() {
   } catch (e) {}
   return KB_AI_URL;
 }
-function kbAiAvail() { return kbIsLocal() || !!kbAiUrl(); }
+function kbAiAvail() { return !(typeof _offlineMode !== 'undefined' && _offlineMode) && (kbIsLocal() || !!kbAiUrl()); }
 
+/* --- ログアウトしたら（index.html から）：前の人の検索結果・AIの答え・名簿を残さない --- */
+function kbReset() {
+  KB.q = ''; KB.res = null; KB.ai = null; KB.rec = null; KB.ctx = null;
+  KB.imgs = {}; KB.imgsLoaded = false; KB.dirty = true; KB.docs = null; KB.ix = null;
+  var root = document.getElementById('kb-root');
+  if (root) { root._built = false; root.innerHTML = ''; }
+  kbModalClose();
+}
 /* --- データが届いたら（index.html のリスナーから） --- */
 function kbOnData() {
   KB.dirty = true;
+  KB.ctx = null;   /* 職員・メーカーの名前が増えたら伏せ字の名簿も作り直す（次に送るときに作る） */
   if (KB.sem === 'ready' || KB.sem === 'building') {
     clearTimeout(KB.syncTimer);
     KB.syncTimer = setTimeout(function() { kbEnsureIndex(); kbFillVecs(); }, 5000);
@@ -472,29 +484,32 @@ function kbLoadImgs() {
     try { KB.imgs = JSON.parse(localStorage.getItem('ce2_kbimg_pv') || '{}') || {}; } catch (e) { KB.imgs = {}; }
     KB.imgsLoaded = true; KB.dirty = true; return Promise.resolve();
   }
-  return fbDB.ref('/kb/img').once('value').then(function(s) { KB.imgs = s.val() || {}; })
-    .catch(function() { KB.imgs = {}; })
-    .then(function() { KB.imgsLoaded = true; KB.dirty = true; });
+  if (kbNetDown() || !fbDB) return Promise.resolve();   /* 読めないときは写真の文字なしで探す（次の検索でまた試す） */
+  return kbTimeout(fbDB.ref('/kb/img').once('value').then(function(s) { return { v: s.val() || {} }; }, function() { return { v: {} }; }), 4000, null)
+    .then(function(r) { if (!r) return; KB.imgs = r.v; KB.imgsLoaded = true; KB.dirty = true; });
 }
 
 /* --- 端末に置く数値（IndexedDB cenote-kb） --- */
 function kbIdb() {
   if (KB._idb) return KB._idb;
-  KB._idb = new Promise(function(res) {
+  /* 端末の保存場所が使えない（プライベートブラウズなど）・返事が無いときは、保存せずに進める */
+  KB._idb = kbTimeout(new Promise(function(res) {
     try {
       var r = indexedDB.open('cenote-kb', 1);
       r.onupgradeneeded = function() { r.result.createObjectStore('vec'); };
       r.onsuccess = function() { res(r.result); };
       r.onerror = function() { res(null); };
+      r.onblocked = function() { res(null); };
     } catch (e) { res(null); }
-  });
+  }), 3000, null);
   return KB._idb;
 }
 function kbIdbAll() {
   return kbIdb().then(function(db) {
     if (!db) return {};
     return new Promise(function(res) {
-      var out = {}, tx = db.transaction('vec', 'readonly'), st = tx.objectStore('vec'), rq = st.openCursor();
+      var out = {}, tx, st, rq;
+      try { tx = db.transaction('vec', 'readonly'); st = tx.objectStore('vec'); rq = st.openCursor(); } catch (e) { res(out); return; }
       rq.onsuccess = function() { var c = rq.result; if (c) { out[c.key] = c.value; c.continue(); } else res(out); };
       rq.onerror = function() { res(out); };
     });
@@ -504,8 +519,8 @@ function kbIdbPut(obj) {
   return kbIdb().then(function(db) {
     if (!db) return;
     return new Promise(function(res) {
-      var tx = db.transaction('vec', 'readwrite'), st = tx.objectStore('vec');
-      Object.keys(obj).forEach(function(k) { st.put(obj[k], k); });
+      var tx, st;
+      try { tx = db.transaction('vec', 'readwrite'); st = tx.objectStore('vec'); Object.keys(obj).forEach(function(k) { st.put(obj[k], k); }); } catch (e) { res(); return; }
       tx.oncomplete = res; tx.onerror = res;
     });
   });
@@ -571,7 +586,9 @@ function kbSemStart() {
     var since = (all.__since && all.__since.ts) || 0;
     Object.keys(all).forEach(function(k) { if (k !== '__since') KB.vecs[k] = { h: all[k].h, f: kbDequant(all[k]) }; });
     if (kbIsLocal() || !fbDB) return;
-    return fbDB.ref('/kb/vec').orderByChild('ts').startAt(since + 1).once('value').then(function(s) {
+    if (kbNetDown()) { KB.remoteOk = false; return; }
+    return kbTimeout(fbDB.ref('/kb/vec').orderByChild('ts').startAt(since + 1).once('value'), 15000, null).then(function(s) {
+      if (!s) { KB.remoteOk = false; return; }   /* 時間切れ：手元の数値だけで進め、この画面ではサーバーに書かない */
       var v = s.val() || {}, put = {}, mx = since;
       Object.keys(v).forEach(function(k) {
         var o = v[k]; if (!o || !o.v) return;
@@ -603,7 +620,7 @@ function kbFillVecs() {
     var keys = Object.keys(pending);
     if (!keys.length || (!force && keys.length < 40)) return Promise.resolve();
     var upd = pending; pending = {};
-    if (kbIsLocal() || KB.remoteOk === false || !fbDB) return Promise.resolve();
+    if (kbIsLocal() || KB.remoteOk === false || !fbDB || kbNetDown()) return Promise.resolve();
     var ts = firebase.database.ServerValue.TIMESTAMP;
     Object.keys(upd).forEach(function(k) { upd[k].ts = ts; });
     return fbDB.ref('/kb/vec').update(upd).catch(function() { KB.remoteOk = false; });
@@ -862,7 +879,7 @@ function kbJumpMemo(d) {
   });
   if (!found) { toast('この申し送りは見つかりませんでした（削除された可能性があります）', 'warn'); return; }
   ds = found;
-  if (typeof _viewMode !== 'undefined' && _viewMode !== want && typeof setViewMode === 'function') setViewMode(want);
+  if (typeof _viewMode !== 'undefined' && _viewMode !== want && typeof setViewMode === 'function') { setViewMode(want); toast((want === 'hd' ? 'HD' : 'CE') + 'の申し送りなので、' + (want === 'hd' ? 'HD' : 'CE') + 'モードに切り替えました', 'ok', 4000); }
   swTab('cal'); openPage(ds);
   setTimeout(function() {
     if (document.getElementById('memo-post-' + key)) dashJump('#memo-post-' + key);
@@ -900,6 +917,9 @@ function kbAiErrMsg(e) {
   if (e.code === 'quota' || e.status === 429) return 'AIが混み合っています。少し待ってからもう一度探してください';
   if (e.code === 'denied' || e.status === 401 || e.status === 403) return 'AIを使う許可を確認できませんでした。ログインし直してください';
   if (e.name === 'AbortError') return 'AIの返事が遅いため打ち切りました';
+  if (e.code === 'too_large' || e.code === 'bad_image' || e.code === 'bad_images') return '写真が大きすぎるか、使えない形式です（JPEG・PNG・WebP、1枚およそ500KBまで・4枚まで）';
+  if (e.code === 'not_ready') return 'AIの受付が準備中です。管理者に知らせてください';
+  if (!navigator.onLine) return 'ネットにつながっていないため、AIは使えません。下の記録をご覧ください';
   return 'AIのまとめを作れませんでした（' + (e.message || e) + '）';
 }
 /* 送る根拠の患者情報の確認。伏せ字の後の文で見て、赤が1つでもあれば（氏名も含む）その記録の本文は送らない。
@@ -926,7 +946,8 @@ function kbAsk(q) {
     return;
   }
   if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
-  var hits = KB.res.hits, payload = kbAskPayload(q, hits, KB.ctx, kbPhiBad);
+  var ctx = KB.ctx;   /* 戻すときも同じ名簿を使う（返事を待つ間に名簿が作り直されても、番号がずれないように） */
+  var hits = KB.res.hits, payload = kbAskPayload(q, hits, ctx, kbPhiBad);
   aiEl.innerHTML = '<div class="kb-ai"><div class="kb-ai-h">' + (typeof ico === 'function' ? ico('message-circle', 14) : '') + ' AIのまとめ</div><div class="kb-ai-b" style="color:var(--txt3)">まとめています…</div></div>';
   if (typeof usageHit === 'function') usageHit('kb_ai');
   var p = kbIsLocal() ? kbAiMock(payload) : kbPost('/ask', payload);
@@ -934,7 +955,7 @@ function kbAsk(q) {
     if (KB.q !== q) return;
     var ok = kbCheckAnswer(res, payload.docs.length);
     if (!ok) { aiEl.innerHTML = '<div class="kb-note">AIの答えに根拠が付いていなかったため表示しません。下の記録をご覧ください。</div>'; return; }
-    ok.answer = kbUnmask(KB.ctx, ok.answer);
+    ok.answer = kbUnmask(ctx, ok.answer);
     KB.ai = ok;
     kbRenderAi();
     kbRenderResults();
@@ -1034,7 +1055,8 @@ function kbOcrSave() {
   var ta = document.getElementById('kb-ocr-t'); if (!ta) return;
   var t = ta.value.trim().slice(0, 4000), id = KB.ocrId;
   if (!t) { toast('文字が空です', 'warn'); return; }
-  if (typeof detectPHI === 'function' && phiHasBlock(detectPHI(t))) { toast('患者さんの情報らしき文字があるため保存できません。その部分を消してください', 'warn', 6000); return; }
+  if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
+  if (kbPhiBad(kbMask(KB.ctx, t))) { toast('患者さんの情報らしき文字があるため保存できません。その部分を消してください', 'warn', 6000); return; }
   var rec = { t: t, ts: Date.now(), uid: currentUser ? currentUser.uid : '' };
   function done() { KB.imgs[id] = rec; KB.dirty = true; kbModalClose(); toast('写真の文字を保存しました', 'ok'); if (typeof writeLog === 'function') writeLog('写真の書き起こし', '掲示板の投稿の写真を文字にした'); kbOnData(); }
   if (kbIsLocal()) {
