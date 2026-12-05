@@ -13,7 +13,7 @@
 var KB_TF_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 var KB_MODEL = 'ruri-v3-30m';         /* models/ruri-v3-30m/ に同梱（名古屋大の日本語の文の意味を数値にするモデル） */
 var KB_VEC_VER = 'r3q1';              /* 数値化のやり方を変えたら上げる（保存済みの数値を作り直させる） */
-var KB_AI_URL = '';                   /* 中継役（worker/）のURL。空ならAIの回答は出さない。公開後に入れる */
+var KB_AI_URL = 'https://cenote-kb.cenote-kb-lbgo7.workers.dev';   /* AIの受付（worker/。Cloudflare Workers）。空にするとAIの部分を出さない */
 var KB_SEM_MARGIN = 0.12;   /* 意味の近さ：一番近いものからこれ以上離れたら候補から外す */
 /* 重みは tools/kb-eval.mjs（20問＋言い換え6問）で決めた（2026-12-06）。変えたら測り直す */
 var KB_SEM_W = 2;     /* 意味の近さの重み（文字の一致を1として） */
