@@ -78,7 +78,7 @@ for (const Q of set) {
   const found = Q.expect.map(e => shown.find(s => s.id && s.id.endsWith(e))).filter(Boolean);
   const best = found.length ? Math.min(...found.map(f => f.rank)) : null;
   if (best) { if (Q.para) paraHit++; else hit++; }
-  if (weak && !Q.para) falseWeak++;
+  if (weak) falseWeak++;
   let extra = '';
   if (Q.expect.length > 1) extra += ` 網羅 ${found.length}/${Q.expect.length}`;
   if (Q.newest) {

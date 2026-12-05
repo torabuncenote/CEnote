@@ -194,7 +194,10 @@ function kbMissingTerms(ix, q) {
     if (ix.corpus.indexOf(w) !== -1) return;
     /* 言い換え表の仲間（在宅酸素→HOT など）が記録にあれば「無い」とは言わない */
     var syn = KB_SYN.filter(function(g) { return g.indexOf(w) !== -1; })[0];
-    if (syn && syn.some(function(x) { return ix.corpus.indexOf(x) !== -1; })) return;
+    if (syn && syn.some(function(x) {
+      /* 部分一致ではなく索引の語で見る（「bi」「va」のような短い語が別の言葉の一部に当たらないように） */
+      var ts = kbTokens(x); return ts.length > 0 && ts.every(function(t) { return ix.df[t]; });
+    })) return;
     out.push(w);
   });
   return out;
@@ -251,13 +254,14 @@ function kbRank(ix, q, qv, vecs, now) {
   out.sort(function(a, b) { return b.score - a.score; });
   /* 根拠が足りるかの目安：意味の近さが全体の中でどれだけ飛び抜けているか（z）と、文字の一致の強さ */
   var semZ = null;
-  if (semAll.length > 5 && out.length && out[0].sem != null) {
+  /* 混ぜ方（重み）に左右されないよう、意味は意味だけの1位、文字は文字だけの1位で測る */
+  if (semAll.length > 5 && semList.length) {
     var mean = semAll.reduce(function(s, x) { return s + x; }, 0) / semAll.length;
     var sd = Math.sqrt(semAll.reduce(function(s, x) { return s + (x - mean) * (x - mean); }, 0) / semAll.length) || 1;
-    semZ = (Math.max.apply(null, out.slice(0, 3).map(function(h) { return h.sem == null ? -1 : h.sem; })) - mean) / sd;
+    semZ = (sem[semList[0]] - mean) / sd;
   }
   var qMax = Object.keys(qw).reduce(function(s, t) { return s + qw[t] * kbIdf(ix, t); }, 0) || 1;
-  var bmCover = out.length ? Math.min(1, Math.max.apply(null, out.slice(0, 3).map(function(h) { return h.bm; })) / (qMax * 2.2)) : 0;
+  var bmCover = bmList.length ? Math.min(1, bm[bmList[0]] / (qMax * 2.2)) : 0;
   return { hits: kbDedup(out), semZ: semZ, bmCover: bmCover, missing: kbMissingTerms(ix, q), qw: qw };
 }
 /* 本文がほとんど同じもの（Excel取り込みと投稿し直しなど）は1件にまとめ、新しい方を残す */
@@ -285,8 +289,9 @@ function kbJaccard(a, b) {
 /* 根拠が足りないか。意味検索がある：飛び抜けておらず文字の一致も弱い。意味検索がない：文字の一致が弱い */
 function kbWeak(r) {
   if (!r.hits.length) return true;
-  /* しきい値は評価セット20問（tools/kb-eval.mjs）で決めた。正解のある18問は 意味z 2.48以上か文字0.22以上、
-     記録の無い「停電の透析室」は z 2.59・文字0.12。問いが増えたら測り直すこと */
+  /* 目安にすぎない（2026-12-06 の評価：正解のある24問は 意味z 2.82〜6.37、記録の無い「停電の透析室」は z 3.78 で
+     数値だけでは見分けられない）。ここで止めるのは明らかに遠いものだけにし、「記録なし」の判断は AI の答え（none）に任せる。
+     しきい値を上げると正解のある問いまで「ぴったりの記録なし」と出るので上げないこと */
   if (r.semZ != null) return r.semZ < 2.7 && r.bmCover < 0.2;
   return r.bmCover < 0.08;
 }
