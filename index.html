@@ -1779,7 +1779,7 @@ body.has-psgb{--psgb-h:36px}
 .mp-replies{margin-top:8px;padding-left:10px;border-left:2px solid var(--ac);border-radius:0}
 .mp-reply{padding:5px 0;border-bottom:1px solid var(--bdr);font-size:12px}
 .usage-wrap{margin:0 0 10px;font-size:12px}.usage-wrap summary{cursor:pointer;font-weight:700;margin-bottom:6px}
-.usage-tbl{border-collapse:collapse;width:100%;max-width:420px}.usage-tbl th,.usage-tbl td{border-bottom:1px solid var(--bdr);padding:3px 6px;text-align:right}.usage-tbl th:first-child,.usage-tbl td:first-child{text-align:left}
+.usage-tbl{border-collapse:collapse;width:100%;max-width:420px}.usage-tbl th,.usage-tbl td{border-bottom:1px solid var(--bdr);padding:3px 6px;text-align:right}.usage-tbl th:first-child,.usage-tbl td:first-child{text-align:left}.usage-nt{display:block;font-size:10.5px;color:var(--txt3);line-height:1.3}
 .ed-mark{font-size:10px;color:var(--txt3);margin-left:4px;font-weight:400}
 .rep-ed{background:none;border:none;color:var(--txt3);cursor:pointer;padding:0 4px;font-size:11px;font-family:inherit}
 .rep-ed:hover{color:var(--ac)}
@@ -6772,11 +6772,14 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/06-192';
+var APP_VERSION = 'Ver.2026/12/06-193';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/06-193', date:'2026-12-06', title:'使用回数の表を日本語の名前にしました', items:[
+    { t:'imp', admin:true, d:'ログ画面の「機能の使用回数」で、assign・shiftreq のような記号ではなく「担当表（入口）」「勤務希望」のような画面の名前と、何を数えているかの一言を出すようにしました。' }
+  ]},
   { ver:'Ver.2026/12/06-192', date:'2026-12-06', title:'機能の使用回数が記録されていなかったのを直しました', items:[
     { t:'fix', admin:true, d:'機能の使用回数（ログ画面の上）が、11/29から1件も記録されていなかったのを直しました。職員が数を読めない設定だったため、足す処理が毎回失敗していました。今日から数え始めます。失敗したときはエラー記録に残すようにしました。' }
   ]},
@@ -10997,12 +11000,50 @@ function usageHit(id) {
     }, false);
   } catch (e) {}
 }
-var USAGE_LABELS = { page:'連絡表（日ページ）', board:'掲示板', sched:'タイムライン', tablet:'タブレット貸出', assign_at:'担当表', assign_my:'マイ担当', assign_perf:'実績', assign_fair:'CE公平性', assign_hdfair:'HD公平性', assign_honin:'本院の勤務', sum_ops:'CE集計', sum_oc:'OC集計', sum_hd:'HD集計', cal:'カレンダー', home:'トップ', allfeat:'すべての機能', mypref:'設定', dreq:'担当の希望', chglog:'変更履歴', guide:'使い方' };
+/* 記録のid → [画面の名前, 何を数えているか]。ログ画面の表はこれで出す（id のままだと assign・shiftreq など意味が分からないため、2026-12-06 本人）。
+   画面を足して usageHit に新しいidが来るようになったら、ここにも足すこと（無いidは「名前の無い画面」と出る） */
+var USAGE_LABELS = {
+  page:['連絡表','日ページを開いた回数'],
+  home:['トップ','トップページを開いた回数'],
+  allfeat:['すべての機能','機能の一覧を開いた回数'],
+  mypref:['設定','⚙ 設定を開いた回数'],
+  cal:['カレンダー','カレンダーを開いた回数'],
+  assign:['担当表（入口）','「勤務・担当」の担当表を開いた回数'],
+  assign_at:['担当表 › 月の担当表','担当表の中の「担当表」'],
+  assign_my:['担当表 › マイ担当','自分の1か月の担当'],
+  assign_perf:['担当表 › 実績','実績と教育の到達度'],
+  assign_fair:['担当表 › CE公平性','管理者だけの画面'],
+  assign_hdfair:['担当表 › HD公平性','管理者だけの画面'],
+  assign_honin:['担当表 › 本院','本院の勤務・ヘルプへの説明'],
+  shiftreq:['勤務希望','翌月などの勤務希望の入力'],
+  dreq:['担当の希望','「この日はこの担当に」の希望'],
+  sum:['集計（入口）','集計を開いた回数'],
+  sum_ops:['集計 › CE集計','オペ・カテ・6MW・PSG'],
+  sum_oc:['集計 › OC集計','オンコールの対応'],
+  sum_hd:['集計 › HD集計','血液浄化の件数'],
+  task:['タスク','仕事の割り振りと自分のメモ'],
+  supreq:['物品請求','請求・発注・受け取り'],
+  board:['掲示板','掲示板を開いた回数'],
+  tablet:['タブレット貸出','貸出・返却の画面を開いた回数'],
+  kb:['ナレッジ','ナレッジの画面を開いた回数'],
+  kb_q:['ナレッジ › 検索','実際に探した回数'],
+  kb_ai:['ナレッジ › AIのまとめ','AIのまとめを作った回数'],
+  makers:['メーカー連絡先','担当者の電話・メール'],
+  guide:['使い方','ヘルプの使い方'],
+  chglog:['変更履歴','ヘルプの変更履歴'],
+  feedback:['改善要望','ヘルプの改善要望'],
+  sched:['タイムライン（廃止）','11/30に撤去した画面。それ以前の分'],
+  master:['マスタ','各種マスタの編集'],
+  logs:['ログ','操作ログ'],
+  spec:['管理資料 › 仕様書',''], manual:['管理資料 › マニュアル',''], adminm:['管理資料 › セキュリティ管理',''],
+  dev:['管理資料 › 引き継ぎ',''], regs:['管理資料 › 法令・GL','']
+};
 function usageLabel(id) {
-  if (USAGE_LABELS[id]) return USAGE_LABELS[id];
+  if (USAGE_LABELS[id]) return USAGE_LABELS[id][0];
   var f = (typeof HOME_FEATS !== 'undefined') ? HOME_FEATS.filter(function(x){ return x.id === id || x.tab === id; })[0] : null;
-  return f ? f.n : id;
+  return f ? f.n : '名前の無い画面（' + id + '）';
 }
+function usageNote(id) { return USAGE_LABELS[id] ? USAGE_LABELS[id][1] : ''; }
 function loadUsage() {
   var box = document.getElementById('usage-box'); if (!box || !FB_ON || !fbDB) return;
   var d = new Date(), m0 = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
@@ -11014,7 +11055,7 @@ function loadUsage() {
     var h = '<details class="usage-wrap" open><summary>' + ico('chart-bar', 14) + ' 機能の使用回数（職員が画面を開いた回数。管理者・デベロッパは数えない）</summary>';
     if (!ids.length) h += '<div class="pool-empty">まだ記録がありません（2026-11-29 から数えています）</div>';
     else h += '<table class="usage-tbl"><tr><th>機能</th><th>' + m0.slice(5) + '月</th><th>' + m1.slice(5) + '月</th></tr>'
-      + ids.map(function(id){ return '<tr><td>' + escH(usageLabel(id)) + '</td><td>' + (+a[id] || 0) + '</td><td>' + (+b[id] || 0) + '</td></tr>'; }).join('') + '</table>';
+      + ids.map(function(id){ var nt = usageNote(id); return '<tr><td>' + escH(usageLabel(id)) + (nt ? '<span class="usage-nt">' + escH(nt) + '</span>' : '') + '</td><td>' + (+a[id] || 0) + '</td><td>' + (+b[id] || 0) + '</td></tr>'; }).join('') + '</table>';
     box.innerHTML = h + '</details>';
   }).catch(function(e){ box.innerHTML = '<div class="pool-empty">使用回数を読めませんでした（' + escH(e && (e.code || e.message) || '') + '）</div>'; });
 }
