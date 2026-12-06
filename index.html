@@ -1778,7 +1778,7 @@ body.has-psgb{--psgb-h:36px}
 /* 申し送りの返信スレッド（掲示板の .brd-replies と同じ「左の縦線で入れ子」表現） */
 .mp-replies{margin-top:8px;padding-left:10px;border-left:2px solid var(--ac);border-radius:0}
 .mp-reply{padding:5px 0;border-bottom:1px solid var(--bdr);font-size:12px}
-.usage-wrap{margin:0 0 10px;font-size:12px}.usage-wrap summary{cursor:pointer;font-weight:700;margin-bottom:6px}
+
 .usage-tbl{border-collapse:collapse;width:100%;max-width:420px}.usage-tbl th,.usage-tbl td{border-bottom:1px solid var(--bdr);padding:3px 6px;text-align:right}.usage-tbl th:first-child,.usage-tbl td:first-child{text-align:left}.usage-nt{display:block;font-size:10.5px;color:var(--txt3);line-height:1.3}
 .ed-mark{font-size:10px;color:var(--txt3);margin-left:4px;font-weight:400}
 .rep-ed{background:none;border:none;color:var(--txt3);cursor:pointer;padding:0 4px;font-size:11px;font-family:inherit}
@@ -3149,7 +3149,6 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
           <div class="pt"><span class="hm-sic" data-ic="clipboard-list"></span>操作ログ</div>
           <button class="btn btn-g btn-sm" onclick="loadLogs()"><span class="hm-sic" data-ic="refresh"></span>更新</button>
         </div>
-        <div id="usage-box"></div>
         <div id="log-views" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
         <div class="log-ctrl">
           <input type="text" id="log-filter" class="log-filter" placeholder="🔍 絞り込み（ユーザー・操作・内容）" oninput="renderLogList()">
@@ -6772,11 +6771,14 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/06-193';
+var APP_VERSION = 'Ver.2026/12/06-194';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/06-194', date:'2026-12-06', title:'使用回数をデベロッパの開発パネルへ移しました', items:[
+    { t:'imp', admin:true, d:'機能の使用回数を、ログ画面の上からデベロッパの開発パネルへ移しました（「読み込む」を押すと今月と先月の回数が出ます）。' }
+  ]},
   { ver:'Ver.2026/12/06-193', date:'2026-12-06', title:'使用回数の表を日本語の名前にしました', items:[
     { t:'imp', admin:true, d:'ログ画面の「機能の使用回数」で、assign・shiftreq のような記号ではなく「担当表（入口）」「勤務希望」のような画面の名前と、何を数えているかの一言を出すようにしました。' }
   ]},
@@ -11044,23 +11046,26 @@ function usageLabel(id) {
   return f ? f.n : '名前の無い画面（' + id + '）';
 }
 function usageNote(id) { return USAGE_LABELS[id] ? USAGE_LABELS[id][1] : ''; }
-function loadUsage() {
-  var box = document.getElementById('usage-box'); if (!box || !FB_ON || !fbDB) return;
+/* 使用回数の表示はデベロッパだけ（2026-12-06 本人）。開発パネルの「読み込む」から。以前はログ画面の上に出していた */
+var _usageView = null; /* null＝まだ読んでいない／'loading'／{err}／表のHTML */
+function devLoadUsage() {
+  if (!isDev) return;
+  if (!FB_ON || !fbDB || (currentUser && currentUser.uid === 'preview')) { _usageView = { err:'プレビューでは本番の使用回数を読みません' }; renderDevPanel(); return; }
   var d = new Date(), m0 = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   d.setDate(1); d.setMonth(d.getMonth() - 1); var m1 = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  box.innerHTML = '<div class="pool-empty">使用回数を読み込み中...</div>';
+  _usageView = 'loading'; renderDevPanel();
   Promise.all([fbDB.ref('/usage/' + m0).once('value'), fbDB.ref('/usage/' + m1).once('value')]).then(function(r){
-    var a = r[0].val() || {}, b = r[1].val() || {}, ids = Object.keys(Object.assign({}, a, b));
-    ids.sort(function(x, y){ return ((+a[y] || 0) - (+a[x] || 0)) || ((+b[y] || 0) - (+b[x] || 0)); });
-    var h = '<details class="usage-wrap" open><summary>' + ico('chart-bar', 14) + ' 機能の使用回数（職員が画面を開いた回数。管理者・デベロッパは数えない）</summary>';
-    if (!ids.length) h += '<div class="pool-empty">まだ記録がありません（2026-11-29 から数えています）</div>';
-    else h += '<table class="usage-tbl"><tr><th>機能</th><th>' + m0.slice(5) + '月</th><th>' + m1.slice(5) + '月</th></tr>'
-      + ids.map(function(id){ var nt = usageNote(id); return '<tr><td>' + escH(usageLabel(id)) + (nt ? '<span class="usage-nt">' + escH(nt) + '</span>' : '') + '</td><td>' + (+a[id] || 0) + '</td><td>' + (+b[id] || 0) + '</td></tr>'; }).join('') + '</table>';
-    box.innerHTML = h + '</details>';
-  }).catch(function(e){ box.innerHTML = '<div class="pool-empty">使用回数を読めませんでした（' + escH(e && (e.code || e.message) || '') + '）</div>'; });
+    _usageView = usageTableHTML(r[0].val() || {}, r[1].val() || {}, m0, m1); renderDevPanel();
+  }).catch(function(e){ _usageView = { err:'使用回数を読めませんでした（' + (e && (e.code || e.message) || '') + '）' }; renderDevPanel(); });
+}
+function usageTableHTML(a, b, m0, m1) {
+  var ids = Object.keys(Object.assign({}, a, b));
+  ids.sort(function(x, y){ return ((+a[y] || 0) - (+a[x] || 0)) || ((+b[y] || 0) - (+b[x] || 0)); });
+  if (!ids.length) return '<div class="fb-opt">まだ記録がありません（2026-12-06 から数えています）</div>';
+  return '<table class="usage-tbl"><tr><th>機能</th><th>' + m0.slice(5) + '月</th><th>' + m1.slice(5) + '月</th></tr>'
+    + ids.map(function(id){ var nt = usageNote(id); return '<tr><td>' + escH(usageLabel(id)) + (nt ? '<span class="usage-nt">' + escH(nt) + '</span>' : '') + '</td><td>' + (+a[id] || 0) + '</td><td>' + (+b[id] || 0) + '</td></tr>'; }).join('') + '</table>';
 }
 function loadLogs() {
-  loadUsage();
   if (!FB_ON || !fbDB) return;
   var el = document.getElementById('log-list');
   if (!el) return;
@@ -33836,6 +33841,11 @@ function renderDevPanel() {
        : _errRemote === 'loading' ? '<div class="fb-opt">読み込み中…</div>'
        : typeof _errRemote === 'string' ? '<div class="fb-opt" style="color:var(--rd)">' + escH(_errRemote) + '</div>'
        : devErrRowsHTML(_errRemote, true)) + '</div>';
+  h += '<div class="devp-sec"><div class="devp-h">機能の使用回数（職員が画面を開いた回数。管理者・デベロッパは数えない）<button class="btn btn-g btn-sm" style="margin-left:8px" onclick="devLoadUsage()">' + ico('refresh', 14) + ' 読み込む</button></div>'
+    + (_usageView === null ? '<div class="fb-opt">「読み込む」を押すと、今月と先月の回数を表示します</div>'
+       : _usageView === 'loading' ? '<div class="fb-opt">読み込み中…</div>'
+       : typeof _usageView === 'object' ? '<div class="fb-opt" style="color:var(--rd)">' + escH(_usageView.err) + '</div>'
+       : _usageView) + '</div>';
   h += '<div style="margin-top:12px;text-align:right"><button class="btn btn-g" onclick="document.getElementById(\'devp-ov\').remove()">閉じる</button></div>';
   md.innerHTML = h;
 }
