@@ -37,6 +37,12 @@
     if (z && z !== 1) document.documentElement.style.setProperty('--ui-zoom', z);
   } catch (e) {}
   try {
+    /* 見た目（今まで／液体ガラス／カフェ／計器盤）もCSSより先に当てる。名前の一覧は LOOKS と必ず揃えること。
+       作成中の見た目は ⚙ 設定でデベロッパにしか選べないので、ここでは保存された値をそのまま当てる（ログイン後に applyLook が正す） */
+    var lk = localStorage.getItem('ce2_look');
+    document.documentElement.setAttribute('data-look', (lk === 'glass' || lk === 'cafe' || lk === 'gauge') ? lk : 'std');
+  } catch (e) {}
+  try {
     /* iPhone/iPad だけ maximum-scale=1.0 を戻す（理由は viewport の上のコメント）。
        iPadOS は Mac を名乗るので、タッチ点数で見分ける。Android を名乗るものは必ず外す
        （Android に付くとピンチ拡大が封じられ、この変更の目的そのものが失われる） */
@@ -239,6 +245,404 @@ body{font-family:var(--fn);background:var(--bg);color:var(--txt);min-height:100v
 .mp-opt input{margin-top:3px;flex-shrink:0}
 .mp-opt.v{flex-direction:column;align-items:stretch;gap:0}
 .mp-opt-h{display:flex;align-items:flex-start;gap:8px}
+/* ⚙ 設定の「見た目」：見本は色の帯3本（今まで／液体ガラス／カフェ／計器盤の地・面・強調の色） */
+.lk-wip{font-size:10.5px;color:var(--or);border:1px solid var(--or);border-radius:99px;padding:0 6px;margin-left:4px;font-weight:500}
+.lk-pv{display:flex;gap:4px;margin:8px 0 2px 24px}
+.lk-pv i{flex:1;height:14px;border-radius:5px;border:1px solid var(--bdr)}
+.lk-pv[data-pv="std"] i:nth-child(1){background:#f4f3ef}.lk-pv[data-pv="std"] i:nth-child(2){background:#fff}.lk-pv[data-pv="std"] i:nth-child(3){background:#1a56db}
+.lk-pv[data-pv="glass"] i:nth-child(1){background:linear-gradient(135deg,#fff7ec,#b9b9bd)}.lk-pv[data-pv="glass"] i:nth-child(2){background:rgba(255,255,255,.7)}.lk-pv[data-pv="glass"] i:nth-child(3){background:#0A64E6}
+.lk-pv[data-pv="cafe"] i:nth-child(1){background:#F6EFE4}.lk-pv[data-pv="cafe"] i:nth-child(2){background:#7C9070}.lk-pv[data-pv="cafe"] i:nth-child(3){background:#C77B55}
+.lk-pv[data-pv="gauge"] i:nth-child(1){background:#CED7E3}.lk-pv[data-pv="gauge"] i:nth-child(2){background:#1F232B}.lk-pv[data-pv="gauge"] i:nth-child(3){background:#E44225}
+.lk-bgs{display:flex;flex-wrap:wrap;gap:6px}
+.lk-bg{font-size:12px;border:1px solid var(--bdr);border-radius:99px;padding:4px 10px;cursor:pointer;display:flex;align-items:center;gap:4px}
+.lk-bg.on{border-color:var(--ac);background:var(--ac-bg)}
+.lk-bg input{margin:0}
+/* ===== 見た目ごとの CSS（data-look）=====
+   :root[data-look="glass|cafe|gauge"] の決まりはすべて @media screen の中に書く（紙は今までの形で刷るため。ダークのパレットと同じ流儀）。
+   段2（計器盤）・段3（カフェ）・段4（液体ガラス）で足していく。 */
+/* ---- 計器盤（gauge）：地は青みの灰、面は淡い藍白、数字は等幅（IBM Plex Mono）、強調は朱。影は使わず面の濃淡で分ける ---- */
+@media screen{
+  :root[data-look="gauge"]{
+    --bg:#CED7E3;--sur:#EDF0F9;--sur2:#E2E7F1;--bdr:#D3D9E5;--bdr2:#B9C2D3;
+    --txt:#1F232B;--txt2:#5E6678;--txt3:#8C95A8;
+    --ac:#2C3E5C;--ac-bg:#DCE3EF;--ac-bg2:#CDD6E6;
+    --rd:#D43A1F;--rd-bg:#FBE3DD;
+    --fn:'IBM Plex Sans JP','Noto Sans JP',sans-serif;--mo:'IBM Plex Mono','DM Mono',monospace;
+    --r:16px;--rs:10px;--sh:none;--shl:0 10px 30px rgba(31,35,43,.18);
+    --lk-v:#E44225;--lk-tr:#B9C2D3;--lk-dk:rgba(38,46,60,.95);--lk-dkt:#C9CED8;
+  }
+  :root[data-look="gauge"][data-theme="dark"]{
+    --bg:#12151B;--sur:#1C2029;--sur2:#242A35;--bdr:#2D3441;--bdr2:#3E4655;
+    --txt:#E6E9EF;--txt2:#9AA2B2;--txt3:#6E7686;
+    --ac:#A9BCE0;--ac-bg:#25304A;--ac-bg2:#2E3A57;
+    --rd:#FF6B4E;--rd-bg:#3A1F1C;--on-ac:#12151B;
+    --lk-v:#FF6B4E;--lk-tr:#3A4252;--lk-dk:rgba(6,8,12,.94);--lk-dkt:#B8BFCC;
+  }
+  :root[data-look="gauge"] input[type=checkbox],:root[data-look="gauge"] input[type=radio]{accent-color:var(--txt)}
+  /* メーター */
+  :root[data-look="gauge"] .lkm{display:block;width:132px;height:82px}
+  :root[data-look="gauge"] .lkm-s{fill:var(--lk-tr)}
+  :root[data-look="gauge"] .lkm-s.on{fill:var(--txt)}
+  :root[data-look="gauge"] .lkm.full .lkm-s.on{fill:var(--gr)}
+  :root[data-look="gauge"] .lkm-v{font-family:var(--mo);font-weight:400;font-size:24px;fill:var(--txt);text-anchor:middle;letter-spacing:-.02em}
+  :root[data-look="gauge"] .lkm-u{font-size:10px;fill:var(--txt2)}
+  :root[data-look="gauge"] .lkm-l{font-family:var(--fn);font-size:6.5px;fill:var(--txt2);text-anchor:middle}
+  :root[data-look="gauge"] .lkg-card{display:flex;align-items:center;gap:6px;background:var(--sur);border-radius:16px;padding:10px 14px 10px 6px;margin-bottom:10px;cursor:pointer}
+  :root[data-look="gauge"] .lkg-meter{flex:none}
+  :root[data-look="gauge"] .lkg-grps{flex:1;min-width:0}
+  :root[data-look="gauge"] .lkg-grp{margin-bottom:8px}
+  :root[data-look="gauge"] .lkg-lb{display:flex;justify-content:space-between;font-size:11px;color:var(--txt2)}
+  :root[data-look="gauge"] .lkg-lb b{font-family:var(--mo);font-weight:500;color:var(--txt)}
+  :root[data-look="gauge"] .lkg-seg{display:flex;gap:2px;margin-top:4px}
+  :root[data-look="gauge"] .lkg-seg>i{flex:1;height:7px;border-radius:1.5px;background:var(--lk-tr)}
+  :root[data-look="gauge"] .lkg-seg>i.on{background:var(--txt)}
+  :root[data-look="gauge"] .lkg-seg>i.lkg-bar{height:5px;overflow:hidden}
+  :root[data-look="gauge"] .lkg-bar>b{display:block;height:100%;background:var(--txt)}
+  :root[data-look="gauge"] .lkg-left{font-size:11px;color:var(--lk-v);font-family:var(--mo)}
+  :root[data-look="gauge"] .lkg-left.ok{color:var(--gr)}
+  /* 連絡表の見出しと計器 */
+  :root[data-look="gauge"] .pnav-ttl{font-family:var(--mo);font-weight:400;letter-spacing:.02em}
+  :root[data-look="gauge"] .pp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:none;border:0;box-shadow:none;padding:0;margin-bottom:10px}
+  :root[data-look="gauge"] .pp>.pr:first-child:not(:only-child){display:none}
+  :root[data-look="gauge"] .pp .pr{flex-direction:column;align-items:flex-start;gap:2px;background:var(--sur);border-radius:16px;padding:10px 13px;min-height:62px}
+  :root[data-look="gauge"] .pp #ops-header-row{grid-column:1/-1}
+  :root[data-look="gauge"] .pp #ops-header-row .pr{min-height:0}
+  :root[data-look="gauge"] .pp .pl{font-size:11px;font-weight:400;color:var(--txt2);text-transform:none;letter-spacing:.02em}
+  :root[data-look="gauge"] .pp .pv{background:none!important;padding:0;font-family:var(--mo);font-weight:400;font-size:20px;color:var(--txt)}
+  :root[data-look="gauge"] .pp #ops-header-row .pv{font-family:var(--fn);font-size:12px}
+  :root[data-look="gauge"] .pp #ops-header-row .pv>span{border-radius:99px!important}
+  :root[data-look="gauge"] .pp .pv.dash-warn{color:var(--lk-v)}
+  :root[data-look="gauge"] .flow-box{border:0;border-radius:16px;padding:11px 13px}
+  :root[data-look="gauge"] .flow-ttl{font-size:11px;color:var(--txt2);font-weight:400;letter-spacing:.02em}
+  :root[data-look="gauge"] .flow-tm{font-family:var(--mo);font-weight:400}
+  :root[data-look="gauge"] .flow-row{border-top-color:var(--bdr)}
+  :root[data-look="gauge"] .flow-k{background:transparent;border:1px solid var(--bdr2);border-radius:99px;font-weight:400}
+  :root[data-look="gauge"] .lkf{margin:10px 0 6px}
+  :root[data-look="gauge"] .lkf-tr{position:relative;height:calc(var(--lanes,1) * 14px);background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--bdr) calc(25% - 1px) 25%)}
+  :root[data-look="gauge"] .lkf-b{position:absolute;height:11px;border-radius:2px;background:var(--txt);color:var(--sur);font:8px/11px var(--mo);padding:0 3px;overflow:hidden;white-space:nowrap}
+  :root[data-look="gauge"] .lkf-b.fk-cath,:root[data-look="gauge"] .lkf-b.fk-mw,:root[data-look="gauge"] .lkf-b.fk-chk{background:var(--txt2)}
+  :root[data-look="gauge"] .lkf-b.dn{opacity:.35}
+  :root[data-look="gauge"] .lkf-now{position:absolute;top:-3px;bottom:-3px;width:1.5px;background:var(--lk-v)}
+  :root[data-look="gauge"] .lkf-tk{position:relative;height:13px;margin-top:3px;font:9px var(--mo);color:var(--txt2)}
+  :root[data-look="gauge"] .lkf-tk span{position:absolute;transform:translateX(-50%)}
+  :root[data-look="gauge"] .lkf-tk span:first-child{transform:none}
+  :root[data-look="gauge"] .lkf-tk span:last-child{transform:translateX(-100%)}
+  /* たたむ欄・見出し */
+  :root[data-look="gauge"] .staffz-hd{background:var(--sur);border:0;border-radius:16px;padding:11px 13px}
+  :root[data-look="gauge"] .staffz-badge{font-family:var(--mo)}
+  :root[data-look="gauge"] .st{font-size:11px;font-weight:500;color:var(--txt2);letter-spacing:.12em;margin:20px 2px 8px}
+  /* 担当カード：面の濃淡だけで分け、枠の色は上の細い線にする */
+  :root[data-look="gauge"] .dg{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+  :root[data-look="gauge"] .dc{border:0;border-radius:16px;box-shadow:inset 0 2px 0 var(--dc-c,var(--bdr2))}
+  :root[data-look="gauge"] .dc-staff-btn{background:var(--sur2);border:0;border-radius:10px;font-size:15px;font-weight:500}
+  :root[data-look="gauge"] #duty-editor-wrap{background:transparent!important;border:1.3px dashed var(--bdr2)!important;border-radius:12px!important}
+  :root[data-look="gauge"] .oc-card{background:var(--sur);border:0;border-radius:16px}
+  :root[data-look="gauge"] .ops-card{border:0;border-radius:16px}
+  :root[data-look="gauge"] .ops-ttl{font-weight:600;letter-spacing:.04em}
+  :root[data-look="gauge"] .clg{border:0;border-radius:16px}
+  :root[data-look="gauge"] .clt{font-weight:500;letter-spacing:.04em}
+  :root[data-look="gauge"] .memo-post{background:var(--sur);border:0;border-radius:14px}
+  :root[data-look="gauge"] .lkg-age{display:inline-flex;align-items:center;gap:5px;font-family:var(--mo);font-size:10px;color:var(--txt)}
+  :root[data-look="gauge"] .lkg-age>i{width:48px;height:4px;border-radius:2px;background:var(--lk-tr);overflow:hidden}
+  :root[data-look="gauge"] .lkg-age>i>b{display:block;height:100%;background:var(--txt)}
+  :root[data-look="gauge"] .lkg-age.over{color:var(--lk-v)}
+  :root[data-look="gauge"] .lkg-age.over>i>b{background:var(--lk-v)}
+  /* 消し込みバー：濃い帯に明るい文字 */
+  :root[data-look="gauge"] .cbar{background:var(--lk-dk);border-top:0;color:var(--lk-dkt);box-shadow:0 -6px 18px rgba(20,24,32,.18)}
+  :root[data-look="gauge"] .cbar-txt{color:#fff;font-family:var(--mo);font-weight:500}
+  :root[data-look="gauge"] .cbar-mine{color:var(--lk-dkt)}
+  :root[data-look="gauge"] .cbar.warn .cbar-txt{color:#FF8A70}
+  :root[data-look="gauge"] .cbar.ok .cbar-txt{color:#8BE0B9}
+  :root[data-look="gauge"] .cbar.ref .cbar-txt{color:var(--lk-dkt)}
+  :root[data-look="gauge"] .cbar-toggle{background:transparent;color:var(--lk-dkt);border-color:rgba(255,255,255,.25)}
+  /* 左の列（トップ・カレンダー等）も地の色にして、タイル・カードを面の色で浮かせる */
+  :root[data-look="gauge"] .sb{background:var(--bg)}
+  /* トップ：面の濃淡だけのタイル。線のアイコンは丸を外して文字色に */
+  :root[data-look="gauge"] .hm-tile{border:0;border-radius:16px;box-shadow:none}
+  :root[data-look="gauge"] .hm-nm{font-weight:600}
+  :root[data-look="gauge"] .hm-ib.t{background:transparent!important;color:var(--txt)!important;border:1px solid var(--bdr2);width:34px;height:34px}
+  :root[data-look="gauge"] .hm-ib.t svg{stroke:currentColor}
+  :root[data-look="gauge"] .hm-bd{background:var(--lk-v);font-family:var(--mo);font-weight:500}
+  :root[data-look="gauge"] .hm-tile:has(.lkg-hm){grid-column:1/-1;min-height:132px;padding-right:150px}
+  :root[data-look="gauge"] .lkg-hm{position:absolute;right:10px;top:50%;transform:translateY(-50%)}
+}
+/* ---- カフェ（cafe）：クリーム色の紙、茶色の文字、セージの緑とテラコッタ。丸ゴシック（Zen Maru Gothic）に手書き（Klee One）を添える ---- */
+@media screen{
+  :root[data-look="cafe"]{
+    --bg:#F6EFE4;--sur:#FFFBF4;--sur2:#F3EADC;--bdr:#E6DACB;--bdr2:#D8C8B5;
+    --txt:#5B4636;--txt2:#8C7766;--txt3:#B5A391;
+    --ac:#C77B55;--ac-bg:#F6E2D6;--ac-bg2:#F0D3C2;
+    --gr:#5E7A52;--gr-bg:#E7EDDF;
+    --fn:'Zen Maru Gothic','Noto Sans JP',sans-serif;--lk-hw:'Klee One','Zen Maru Gothic',cursive;
+    --r:22px;--rs:14px;--sh:0 2px 0 #EADFCF;--shl:0 12px 32px rgba(91,70,54,.18);
+    --lk-sg:#7C9070;--lk-tc:#C77B55;--lk-note:#FFF3C4;--lk-note-old:#FCE3D3;--lk-cup:#EDE3D5;
+  }
+  :root[data-look="cafe"][data-theme="dark"]{
+    --bg:#2A221C;--sur:#352B24;--sur2:#3F342B;--bdr:#4A3E34;--bdr2:#5C4D40;
+    --txt:#F1E6D8;--txt2:#C2B09D;--txt3:#8F7E6D;
+    --ac:#E39B76;--ac-bg:#4A3226;--ac-bg2:#5A3D2E;--on-ac:#2A221C;
+    --gr:#9DB98F;--gr-bg:#2F3A2A;
+    --sh:0 2px 0 rgba(0,0,0,.25);
+    --lk-sg:#9DB98F;--lk-tc:#E39B76;--lk-note:#4A4128;--lk-note-old:#4F3328;--lk-cup:#4A3E34;
+  }
+  :root[data-look="cafe"] input[type=checkbox],:root[data-look="cafe"] input[type=radio]{accent-color:var(--lk-sg)}
+  :root[data-look="cafe"] .sb{background:var(--bg)}
+  /* まとめのカード（カップの列） */
+  :root[data-look="cafe"] .lkc-card{background:var(--sur);border-radius:22px;padding:16px 18px;margin-bottom:12px;box-shadow:var(--sh);cursor:pointer}
+  :root[data-look="cafe"] .lkc-hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--txt2)}
+  :root[data-look="cafe"] .lkc-hw,:root[data-look="cafe"] .lkc-greet,:root[data-look="cafe"] .lkc-old{font-family:var(--lk-hw)}
+  :root[data-look="cafe"] .lkc-hd>span:first-child{flex:none;white-space:nowrap}
+  :root[data-look="cafe"] .lkc-hw{color:var(--lk-sg);font-size:13px;text-align:right}
+  :root[data-look="cafe"] .lkc-num{display:flex;align-items:baseline;gap:6px;margin-top:2px}
+  :root[data-look="cafe"] .lkc-num b{font-size:38px;font-weight:700;line-height:1.1}
+  :root[data-look="cafe"] .lkc-num span{font-size:15px;color:var(--txt2)}
+  :root[data-look="cafe"] .lkc-cups{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+  :root[data-look="cafe"] .lkc-cups>i{width:13px;height:18px;border-radius:3px 3px 6px 6px;background:var(--lk-cup)}
+  :root[data-look="cafe"] .lkc-cups>i.on{background:var(--lk-sg)}
+  :root[data-look="cafe"] .lkc-cups>i.lkc-bar{width:100%;height:10px;border-radius:99px;overflow:hidden}
+  :root[data-look="cafe"] .lkc-bar>b{display:block;height:100%;background:var(--lk-sg)}
+  /* 連絡表の見出し・数のカード */
+  :root[data-look="cafe"] .pnav-ttl{font-weight:700}
+  :root[data-look="cafe"] .pp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:none;border:0;box-shadow:none;padding:0;margin-bottom:12px}
+  :root[data-look="cafe"] .pp>.pr:first-child:not(:only-child){display:none}
+  :root[data-look="cafe"] .pp .pr{flex-direction:column;align-items:center;gap:3px;background:var(--sur);border-radius:20px;padding:11px 10px;box-shadow:var(--sh);text-align:center}
+  :root[data-look="cafe"] .pp #ops-header-row{grid-column:1/-1}
+  :root[data-look="cafe"] .pp #ops-header-row .pr{align-items:flex-start;text-align:left}
+  :root[data-look="cafe"] .pp .pl{font-size:11px;font-weight:500;color:var(--txt2);text-transform:none;letter-spacing:0}
+  :root[data-look="cafe"] .pp .pl .ico{color:var(--lk-tc)}
+  :root[data-look="cafe"] .pp .pv{background:none!important;padding:0;font-size:18px;font-weight:700;color:var(--txt)}
+  :root[data-look="cafe"] .pp #ops-header-row .pv{font-size:12px}
+  :root[data-look="cafe"] .pp #ops-header-row .pv>span{border-radius:99px!important}
+  :root[data-look="cafe"] .pp .pv.dash-warn{color:var(--lk-tc)}
+  /* 次の予定は「おしながき」：名前と人のあいだを点線でつなぐ */
+  :root[data-look="cafe"] .flow-box{border:0;border-radius:22px;padding:12px 16px;box-shadow:var(--sh)}
+  :root[data-look="cafe"] .flow-ttl{font-weight:700}
+  :root[data-look="cafe"] .flow-ttl::after{content:"本日のおしながき";font-family:var(--lk-hw);font-weight:400;font-size:12px;color:var(--txt2);margin-left:8px}
+  :root[data-look="cafe"] .flow-row{border-top:0}
+  :root[data-look="cafe"] .flow-who::before{content:"";display:inline-block;width:16px;border-bottom:2px dotted var(--bdr2);margin-right:6px;vertical-align:middle}
+  :root[data-look="cafe"] .flow-k{background:var(--sur2);border-radius:99px}
+  :root[data-look="cafe"] .flow-tm{color:var(--lk-tc)}
+  /* たたむ欄・見出し */
+  :root[data-look="cafe"] .staffz-hd{background:var(--sur);border:0;border-radius:20px;padding:12px 16px;box-shadow:var(--sh)}
+  :root[data-look="cafe"] .staffz-ttl .ico{color:var(--lk-sg)}
+  :root[data-look="cafe"] .st{font-size:15px;font-weight:700;color:var(--txt);text-transform:none;letter-spacing:0;margin:26px 4px 8px}
+  :root[data-look="cafe"] .st>.ico{color:var(--lk-tc)}
+  /* 担当カード：紙のカード、名前は大きく */
+  :root[data-look="cafe"] .dg{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  :root[data-look="cafe"] .dc{border:0;border-radius:20px;box-shadow:var(--sh)}
+  :root[data-look="cafe"] .dc-staff-btn{background:var(--sur2);border:0;border-radius:14px;font-size:16px;font-weight:700}
+  :root[data-look="cafe"] #duty-editor-wrap{background:transparent!important;border:2px dashed var(--bdr)!important;border-radius:16px!important}
+  :root[data-look="cafe"] .oc-card{background:var(--sur);border:0;border-radius:22px;box-shadow:var(--sh)}
+  :root[data-look="cafe"] .ops-card{border:0;border-radius:22px}
+  :root[data-look="cafe"] .ops-ttl{font-size:14px;font-weight:700;border-bottom:1.5px dashed var(--bdr)}
+  /* 終わった症例に「済」のはんこ */
+  :root[data-look="cafe"] .ops-item-wrap.ops-item-done{position:relative}
+  :root[data-look="cafe"] .ops-item-wrap.ops-item-done::after{content:"済";position:absolute;right:10px;top:8px;width:40px;height:40px;border:2px solid var(--lk-tc);border-radius:50%;color:var(--lk-tc);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;transform:rotate(-12deg);opacity:.85;pointer-events:none}
+  :root[data-look="cafe"] .clg{border:0;border-radius:22px}
+  :root[data-look="cafe"] .clt{font-size:13px;font-weight:700;border-bottom:1.5px dashed var(--bdr)}
+  :root[data-look="cafe"] .cli+.cli{border-top:1.5px dashed var(--bdr)}
+  /* 申し送りは付箋。1日以上前は桃色 */
+  :root[data-look="cafe"] .memo-post{background:var(--lk-note);border:0;border-radius:4px 18px 18px 18px;padding:14px 14px 10px;box-shadow:0 3px 8px rgba(120,90,50,.12);margin-top:6px}
+  :root[data-look="cafe"] .memo-post:nth-child(odd){transform:rotate(-.5deg)}
+  :root[data-look="cafe"] .memo-post:nth-child(even){transform:rotate(.5deg)}
+  :root[data-look="cafe"] .memo-post::before{content:"";position:absolute;top:-7px;left:22px;width:54px;height:16px;background:rgba(199,123,85,.35);transform:rotate(-4deg);border-radius:2px}
+  :root[data-look="cafe"] .memo-post:has(.lkc-old){background:var(--lk-note-old)}
+  :root[data-look="cafe"] .memo-post .mp-body{font-family:var(--lk-hw);font-size:15px;line-height:1.75}
+  :root[data-look="cafe"] .lkc-old{font-size:11px;color:var(--lk-tc);font-weight:600}
+  /* 消し込みバー：茶色の帯、次へはテラコッタ */
+  :root[data-look="cafe"] .cbar{background:#5B4636;color:#F6EFE4;border-top:0;box-shadow:0 -6px 18px rgba(91,70,54,.18)}
+  :root[data-look="cafe"] .cbar-txt,:root[data-look="cafe"] .cbar.ref .cbar-txt{color:#F6EFE4}
+  :root[data-look="cafe"] .cbar.warn .cbar-txt{color:#FFC9AE}
+  :root[data-look="cafe"] .cbar.ok .cbar-txt{color:#CFE3C2}
+  :root[data-look="cafe"] .cbar-mine{color:#D8C8B5}
+  :root[data-look="cafe"] .cbar-toggle{background:transparent;color:#F6EFE4;border-color:rgba(246,239,228,.35)}
+  /* トップ：紙のタイル、線のアイコンはテラコッタ。あいさつは手書き */
+  :root[data-look="cafe"] .lkc-greet{font-size:15px;color:var(--txt2);margin-bottom:2px}
+  :root[data-look="cafe"] .hm-tile{border:0;border-radius:22px;box-shadow:var(--sh)}
+  :root[data-look="cafe"] .hm-nm{font-weight:700}
+  :root[data-look="cafe"] .hm-ib.t{background:var(--ac-bg)!important;color:var(--lk-tc)!important}
+  :root[data-look="cafe"] .hm-ib.t svg{stroke:currentColor}
+  :root[data-look="cafe"] .hm-bd{background:var(--lk-tc)}
+  :root[data-look="cafe"] .hm-tile:has(.lkc-hm){grid-column:1/-1}
+  :root[data-look="cafe"] .lkc-hm{display:block;width:100%;margin-top:6px}
+}
+/* ---- 液体ガラス（glass）：glass.js が描く光の背景の上に、透明な板。文字は端末の文字（ヒラギノ等）。
+   板の一覧は LOOK_GLASS_SEL と同じ（片方だけ直さないこと）。WebGL で描くときは板そのものを透明にし、
+   CSS のすりガラス（WebGL が無い・重い・読み込み前）のときは白い半透明＋ぼかし。中身の上に浮く帯（上のバー・消し込みバー）はいつもぼかし ---- */
+@media screen{
+  :root[data-look="glass"]{
+    --bg:#E4E6EA;--sur:rgba(255,255,255,.80);--sur2:rgba(255,255,255,.55);--bdr:rgba(255,255,255,.65);--bdr2:rgba(30,40,60,.14);
+    --txt:#16181D;--txt2:#4C525E;--txt3:#7B818D;
+    --ac:#2563EB;--ac-bg:rgba(37,99,235,.12);--ac-bg2:rgba(37,99,235,.2);
+    --fn:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;
+    --r:24px;--rs:14px;--sh:none;
+    --lk-gl:rgba(255,255,255,.58);--lk-gl-bd:inset 0 1px 0 rgba(255,255,255,.8),0 8px 24px rgba(20,30,50,.10);--lk-bar:rgba(255,255,255,.66);
+    background:var(--lg-bg,#dfe1e5) fixed;min-height:100%;
+  }
+  :root[data-look="glass"][data-theme="dark"]{
+    --bg:#141821;--sur:rgba(34,40,54,.82);--sur2:rgba(255,255,255,.08);--bdr:rgba(255,255,255,.10);--bdr2:rgba(255,255,255,.16);
+    --txt:#EEF1F6;--txt2:#B3BAC7;--txt3:#7F8796;
+    --ac:#7FA8FF;--ac-bg:rgba(127,168,255,.16);--ac-bg2:rgba(127,168,255,.26);--on-ac:#10131A;
+    --lk-gl:rgba(40,46,60,.55);--lk-gl-bd:inset 0 1px 0 rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.3);--lk-bar:rgba(28,32,44,.66);
+    background:var(--lg-bg,#141821) fixed;
+  }
+  :root[data-look="glass"][data-glass="webgl"]{background:#9aa0a8}
+  /* 描画面（z-index:-1）を隠さないよう、地を塗る要素は透明に */
+  :root[data-look="glass"] body,:root[data-look="glass"] .ab,:root[data-look="glass"] .main,:root[data-look="glass"] .sb,:root[data-look="glass"] .es{background:transparent!important}
+  /* スマホでは左の列（トップ・カレンダー等）が連絡表の上に重なる。左の列を透明にしたので、出ている間は下の連絡表を隠す */
+  @media (max-width:768px){:root[data-look="glass"] .ab:has(.sb:not(.hm)) .main{visibility:hidden}}
+  /* 板 */
+  :root[data-look="glass"] :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.oc-card,.ops-card,.hm-tile){background:transparent;border:0;box-shadow:none;border-radius:24px}
+  :root[data-look="glass"]:not([data-glass="webgl"]) :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.oc-card,.ops-card,.hm-tile){background:var(--lk-gl);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--lk-gl-bd)}
+  :root[data-look="glass"] .dc{border-radius:20px}
+  :root[data-look="glass"] .memo-post{border-radius:20px}
+  /* 中身の上に浮く帯 */
+  :root[data-look="glass"] .tb{background:var(--lk-bar);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);border-bottom:1px solid var(--bdr)}
+  :root[data-look="glass"] .cbar{background:var(--lk-bar);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);border-top:1px solid var(--bdr);box-shadow:0 -6px 20px rgba(20,30,50,.08)}
+  :root[data-look="glass"] .cbar-toggle{background:transparent}
+  /* ポップアップ・横から出る画面：裏の文字が透けて読みにくくならないよう、ほぼ不透明＋ぼかし */
+  :root[data-look="glass"] :is(.md,.sp-panel,.nav-menu){background:rgba(250,251,253,.92);-webkit-backdrop-filter:blur(28px) saturate(1.5);backdrop-filter:blur(28px) saturate(1.5)}
+  :root[data-look="glass"][data-theme="dark"] :is(.md,.sp-panel,.nav-menu){background:rgba(26,30,42,.93)}
+  :root[data-look="glass"] .ov{background:rgba(20,26,40,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  /* まとめの輪 */
+  :root[data-look="glass"] .lkr-card{display:flex;align-items:center;gap:16px;padding:16px 18px;margin-bottom:12px;cursor:pointer}
+  :root[data-look="glass"] .lkrg{flex:none}
+  :root[data-look="glass"] .lkr-tr{fill:none;stroke:rgba(120,130,150,.22);stroke-width:9}
+  :root[data-look="glass"] .lkr-v{fill:none;stroke:var(--ac);stroke-width:9;stroke-linecap:round}
+  :root[data-look="glass"] .lkr-n{font-size:22px;font-weight:700;text-anchor:middle;fill:var(--txt)}
+  :root[data-look="glass"] .lkr-s{font-size:10px;text-anchor:middle;fill:var(--txt2)}
+  :root[data-look="glass"] .lkr-grps{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+  :root[data-look="glass"] .lkr-lb{display:flex;justify-content:space-between;font-size:12.5px;color:var(--txt2);margin-bottom:4px}
+  :root[data-look="glass"] .lkr-lb b{color:var(--txt);font-weight:600}
+  :root[data-look="glass"] .lkr-bar{display:block;height:6px;border-radius:99px;background:rgba(120,130,150,.22);overflow:hidden}
+  :root[data-look="glass"] .lkr-bar>b{display:block;height:100%;border-radius:99px;background:var(--ac)}
+  :root[data-look="glass"] .lkr-left{font-size:12.5px;font-weight:600;color:var(--rd)}
+  :root[data-look="glass"] .lkr-left.ok{color:var(--gr)}
+  /* 連絡表の数のカード */
+  :root[data-look="glass"] .pp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:none;border:0;box-shadow:none;padding:0;margin-bottom:12px}
+  :root[data-look="glass"] .pp>.pr:first-child:not(:only-child){display:none}
+  :root[data-look="glass"] .pp .pr{flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px}
+  :root[data-look="glass"] .pp #ops-header-row{grid-column:1/-1}
+  :root[data-look="glass"] .pp .pl{font-size:11px;font-weight:500;color:var(--txt2);text-transform:none;letter-spacing:0}
+  :root[data-look="glass"] .pp .pv{background:none!important;padding:0;font-size:19px;font-weight:700;color:var(--txt)}
+  :root[data-look="glass"] .pp #ops-header-row .pv{font-size:12px}
+  :root[data-look="glass"] .pp #ops-header-row .pv>span{border-radius:99px!important}
+  /* 見出し・カード */
+  :root[data-look="glass"] .pnav-ttl{font-weight:700;letter-spacing:-.01em}
+  :root[data-look="glass"] .st{font-size:15px;font-weight:700;color:var(--txt);text-transform:none;letter-spacing:0;margin:24px 4px 8px}
+  :root[data-look="glass"] .flow-box{padding:12px 16px}
+  :root[data-look="glass"] .flow-row{border-top-color:rgba(120,130,150,.18)}
+  :root[data-look="glass"] .flow-k{border-radius:99px;background:rgba(255,255,255,.5)}
+  :root[data-look="glass"] .staffz-hd{padding:12px 16px}
+  :root[data-look="glass"] .dg{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  :root[data-look="glass"] .dc-staff-btn{background:rgba(255,255,255,.45);border:0;border-radius:14px;font-size:16px;font-weight:700}
+  :root[data-look="glass"][data-theme="dark"] .dc-staff-btn{background:rgba(255,255,255,.08)}
+  :root[data-look="glass"] #duty-editor-wrap{background:transparent!important;border:1.5px dashed var(--bdr2)!important;border-radius:16px!important}
+  :root[data-look="glass"] .clt{font-size:13px;font-weight:700;border-bottom-color:rgba(120,130,150,.18)}
+  :root[data-look="glass"] .cli+.cli{border-top-color:rgba(120,130,150,.14)}
+  :root[data-look="glass"] .memo-post{padding:14px 14px 10px;margin-top:8px}
+  /* トップ */
+  :root[data-look="glass"] .hm-nm{font-weight:700}
+  :root[data-look="glass"] .hm-tile:has(.lkr-hm){grid-column:1/-1;position:relative;padding-right:96px}
+  :root[data-look="glass"] .lkr-hm{position:absolute;right:16px;top:50%;transform:translateY(-50%)}
+  :root[data-look="glass"] .lkr-hm .lkr-n{font-size:24px}
+}
+/* ---- 見た目ごとの動き（2026-12-09 本人：今までの動きのままだと新しい見た目に合わない）----
+   液体ガラス＝ぷるんと弾む／カフェ＝紙のようにやわらかく／計器盤＝弾まず短く、針が振れる。
+   「開いたときの動き」は lookEnter が付ける .lk-enter の間だけ（受信の描き直しでは動かさない）。
+   針・輪・カップは lookFromP が覚えた前の値から今の値へ動く。動きを減らす設定の端末では何も動かさない */
+@media screen{
+  /* 液体ガラス：動いている間（スクロール中など）は描画面が板を描かないので、CSS の半透明で板を見せる（glass.js の setMoving） */
+  :root[data-look="glass"][data-glass="webgl"][data-glass-moving] :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.oc-card,.ops-card,.hm-tile){background:var(--lk-gl)}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+  /* ===== 液体ガラス ===== */
+  :root[data-look="glass"]{--lk-spring:cubic-bezier(.34,1.56,.64,1);--lk-out:cubic-bezier(.22,1,.36,1)}
+  :root[data-look="glass"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:transform .5s var(--lk-spring),background-color .2s,box-shadow .2s,opacity .2s}
+  :root[data-look="glass"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip):active{transform:scale(.965);transition-duration:.1s}
+  :root[data-look="glass"] .ov{animation:lk-fade .25s ease-out}
+  :root[data-look="glass"] .ov .md{animation:lkg-pop .5s var(--lk-spring)}
+  :root[data-look="glass"] .nav-menu{animation:lkg-pop .45s var(--lk-spring);transform-origin:top left}
+  :root[data-look="glass"] .main.pnav-from-l>*{animation:lkg-in-l .5s var(--lk-out)}
+  :root[data-look="glass"] .main.pnav-from-r>*{animation:lkg-in-r .5s var(--lk-out)}
+  :root[data-look="glass"] .lk-enter :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.hm-tile){animation:lkg-rise .6s var(--lk-spring) backwards}
+  :root[data-look="glass"] .fb-toast{animation:lkg-toast .5s var(--lk-spring)}
+  :root[data-look="glass"] .dash-highlight{outline:0;animation:lkg-glow 1s ease-out 2}
+  :root[data-look="glass"] .lkr-v{animation:lkr-sweep .9s var(--lk-out)}
+  /* ===== カフェ ===== */
+  :root[data-look="cafe"]{--lk-soft:cubic-bezier(.25,.8,.35,1)}
+  :root[data-look="cafe"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:transform .25s var(--lk-soft),box-shadow .25s var(--lk-soft),background-color .2s}
+  :root[data-look="cafe"] :is(.hm-tile,#lk-card,.pp .pr,.staffz-hd,.dc-staff-btn,.btn):active{transform:translateY(2px);box-shadow:0 0 0 transparent;transition-duration:.08s}
+  :root[data-look="cafe"] .ov{animation:lk-fade .3s ease-out}
+  :root[data-look="cafe"] .ov .md{animation:lkc-up .38s var(--lk-soft)}
+  :root[data-look="cafe"] .nav-menu{animation:lkc-up .3s var(--lk-soft)}
+  :root[data-look="cafe"] .main.pnav-from-l>*{animation:lkc-in-l .4s var(--lk-soft)}
+  :root[data-look="cafe"] .main.pnav-from-r>*{animation:lkc-in-r .4s var(--lk-soft)}
+  :root[data-look="cafe"] .lk-enter :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.hm-tile){animation:lkc-drop .55s var(--lk-soft) backwards}
+  :root[data-look="cafe"] .lk-enter .memo-post:nth-child(odd){animation:lkc-note-o .6s var(--lk-soft) backwards}
+  :root[data-look="cafe"] .lk-enter .memo-post:nth-child(even){animation:lkc-note-e .6s var(--lk-soft) backwards}
+  :root[data-look="cafe"] .fb-toast{animation:lkc-toast .4s var(--lk-soft)}
+  :root[data-look="cafe"] .dash-highlight{outline:0;animation:lkc-glow 1.4s ease-out 2}
+  :root[data-look="cafe"] .lkc-cups>i.nw{animation:lkc-cup .45s cubic-bezier(.34,1.7,.64,1) backwards}
+  :root[data-look="cafe"] .ops-item-wrap.lk-just::after{animation:lkc-stamp .45s cubic-bezier(.3,1.5,.5,1)}
+  /* ===== 計器盤 ===== */
+  :root[data-look="gauge"]{--lk-snap:cubic-bezier(.2,0,0,1)}
+  :root[data-look="gauge"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:background-color .08s linear,filter .08s linear,box-shadow .08s linear}
+  :root[data-look="gauge"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip):active{filter:brightness(.93)}
+  :root[data-look="gauge"] .ov{animation:lk-fade .12s linear}
+  :root[data-look="gauge"] .ov .md{animation:lkm-up .16s var(--lk-snap)}
+  :root[data-look="gauge"] .nav-menu{animation:lkm-up .14s var(--lk-snap)}
+  :root[data-look="gauge"] .main.pnav-from-l>*,:root[data-look="gauge"] .main.pnav-from-r>*{animation:lk-fade .14s linear}
+  :root[data-look="gauge"] .lk-enter :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.hm-tile){animation:lk-fade .2s linear backwards}
+  :root[data-look="gauge"] .lk-enter .lkg-seg>i.on{animation:lkm-seg .05s steps(1) backwards}
+  :root[data-look="gauge"] .fb-toast{animation:lkm-toast .16s var(--lk-snap)}
+  :root[data-look="gauge"] .dash-highlight{outline:2px solid var(--lk-v);outline-offset:3px;animation:lkm-blink .5s steps(1) 3}
+  :root[data-look="gauge"] .lkm-s.nw{animation:lkm-seg .18s steps(2) backwards}
+  :root[data-look="gauge"] .lk-enter .lkm-s.on{animation:lkm-seg .18s steps(2) backwards}
+  .lk-enter .lkm-s.on:nth-of-type(1){animation-delay:165ms}.lk-enter .lkm-s.on:nth-of-type(2){animation-delay:210ms}.lk-enter .lkm-s.on:nth-of-type(3){animation-delay:255ms}.lk-enter .lkm-s.on:nth-of-type(4){animation-delay:300ms}.lk-enter .lkm-s.on:nth-of-type(5){animation-delay:345ms}.lk-enter .lkm-s.on:nth-of-type(6){animation-delay:390ms}.lk-enter .lkm-s.on:nth-of-type(7){animation-delay:435ms}.lk-enter .lkm-s.on:nth-of-type(8){animation-delay:480ms}.lk-enter .lkm-s.on:nth-of-type(9){animation-delay:525ms}.lk-enter .lkm-s.on:nth-of-type(10){animation-delay:570ms}.lk-enter .lkm-s.on:nth-of-type(11){animation-delay:615ms}.lk-enter .lkm-s.on:nth-of-type(12){animation-delay:660ms}.lk-enter .lkm-s.on:nth-of-type(13){animation-delay:705ms}.lk-enter .lkm-s.on:nth-of-type(14){animation-delay:750ms}.lk-enter .lkm-s.on:nth-of-type(15){animation-delay:795ms}.lk-enter .lkm-s.on:nth-of-type(16){animation-delay:840ms}.lk-enter .lkm-s.on:nth-of-type(17){animation-delay:885ms}.lk-enter .lkm-s.on:nth-of-type(18){animation-delay:930ms}.lk-enter .lkm-s.on:nth-of-type(19){animation-delay:975ms}.lk-enter .lkm-s.on:nth-of-type(20){animation-delay:1020ms}
+  /* 開いたときの順番（上から少しずつ） */
+  .lk-enter .pp .pr{animation-delay:40ms!important}
+  .lk-enter .pp .pr+.pr{animation-delay:70ms!important}
+  .lk-enter .flow-box{animation-delay:100ms!important}
+  .lk-enter .staffz-hd{animation-delay:130ms!important}
+  .lk-enter .dc{animation-delay:160ms!important}
+  .lk-enter .dc:nth-child(n+3){animation-delay:200ms!important}
+  .lk-enter .dc:nth-child(n+5){animation-delay:240ms!important}
+  .lk-enter .clg{animation-delay:260ms!important}
+  .lk-enter .memo-post{animation-delay:300ms!important}
+  .lk-enter .hm-tile:nth-child(2){animation-delay:50ms!important}
+  .lk-enter .hm-tile:nth-child(3){animation-delay:90ms!important}
+  .lk-enter .hm-tile:nth-child(4){animation-delay:130ms!important}
+  .lk-enter .hm-tile:nth-child(5){animation-delay:170ms!important}
+  .lk-enter .hm-tile:nth-child(n+6){animation-delay:210ms!important}
+  .lk-enter .lkg-seg>i.on:nth-child(2){animation-delay:60ms!important}.lk-enter .lkg-seg>i.on:nth-child(3){animation-delay:120ms!important}
+  .lk-enter .lkg-seg>i.on:nth-child(4){animation-delay:180ms!important}.lk-enter .lkg-seg>i.on:nth-child(5){animation-delay:240ms!important}
+  .lk-enter .lkg-seg>i.on:nth-child(6){animation-delay:300ms!important}.lk-enter .lkg-seg>i.on:nth-child(n+7){animation-delay:360ms!important}
+}
+@keyframes lk-fade{from{opacity:0}to{opacity:1}}
+@keyframes lkg-pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@keyframes lkg-in-l{from{opacity:0;transform:translateX(-40px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes lkg-in-r{from{opacity:0;transform:translateX(40px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes lkg-rise{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes lkg-toast{from{opacity:0;transform:translate(-50%,14px) scale(.9)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lkg-glow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ac) 45%,transparent)}100%{box-shadow:0 0 0 14px color-mix(in srgb,var(--ac) 0%,transparent)}}
+@keyframes lkr-sweep{from{stroke-dashoffset:var(--o0)}to{stroke-dashoffset:var(--o1)}}
+@keyframes lkc-up{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes lkc-in-l{from{opacity:0;transform:translateX(-18px) rotate(-.6deg)}to{opacity:1;transform:none}}
+@keyframes lkc-in-r{from{opacity:0;transform:translateX(18px) rotate(.6deg)}to{opacity:1;transform:none}}
+@keyframes lkc-drop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes lkc-note-o{from{opacity:0;transform:translateY(-14px) rotate(-3deg)}to{opacity:1;transform:rotate(-.5deg)}}
+@keyframes lkc-note-e{from{opacity:0;transform:translateY(-14px) rotate(3deg)}to{opacity:1;transform:rotate(.5deg)}}
+@keyframes lkc-toast{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lkc-glow{0%,100%{box-shadow:var(--sh)}40%{box-shadow:0 0 0 5px rgba(199,123,85,.35)}}
+@keyframes lkc-cup{from{transform:translateY(6px) scale(.6);opacity:.3}to{transform:none;opacity:1}}
+@keyframes lkc-stamp{0%{opacity:0;transform:rotate(-12deg) scale(1.8)}60%{opacity:.95;transform:rotate(-12deg) scale(.92)}100%{opacity:.85;transform:rotate(-12deg) scale(1)}}
+@keyframes lkm-up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes lkm-seg{from{opacity:.15}to{opacity:1}}
+@keyframes lkm-toast{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lkm-blink{0%{outline-color:var(--lk-v)}50%{outline-color:transparent}}
+/* 見た目専用の部品は紙には出さない（紙は今までの形で刷る） */
+@media print{.lkg-card,.lkf,.lkg-age,.lkg-hm,.lkc-card,.lkc-hm,.lkc-greet,.lkc-old,.lkr-card,.lkr-hm,.lg-canvas,.lg-layer{display:none!important}}
 /* 設定の見本。実物のタイルと同じ部品を小さくして並べる（操作はできない） */
 .hm-pv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;pointer-events:none}
 .hm-pv .hm-tile{min-height:0;padding:10px 11px;border-radius:12px;cursor:inherit}
@@ -4037,6 +4441,7 @@ function dashJump(sel) {
 function init() {
   applyTheme(); /* 描画前に当てる（後だとライトの画面が一瞬見える） */
   applyFontScale(); /* 同上。ボタンの表示も合わせる */
+  applyLook(true); /* 見た目（data-look）。まだデベロッパか分からないので保存された値のまま当て、ログイン後（初回受信）とプレビュー起動時に applyLook() で正す */
   _viewMode = getViewMode();
   updateModeToggleBtn();
   syncCbarInset();
@@ -4149,7 +4554,7 @@ function init() {
   document.addEventListener('compositionend', function(){ _imeComposing = false; _lastInputTs = Date.now(); }, true);
   document.addEventListener('pointerup', function(){ _pointerDown = false; schedulePendingFlush(); }, true);
   document.addEventListener('pointercancel', function(){ _pointerDown = false; schedulePendingFlush(); }, true);
-  if (isPreview) { homePrefLoad(); dreqLoadLocal(); dreqRefreshBadge(); taskRefreshBadge(); carryOverMemos(); openDefaultPage(); maybeShowWhatsNew(); }
+  if (isPreview) { applyLook(); homePrefLoad(); dreqLoadLocal(); dreqRefreshBadge(); taskRefreshBadge(); carryOverMemos(); openDefaultPage(); maybeShowWhatsNew(); }
 }
 
 /* ローカルフォールバック用 */
@@ -4344,6 +4749,7 @@ function fbInit() {
         clearSensitiveLocalCache(); /* 認証が切れた端末に業務データを残さない */
         /* 未ログイン → ログイン画面を表示 */
         currentUser = null; isAdmin = false; isDev = false; _devAsGeneral = false; devViewBtnRefresh();
+        applyLook(); /* 作成中の見た目はデベロッパだけ。ログイン画面・ログアウト後は外す */
         _localSavedAt = 0; /* ログアウト後にスタレーガードが空Dで誤発動しないようリセット */
         _fbDataLoaded = false; /* 次のログインでFirebaseデータ受信まで書き込みをブロック */
         _securityEnforced = false;
@@ -4511,7 +4917,7 @@ function fbInit() {
             var incomingPages = Object.keys(d.pages || {}).length;
             var wasFirstLoad = !_fbDataLoaded;
             _fbDataLoaded = true;
-            if (wasFirstLoad) { hideSyncOverlay(true); setTimeout(maybeShowWhatsNew, 800); setTimeout(function(){ if (adminLike()) { fbLoadList(fbRefreshBadge); cleanOldErrLogs(); } else fbLoadMine(fbRefreshBadge); }, 3000); /* 改善要望の未確認数（管理者）／自分の要望への返信・状態の変化（一般職員） */ } /* 「✅ 同期しました」と重ならないよう少し遅らせる */
+            if (wasFirstLoad) { hideSyncOverlay(true); setTimeout(maybeShowWhatsNew, 800); applyLook(); lookUsageHit(); setTimeout(function(){ if (adminLike()) { fbLoadList(fbRefreshBadge); cleanOldErrLogs(); } else fbLoadMine(fbRefreshBadge); }, 3000); /* 改善要望の未確認数（管理者）／自分の要望への返信・状態の変化（一般職員） */ } /* 「✅ 同期しました」と重ならないよう少し遅らせる */
             checkStaleApp(d); /* 自分より新しいアプリが保存していたら、以降の保存を止める */
             if (incomingPages > 0) _fbLastPageCount = incomingPages;
             if (_fbLastPageCount > 5 && incomingPages === 0 && !fromSelf) {
@@ -6771,11 +7177,41 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/06-194';
+var APP_VERSION = 'Ver.2026/12/09-206';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/09-206', date:'2026-12-09', title:'見た目のまとめレビューの修正（デベロッパだけ）', items:[
+    {t:'fix', d:'見た目の切り替えを見直しました：液体ガラスの板の絵が紙に刷られうる、作成中の見た目がログイン画面・災害モード・「一般の見え方」に残る、動きを減らす設定でもガラスを描く、液体ガラスで業務のチップの色が消える、使っていない描画面が溜まる、使用回数が朝9時で切り替わる・共用端末で数え漏れる、を直しました', admin:true}
+  ]},
+  { ver:'Ver.2026/12/09-205', date:'2026-12-09', title:'計器盤のメーターを半円の区切り表示に（デベロッパだけ）', items:[
+    {t:'imp', d:'見た目「計器盤」のメーターを、車の針から、半円を項目の数で区切って済んだ数だけ点灯させるモニター風の表示に変えました（連絡表とトップ）', admin:true}
+  ]},
+  { ver:'Ver.2026/12/09-204', date:'2026-12-09', title:'液体ガラスのスクロール中の影をなくす（デベロッパだけ）', items:[
+    {t:'fix', d:'液体ガラスで、スクロールした瞬間に板の影が元の位置に残っていたのを直しました。板はスクロールする中身と一緒に動く描画面に描き、背景だけを画面に固定して描くようにしました', admin:true}
+  ]},
+  { ver:'Ver.2026/12/09-200', date:'2026-12-09', title:'見た目ごとの動き（デベロッパだけ）', items:[
+    { t:'imp', admin:true, d:'見た目ごとに動きを変えました。液体ガラスは押すと少し縮んで弾み、ポップアップは膨らんで出ます。カフェは押すと紙が沈み、ポップアップは下からそっと出て、症例を終了にすると「済」のはんこが押されます。計器盤は弾まずきびきび動き、メーターの目盛りが順に点きます。連絡表とトップを開いたときは、板やカードが上から順に現れます。' },
+    { t:'fix', admin:true, d:'液体ガラスで、スクロールの途中にガラスの板が遅れて描かれ、元の位置に影が残って見えていたのを直しました。動いている間は普通の半透明の板にし、止まったらガラスに戻します。' }
+  ]},
+  { ver:'Ver.2026/12/09-199', date:'2026-12-09', title:'見た目の仕上げ（デベロッパだけ）', items:[
+    { t:'fix', admin:true, d:'液体ガラスで、ポップアップ・横から出る画面・メニューの裏の文字が透けて読みにくかったのを、ぼかしと濃い地で読みやすくしました。' }
+  ]},
+  { ver:'Ver.2026/12/09-198', date:'2026-12-09', title:'見た目「液体ガラス」を作りました（デベロッパだけ）', items:[
+    { t:'new', admin:true, d:'見た目「液体ガラス」：光の背景の上に、縁で背景が曲がる透明な板（WebGL）。連絡表の一番上にチェックリストの輪、トップの連絡表タイルにも輪。背景は ⚙ 設定で6つから選べ、ダークは「夜のブルーム」。重い端末では自動で軽くし、それでも遅ければすりガラスに切り替えます。いまはデベロッパだけが選べます。' },
+    { t:'fix', admin:true, d:'液体ガラスの背景が、長い画面で700pxごとに段になっていたのを直しました（試験ページも同じ）。' }
+  ]},
+  { ver:'Ver.2026/12/09-197', date:'2026-12-09', title:'見た目「カフェ」を作りました（デベロッパだけ）', items:[
+    { t:'new', admin:true, d:'見た目「カフェ」：クリーム色の紙に茶色の文字、丸ゴシックと手書きの文字。連絡表の一番上にチェックリストのカップの列とやさしい一言、次の予定は「おしながき」、申し送りは付箋（1日以上前は桃色）、終わった症例に「済」のはんこ。トップにあいさつ。ダークにも対応。いまはデベロッパだけが ⚙ 設定で選べます。' }
+  ]},
+  { ver:'Ver.2026/12/09-196', date:'2026-12-09', title:'見た目「計器盤」を作りました（デベロッパだけ）', items:[
+    { t:'new', admin:true, d:'見た目「計器盤」：青みの灰の地に淡い面、数字は等幅の文字。連絡表の一番上にチェックリストの目盛りのメーターと内訳、次の予定に今日の流れの帯（今の時刻の線）、申し送りに経過時間の棒（24時間を超えると朱色）を出します。トップの「連絡表」タイルにもメーター。ダークにも対応。いまはデベロッパだけが ⚙ 設定で選べます。' }
+  ]},
+  { ver:'Ver.2026/12/09-195', date:'2026-12-09', title:'見た目を選べるようにする準備をしました', items:[
+    { t:'new', admin:true, d:'⚙ 設定に「見た目」を選ぶ欄を用意しました（今まで／液体ガラス／カフェ／計器盤）。新しい見た目は作成中のため、いまはデベロッパにだけ出ます。選んだ見た目は端末ごとに保存され、紙に刷るときはいつも今までの形になります。' },
+    { t:'new', admin:true, d:'液体ガラスの見た目が病棟のPCや古いスマホで重くならないかを確かめる試験ページ（tools/glass-test.html、架空のデータ）を置きました。' }
+  ]},
   { ver:'Ver.2026/12/06-194', date:'2026-12-06', title:'使用回数をデベロッパの開発パネルへ移しました', items:[
     { t:'imp', admin:true, d:'機能の使用回数を、ログ画面の上からデベロッパの開発パネルへ移しました（「読み込む」を押すと今月と先月の回数が出ます）。' }
   ]},
@@ -11035,6 +11471,10 @@ var USAGE_LABELS = {
   chglog:['変更履歴','ヘルプの変更履歴'],
   feedback:['改善要望','ヘルプの改善要望'],
   sched:['タイムライン（廃止）','11/30に撤去した画面。それ以前の分'],
+  look_std:['見た目 › 今まで','この見た目で使った端末の数（1台1日1回）'],
+  look_glass:['見た目 › 液体ガラス','この見た目で使った端末の数（1台1日1回）'],
+  look_cafe:['見た目 › カフェ','この見た目で使った端末の数（1台1日1回）'],
+  look_gauge:['見た目 › 計器盤','この見た目で使った端末の数（1台1日1回）'],
   master:['マスタ','各種マスタの編集'],
   logs:['ログ','操作ログ'],
   spec:['管理資料 › 仕様書',''], manual:['管理資料 › マニュアル',''], adminm:['管理資料 › セキュリティ管理',''],
@@ -13112,17 +13552,18 @@ function remapHdWdChecks(wdKey, oldArr, newArr) { _clRemapWd(CL_HD, wdKey, oldAr
 function _clStatusNs(ns, ds) {
   var dat = D.pages[ds];
   if (!dat) return { done:0, total:0, undone:[], exists:false };
-  var out = { done:0, total:0, undone:[], exists:true };
+  /* dly・wd：共通業務と曜日別それぞれの数（見た目のまとめが内訳に使う） */
+  var out = { done:0, total:0, undone:[], exists:true, dly:{ done:0, total:0 }, wd:{ done:0, total:0 } };
   for (var i = 0; i < D[ns.dly].length; i++) {
     if (!isDlyShownOnDate(D[ns.dly][i], ds)) continue;
-    out.total++;
-    if (dat[ns.checks] && dat[ns.checks][i]) out.done++;
+    out.total++; out.dly.total++;
+    if (dat[ns.checks] && dat[ns.checks][i]) { out.done++; out.dly.done++; }
     else out.undone.push({ label: dlyText(D[ns.dly][i]), roles: itemRoles(D[ns.dly][i]) });
   }
   var ents = _clWdEntries(ns, ds);
   for (var j = 0; j < ents.length; j++) {
-    out.total++;
-    if ((dat[ns.checks] && dat[ns.checks][D[ns.dly].length + j]) || _clWdOnceDoneOn(ns, ds, ents[j])) out.done++;
+    out.total++; out.wd.total++;
+    if ((dat[ns.checks] && dat[ns.checks][D[ns.dly].length + j]) || _clWdOnceDoneOn(ns, ds, ents[j])) { out.done++; out.wd.done++; }
     else out.undone.push({ label: ents[j].t, roles: itemRoles(ents[j].it) });
   }
   return out;
@@ -17129,6 +17570,7 @@ function toggleDevView() {
   if (_devAsGeneral && hidden.indexOf(curTab) !== -1) swTab('cal'); else swTab(curTab || 'cal');
   if (curDs && D.pages[curDs]) renderPage(curDs);
   dreqRefreshUI(); fbRefreshBadge();
+  applyLook(); if (typeof refreshHomeIfOpen === 'function') refreshHomeIfOpen(); /* 一般の見え方では作成中の見た目も外す */
   toast(_devAsGeneral ? '👤 一般職員と同じ見え方にしました' : '🛠 デベロッパの見え方に戻しました', 'ok');
 }
 function renderLockList() {
@@ -19285,6 +19727,7 @@ function openPage(ds) {
   /* 同じページなら再描画しない（入力内容保持のため） */
   if (prev !== ds || !document.getElementById('main').querySelector('.pt2')) {
     renderPage(ds);
+    lookEnter(document.getElementById('main')); /* 見た目ごとの「開いたときの動き」 */
   }
   /* スマホでは日付選択後にサイドバーを閉じて連絡表を見せる */
   if(window.innerWidth<=768){
@@ -22871,6 +23314,7 @@ function opsStaffCandidates(ds){
 function opsToggleDone(items, idx) {
   var it = items[idx];
   it.done = !it.done;
+  _lookJustDone = it.done ? it : null; clearTimeout(opsToggleDone._lkTO); opsToggleDone._lkTO = setTimeout(function(){ _lookJustDone = null; }, 1500);
   if (it.done) {
     delete it.cancelled; /* 中止と終了は排他（両方同時には立たない） */
     if (it.endTime == null) it.endTime = opsNowMin();
@@ -23063,6 +23507,7 @@ function renderPage(ds) {
   var _prevDsRP=getPrevDs(ds),_prevDatRP=D.pages[_prevDsRP];
   var _psgRemoval=!!(_prevDatRP&&((_prevDatRP.ops_cards&&_prevDatRP.ops_cards.indexOf('psg')!==-1)||(_prevDatRP.ops&&_prevDatRP.ops.psg_on)));
   var _hasOps=_opeN||_cathN||_mwN||_psgN||_psgRemoval;
+  h+=lookSummaryCardHTML(ds, CL_CE); /* 見た目ごとのまとめ（計器盤のメーター・カフェのカップ。今までの見た目では空） */
   h+='<div class="pp">';
   h+='<div class="pr dash-chip" onclick="dashJump(\'.clg\')" title="チェックリストへジャンプ"><span class="pl">'+ico('circle-check', 13)+' 進捗</span><span class="pv pv-p" id="prp">'+done+' / '+total+' 完了</span></div>';
   h+='<div id="ops-header-row">'+ (_hasOps ? '<div class="pr"><span class="pl">'+ico('chart-bar', 13)+' 業務</span><span class="pv" style="display:flex;flex-wrap:wrap;gap:4px">'+opsHeaderChips(_opeN,_cathN,_mwN,_psgN,_psgRemoval,_opeDone,_cathDone,_opeCancelled,_cathCancelled)+'</span></div>' : '') +'</div>';
@@ -23648,7 +24093,7 @@ function enterOfflineMode(r, name) {
   hideSyncOverlay(false);
   Object.keys(r.data).forEach(function(k){ D[k] = r.data[k]; });
   _offlineMode = true; _offlineUser = name; _offlineTrial = !!r.trial; _offlineKey = r.key || null; _offlineOps = [];
-  isAdmin = false;
+  isAdmin = false; isDev = false; applyLook(); /* 災害モードでは作成中の見た目を出さない */
   currentUser = { uid: (D.stfLinks && D.stfLinks[name]) || ('offline_' + _ofDevId()), email: '', displayName: name, isAdmin: false, perms: {} };
   var ready = (_offlineTrial || !_offlineKey) ? Promise.resolve(null) : _ofGetKey('ops').then(function(rec){
     return rec && rec.n ? _ofDecJson(_offlineKey, rec).catch(function(){ return null; }) : null;
@@ -25715,6 +26160,7 @@ function renderPageHD(ds) {
   var pageEvts = (dat.events || []);
   for (var ei = 0; ei < pageEvts.length; ei++) { if (allEvts.indexOf(pageEvts[ei]) === -1) allEvts.push(pageEvts[ei]); }
   h += evtAreaHTML(ds, dat, allEvts);
+  h += lookSummaryCardHTML(ds, CL_HD); /* 見た目ごとのまとめ（今までの見た目では空） */
   h += '<div class="flow-box" id="flow-box" data-ds="' + ds + '" style="display:none"></div>'; /* 次の予定（タブレット貸出など。refreshFlowBox） */
 
   /* 前日の緊急透析で遅くなった人の翌日の出勤ルール（CEのオンコールの帯と同じ。管理者向け） */
@@ -26405,6 +26851,7 @@ function renderMemos(ds, dat, locked) {
     h += '<div class="mp-meta">';
     h += '<span class="mp-name">' + escH(m.name || '不明') + '</span>';
     h += '<span>' + (m.ts ? fmtTS(m.ts) : '') + '</span>';
+    h += lookAgeHTML(m);
     if (m.isAdmin) h += '<span style="font-size:9px;background:var(--gd-bg);color:var(--gd);border-radius:4px;padding:1px 5px;border:1px solid var(--gd-bdr)">管理者</span>';
     /* 自動の繰り越しで来たものは最初に書かれた日と日数、手動の📅移動は従来どおり直前の日 */
     if (m.lastMove === 'carry' && m.origDs) h += '<span class="mp-carried">' + ico('repeat', 12) + ' ' + memoMD(m.origDs) + 'から繰越（' + memoCarryDays(m.origDs, ds) + '日目）</span>';
@@ -29066,6 +29513,7 @@ function buildOPS(ds,dat,locked) {
         var itemWrap = document.createElement('div');
         itemWrap.className = 'ops-item-wrap';
         if (item.done || item.cancelled) itemWrap.classList.add('ops-item-done');
+        if (item.done && item === _lookJustDone) itemWrap.classList.add('lk-just'); /* カフェの「済」のはんこを押したときだけ動かす */
         if (!locked) {
           itemWrap.draggable = true;
           itemWrap.setAttribute('data-item-idx', idx);
@@ -29324,6 +29772,7 @@ function buildOPS(ds,dat,locked) {
         var itemWrap = document.createElement('div');
         itemWrap.className = 'ops-item-wrap';
         if (item.done || item.cancelled) itemWrap.classList.add('ops-item-done');
+        if (item.done && item === _lookJustDone) itemWrap.classList.add('lk-just'); /* カフェの「済」のはんこを押したときだけ動かす */
         if (!locked) {
           itemWrap.draggable = true;
           itemWrap.setAttribute('data-item-idx', idx);
@@ -30751,6 +31200,7 @@ function _clUpdProg(ns, ds) {
   if(t)t.textContent='進捗：'+pct+'%（'+done+' / '+total+' 完了）';
   if(p){p.textContent=pct+'%';p.className='pgp'+(pct===100?' dn':'');}
   if(pr)pr.textContent=done+' / '+total+' 完了';
+  refreshLookSummary(ds, ns);
   renderCal();
   updateCloseBar(ds);
 }
@@ -32397,6 +32847,7 @@ function flowBoxHTML(ds) {
   var head = (today ? evs.filter(function(e){ return flowUpcoming(e, now); }) : evs).filter(function(e){ return e.kind !== 'tab'; });
   var h = '<div class="flow-hd"><span class="flow-ttl">' + ico('clock', 14) + ' ' + (today ? '次の予定' : 'この日の予定') + '</span>'
     + (evs.length > FLOW_SHOW || (today && head.length < evs.length) ? '<button type="button" class="flow-all" data-flow="__all">' + (_flowOpen ? '閉じる' : 'すべて（' + evs.length + '件）') + '</button>' : '') + '</div>';
+  h += lookFlowBandHTML(evs, today, now); /* 見た目「計器盤」の今日の流れの帯 */
   if (_flowOpen) h += evs.map(function(e){ return flowRowHTML(e, today && !flowUpcoming(e, now)); }).join('');
   else if (head.length) h += head.slice(0, FLOW_SHOW).map(function(e){ return flowRowHTML(e, false); }).join('');
   else h += '<div class="flow-none">今日の予定はすべて終わりました</div>';
@@ -33935,7 +34386,7 @@ function swTab(t) {
   if(t==='chglog'){ renderChglog(); }
   if(t==='kb'){ kbLoad(function(){ kbRender(); }); }
   if(t==='supreq'){ renderSupReq(); }
-  if(t==='home'){ renderHome(); }
+  if(t==='home'){ renderHome(); lookEnter(document.getElementById('pane-home')); }
   if(t==='allfeat'){ renderAllFeat(); }
   if(t==='mypref'){ renderMyPref(); }
   if(t==='master'){
@@ -34344,7 +34795,7 @@ function renderHome() {
   homeBindOnce();
   var list = homeVisible(), h = '', hs = homeStyle(), nd = new Date();
   el.setAttribute('data-hs', hs);
-  h += '<div class="hm-head"><div><div class="hm-date">' + (nd.getMonth() + 1) + '月' + nd.getDate() + '日（' + WDL[nd.getDay()] + '）</div><div class="hm-ttl">トップ</div></div><span class="hm-tools">'
+  h += '<div class="hm-head"><div>' + lookGreetHTML() + '<div class="hm-date">' + (nd.getMonth() + 1) + '月' + nd.getDate() + '日（' + WDL[nd.getDay()] + '）</div><div class="hm-ttl">トップ</div></div><span class="hm-tools">'
     + (_homeEdit
       ? '<button type="button" class="btn btn-g btn-sm" onclick="homeResetPref()">初期に戻す</button><button type="button" class="btn btn-p btn-sm" onclick="homeEditToggle()">完了</button>'
       : '<button type="button" class="btn btn-g btn-sm" onclick="homeEditToggle()">編集</button>')
@@ -34361,7 +34812,7 @@ function renderHome() {
     } else {
       h += '<button type="button" class="hm-tile ' + homeCol(f) + '" data-f="' + id + '" onclick="homeTap(this.dataset.f)">'
         + (inf.n ? '<span class="hm-bd">' + (inf.n > 99 ? '99+' : inf.n) + '</span>' : '')
-        + homeIc(f, 't') + '<span class="hm-nm">' + escH(f.n) + '</span><span class="hm-sub">' + escH(inf.s) + '</span></button>';
+        + homeIc(f, 't') + '<span class="hm-nm">' + escH(f.n) + '</span><span class="hm-sub">' + escH(inf.s) + '</span>' + (id === 'today' ? lookHomeTodayHTML() : '') + '</button>';
     }
   });
   if (_homeEdit) h += '<button type="button" class="hm-tile add" onclick="swTab(\'allfeat\')">' + homeIcon('plus', 18) + '機能を足す</button>';
@@ -34602,6 +35053,7 @@ function renderMyPref() {
     + opt('home', 'トップページ', 'アプリを開くと、よく使う機能のタイルが出ます')
     + opt('today', '今日の連絡表', 'アプリを開くと、今日の連絡表がそのまま出ます')
     + where + '</div>'
+    + lookPrefHTML()
     + '<div class="mp-card"><h4>トップの見た目</h4>'
     + sopt('circle', '色の丸', '白いタイルに、機能ごとの色の丸と線のアイコン')
     + sopt('tint', '淡い色の面', 'タイル全体が機能の色で淡く染まります')
@@ -34860,6 +35312,7 @@ function applyTheme() {
   /* スマホのブラウザUI（アドレスバー等）の色も合わせる */
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', eff === 'dark' ? '#15161a' : '#f4f3ef');
+  if (window.CENOTE_GLASS && document.documentElement.getAttribute('data-look') === 'glass') window.CENOTE_GLASS.setDark(eff === 'dark'); /* 液体ガラスのダークは「夜のブルーム」 */
   updateThemeBtn();
 }
 function setTheme(t) {
@@ -34901,6 +35354,264 @@ function updateThemeBtn() {
   var lb = { auto:'端末に合わせる', light:'ライト', dark:'ダーク' }[t];
   btn.innerHTML = ic + '<span class="mt-text"> ' + lb + '</span>';
   btn.title = '表示テーマ：' + lb + '（タップで切替）';
+}
+
+/* ===== 見た目（今まで／液体ガラス／カフェ／計器盤）=====（2026-12-09 本人：デザイン刷新。正本は Obsidian 60_アプリ開発/2026-12-08_CENOTEデザイン刷新.md）
+   テーマと同じく端末ローカル設定（localStorage ce2_look）。D には入れずログアウトでもリセットしない。既定は「今まで」。
+   <html data-look="std|glass|cafe|gauge"> を当て、見た目ごとの違いは :root[data-look="…"] の CSS で出す。
+   連絡表・トップを描く関数は見た目ごとに分けない（直すところが3倍になるため）。見た目専用の部品（メーター等）は、
+   共通の関数が「いまの見た目のときだけ」作る。紙・印刷は見た目に関係なく「今まで」で刷る（見た目の CSS は @media screen の中に書く）。
+   作成中の見た目は ready:false。⚙ 設定ではデベロッパにだけ出し、ほかの人の端末には保存されていても当てない。 */
+var LOOK_KEY = 'ce2_look', LOOK_BG_KEY = 'ce2_lookbg';
+var LOOKS = [
+  { id:'std',   n:'今まで',     d:'これまでどおりの見た目', ready:true },
+  { id:'glass', n:'液体ガラス', d:'光がにじむ背景に、ガラスの板が浮かぶ', ready:false },
+  { id:'cafe',  n:'カフェ',     d:'クリーム色の紙と手書きの文字。付箋の申し送り', ready:false },
+  { id:'gauge', n:'計器盤',     d:'メーターと目盛り。数字が一目で読める', ready:false }
+];
+/* 見た目ごとに読み込む文字（その見た目を選んだ端末だけ。届かないときは端末の文字で表示される） */
+var LOOK_FONTS = {
+  cafe:  'family=Zen+Maru+Gothic:wght@400;500;700&family=Klee+One:wght@400;600',
+  gauge: 'family=IBM+Plex+Sans+JP:wght@300;400;500;600&family=IBM+Plex+Mono:wght@300;400;500'
+};
+/* 液体ガラスの背景の一覧（glass.js の CENOTE_GLASS.BGS と同じ id。glass.js を読む前にも ⚙ 設定に出すためここにも持つ） */
+var LOOK_GLASS_BGS = [
+  { id:'marble', n:'マーブル' }, { id:'bloomw', n:'ブルーム・暖' }, { id:'bloomc', n:'ブルーム・寒' },
+  { id:'beams', n:'光の筋' }, { id:'water', n:'水面のゆらぎ' }
+];
+function lookDef(id) { return LOOKS.filter(function(l){ return l.id === id; })[0] || null; }
+/* 選べる見た目（作成中はデベロッパだけ） */
+function lookChoices() { return LOOKS.filter(function(l){ return l.ready || devOn(); }); }
+function getLook() {
+  var v = null; try { v = localStorage.getItem(LOOK_KEY); } catch (e) {}
+  var l = lookDef(v);
+  return (l && (l.ready || devOn())) ? l.id : 'std';
+}
+function getLookBg() {
+  var v = null; try { v = localStorage.getItem(LOOK_BG_KEY); } catch (e) {}
+  return LOOK_GLASS_BGS.some(function(b){ return b.id === v; }) ? v : 'bloomw';
+}
+/* early＝起動直後（デベロッパかどうかがまだ分からない）。保存された値をそのまま当て、作成中の見た目を外すのは後で呼ぶ applyLook() に任せる */
+function applyLook(early) {
+  var v = null; if (early) { try { v = localStorage.getItem(LOOK_KEY); } catch (e) {} }
+  var lk = (early && lookDef(v)) ? v : getLook();
+  document.documentElement.setAttribute('data-look', lk);
+  lookLoadFonts(lk);
+  lookGlassSync(lk);
+}
+/* 液体ガラスの板にする要素（glass.js が位置と角の丸みを読んで描く。一度に描くのは画面に見えている24枚まで） */
+var LOOK_GLASS_SEL = '#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.oc-card,.ops-card,.hm-tile';
+var _lookGlassLoading = false;
+/* 見た目が液体ガラスなら glass.js を読み込んで描き始め、ほかの見た目なら止める */
+function lookGlassSync(lk) {
+  var G = window.CENOTE_GLASS;
+  if (lk !== 'glass') { if (G && G.status().mode) G.stop(); document.documentElement.removeAttribute('data-glass'); return; }
+  var dk = effectiveTheme() === 'dark';
+  if (G) { G.start({ bg: getLookBg(), dark: dk, sel: LOOK_GLASS_SEL }); return; }
+  if (_lookGlassLoading) return;
+  _lookGlassLoading = true;
+  var sc = document.createElement('script');
+  sc.src = 'glass.js?v=' + APP_SEQ;
+  sc.onload = function(){ _lookGlassLoading = false; if (getLook() === 'glass' && window.CENOTE_GLASS) lookGlassSync('glass'); };
+  sc.onerror = function(){ _lookGlassLoading = false; document.documentElement.setAttribute('data-glass', 'css'); }; /* 読めなければ CSS のすりガラスのまま */
+  document.head.appendChild(sc);
+}
+function setLook(id) {
+  if (!lookDef(id)) id = 'std';
+  try { if (id === 'std') localStorage.removeItem(LOOK_KEY); else localStorage.setItem(LOOK_KEY, id); } catch (e) {}
+  applyLook();
+  repaintForTheme(); /* 見た目専用の部品は描くときに作るので、開いている画面を描き直す */
+  if (typeof refreshHomeIfOpen === 'function') refreshHomeIfOpen();
+}
+function setLookBg(id) {
+  try { localStorage.setItem(LOOK_BG_KEY, id); } catch (e) {}
+  if (window.CENOTE_GLASS && getLook() === 'glass') window.CENOTE_GLASS.setBg(id);
+}
+function lookLoadFonts(lk) {
+  var q = LOOK_FONTS[lk]; if (!q || document.getElementById('look-font-' + lk)) return;
+  var ln = document.createElement('link');
+  ln.id = 'look-font-' + lk; ln.rel = 'stylesheet';
+  ln.href = 'https://fonts.googleapis.com/css2?' + q + '&display=swap';
+  document.head.appendChild(ln);
+}
+/* どの見た目が使われているかを数える（1台1日1回）。最終的な既定はこの数で決める（2026-12-08 合意） */
+function lookUsageHit() {
+  try {
+    if (isAdmin || isDev || !currentUser || !_fbDataLoaded) return; /* usageHit が数えない人で印を使い切らない（共用端末で次の職員が数えられなくなる） */
+    var today = tabletTodayStr(), lk = getLook(), mark = today + ':' + lk; /* 日付は端末の日付（toISOString だと朝9時で切り替わる） */
+    if (localStorage.getItem('ce2_lookhit') === mark) return;
+    localStorage.setItem('ce2_lookhit', mark);
+    usageHit('look_' + lk);
+  } catch (e) {}
+}
+/* ⚙ 設定の「見た目」。選べるのが「今まで」だけのあいだは出さない */
+function lookPrefHTML() {
+  var ch = lookChoices(); if (ch.length < 2) return '';
+  var cur = getLook();
+  var opts = ch.map(function(l){
+    return '<label class="mp-opt v' + (cur === l.id ? ' on' : '') + '"><span class="mp-opt-h"><input type="radio" name="mp-look" value="' + l.id + '"' + (cur === l.id ? ' checked' : '') + ' onchange="setLook(this.value);renderMyPref()"><span><b>' + escH(l.n) + '</b>'
+      + (l.ready ? '' : ' <span class="lk-wip">作成中（デベロッパだけに表示）</span>')
+      + '<br><span style="color:var(--txt2);font-size:12px">' + escH(l.d) + '</span></span></span><span class="lk-pv" data-pv="' + l.id + '" aria-hidden="true"><i></i><i></i><i></i></span></label>';
+  }).join('');
+  var bg = '';
+  if (cur === 'glass') {
+    var cb = getLookBg();
+    bg = '<div class="hm-hint" style="margin:10px 0 6px">液体ガラスの背景（ダークのときは「夜のブルーム」になります）</div><div class="lk-bgs">'
+      + LOOK_GLASS_BGS.map(function(b){ return '<label class="lk-bg' + (cb === b.id ? ' on' : '') + '"><input type="radio" name="mp-lookbg" value="' + b.id + '"' + (cb === b.id ? ' checked' : '') + ' onchange="setLookBg(this.value);renderMyPref()">' + escH(b.n) + '</label>'; }).join('')
+      + '</div>';
+  }
+  return '<div class="mp-card"><h4>見た目</h4>' + opts + bg
+    + '<div class="hm-hint" style="margin:6px 0 0">この端末にだけ保存されます。紙に刷るときは見た目に関係なく今までの形になります。</div></div>';
+}
+
+/* ---- 見た目専用の部品。いまの見た目がその見た目のときだけ中身を返す（ほかは ''）。データは書き換えない ---- */
+function lookIs(id) { return document.documentElement.getAttribute('data-look') === id; }
+/* 見た目の部品が前に出していた値（key→0〜1）。針・輪・カップは「前の値から今の値へ」動かす。
+   受信で描き直しても値が同じなら動かない（動きは値が変わったときだけ） */
+var _lookLastP = {};
+function lookFromP(key, p) { var f = _lookLastP[key]; _lookLastP[key] = p; return f == null ? 0 : f; }
+/* 開いたときの動き：el に lk-enter を付け、少ししたら外す（受信の描き直しでは付けないので、開いたときだけ動く） */
+function lookEnter(el, ms) {
+  if (!el || lookIs('std')) return;
+  el.classList.remove('lk-enter'); void el.offsetWidth; el.classList.add('lk-enter');
+  clearTimeout(el._lkTO); el._lkTO = setTimeout(function(){ el.classList.remove('lk-enter'); }, ms || 900);
+  if (lookIs('glass') && window.CENOTE_GLASS) window.CENOTE_GLASS.hold(ms || 900); /* 板が動く間はガラスを描かない */
+}
+/* カフェの「済」のはんこ：押した症例だけ、押したときに1回だけ押す */
+var _lookJustDone = null;
+/* 計器盤のメーター：半円を項目の数で区切り、済んだ数だけ点灯させる（モニターの表示灯のように。2026-12-09 本人：車の針より半円・モニター風）。
+   n＝全部の数、d＝済んだ数、d0＝前に表示していた済んだ数（増えたマスだけ順に点く）。多いときは20マスにまとめる。色は CSS（.lkm-*） */
+function lookMeterSVG(n, d, d0, label) {
+  n = Math.max(0, n || 0); d = Math.max(0, Math.min(n, d || 0)); d0 = (d0 == null) ? d : Math.max(0, Math.min(n, d0));
+  var segs = n ? Math.min(n, 20) : 1, on = n ? Math.round(d / n * segs) : 1, on0 = n ? Math.round(d0 / n * segs) : 1;
+  var cx = 60, cy = 64, R1 = 54, R0 = 43, gap = segs > 1 ? Math.min(0.06, Math.PI / segs * 0.25) : 0;
+  var f = function(v){ return v.toFixed(2); };
+  var pt = function(r, a){ return f(cx + r * Math.cos(a)) + ' ' + f(cy + r * Math.sin(a)); };
+  var t = '', k = 0;
+  for (var i = 0; i < segs; i++) {
+    var a0 = Math.PI + Math.PI * i / segs + gap / 2, a1 = Math.PI + Math.PI * (i + 1) / segs - gap / 2, lit = i < on, nw = lit && i >= on0;
+    t += '<path class="lkm-s' + (lit ? ' on' : '') + (nw ? ' nw' : '') + '"' + (nw ? ' style="animation-delay:' + (k++ * 70) + 'ms"' : '')
+      + ' d="M' + pt(R1, a0) + ' A' + R1 + ' ' + R1 + ' 0 0 1 ' + pt(R1, a1) + ' L' + pt(R0, a1) + ' A' + R0 + ' ' + R0 + ' 0 0 0 ' + pt(R0, a0) + ' Z"/>';
+  }
+  return '<svg class="lkm' + (n && d >= n ? ' full' : '') + '" viewBox="0 6 120 74" role="img" aria-label="' + escH(label + ' ' + d + '/' + n) + '">' + t
+    + '<text class="lkm-v" x="60" y="62">' + d + '<tspan class="lkm-u">/' + n + '</tspan></text>'
+    + '<text class="lkm-l" x="60" y="77">' + escH(label) + '</text></svg>';
+}
+/* 区切りの目盛りバー（n 個のうち d 個が済み）。数が多いときは1本の棒にする */
+function lookSegHTML(n, d) {
+  if (!n) return '<span class="lkg-seg"><i class="lkg-bar"><b style="width:100%"></b></i></span>';
+  if (n > 20) return '<span class="lkg-seg"><i class="lkg-bar"><b style="width:' + Math.round(d / n * 100) + '%"></b></i></span>';
+  var h = ''; for (var i = 0; i < n; i++) h += '<i' + (i < d ? ' class="on"' : '') + '></i>';
+  return '<span class="lkg-seg">' + h + '</span>';
+}
+/* チェックリストの内訳（共通業務／曜日別）。数え方は _clStatusNs と同じ */
+function lookClGroups(ns, ds) {
+  var s = _clStatusNs(ns, ds); if (!s.exists) return [];
+  return [{ n:'共通業務', done:s.dly.done, total:s.dly.total }, { n:'曜日別', done:s.wd.done, total:s.wd.total }];
+}
+/* 連絡表の一番上のまとめ（計器盤はメーター、カフェはカップの列、液体ガラスは輪）。チェックを付けるたびに refreshLookSummary が差し替える */
+/* カフェのやさしい一言（チェックの残りに合わせる） */
+function lookCafeNote(left, total) {
+  if (!total) return 'この日のチェックはありません';
+  return left === 0 ? 'ぜんぶ済みました。おつかれさまです' : left <= 2 ? 'あと少しです' : 'あと' + left + 'つ、ゆっくりいきましょう';
+}
+/* カフェのカップの列（済んだ分だけ緑）。数が多いときは1本の棒にする */
+function lookCupsHTML(n, d, d0) {
+  if (n > 30) return '<span class="lkc-cups"><i class="lkc-bar"><b style="width:' + Math.round(d / n * 100) + '%"></b></i></span>';
+  if (d0 == null) d0 = d;
+  var h = ''; for (var i = 0; i < n; i++) h += '<i' + (i < d ? ' class="on' + (i >= d0 ? ' nw" style="animation-delay:' + ((i - d0) * 70) + 'ms' : '') + '"' : '') + '></i>';
+  return '<span class="lkc-cups">' + h + '</span>';
+}
+function lookCafeCardHTML(ds, ns) {
+  var s = _clStatusNs(ns, ds), left = s.total - s.done;
+  return '<div class="lkc-card" id="lk-card" data-ds="' + ds + '" data-ns="' + (ns === CL_HD ? 'hd' : 'ce') + '" onclick="dashJump(\'.clg\')" title="チェックリストへ">'
+    + '<div class="lkc-hd"><span>チェックリスト</span><span class="lkc-hw">' + lookCafeNote(left, s.total) + '</span></div>'
+    + '<div class="lkc-num"><b>' + s.done + '</b><span>/ ' + s.total + '</span></div>' + lookCupsHTML(s.total, s.done, Math.round(lookFromP('c' + ds + (ns === CL_HD ? 'h' : 'c'), s.done) )) + '</div>';
+}
+/* 液体ガラスの輪（済んだ割合）。中に数字 */
+function lookRingSVG(p, big, small, sz, from) {
+  var r = 42, c = 2 * Math.PI * r, cl = function(x){ return Math.max(0, Math.min(1, x)); };
+  var o1 = (c * (1 - cl(p))).toFixed(1), o0 = (c * (1 - cl(from == null ? p : from))).toFixed(1);
+  return '<svg class="lkrg" viewBox="0 0 100 100" width="' + sz + '" height="' + sz + '" aria-hidden="true">'
+    + '<circle class="lkr-tr" cx="50" cy="50" r="' + r + '"/>'
+    + '<circle class="lkr-v" cx="50" cy="50" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" style="stroke-dashoffset:' + o1 + ';--o0:' + o0 + ';--o1:' + o1 + '" transform="rotate(-90 50 50)"/>'
+    + '<text x="50" y="' + (small ? 52 : 58) + '" class="lkr-n">' + escH(big) + '</text>'
+    + (small ? '<text x="50" y="68" class="lkr-s">' + escH(small) + '</text>' : '') + '</svg>';
+}
+function lookGlassCardHTML(ds, ns) {
+  var s = _clStatusNs(ns, ds), gs = lookClGroups(ns, ds), left = s.total - s.done;
+  var rows = gs.map(function(g){
+    var w = g.total ? Math.round(g.done / g.total * 100) : 0;
+    return '<div class="lkr-grp"><div class="lkr-lb"><span>' + g.n + '</span><b>' + (g.total ? g.done + '/' + g.total : 'なし') + '</b></div><i class="lkr-bar"><b style="width:' + w + '%"></b></i></div>';
+  }).join('');
+  return '<div class="lkr-card" id="lk-card" data-ds="' + ds + '" data-ns="' + (ns === CL_HD ? 'hd' : 'ce') + '" onclick="dashJump(\'.clg\')" title="チェックリストへ">'
+    + lookRingSVG(s.total ? s.done / s.total : 1, s.done + '/' + s.total, 'チェック', 104, lookFromP('r' + ds + (ns === CL_HD ? 'h' : 'c'), s.total ? s.done / s.total : 1))
+    + '<div class="lkr-grps">' + rows + '<div class="lkr-left' + (left ? '' : ' ok') + '">' + (left ? '残り ' + left : 'すべて済み') + '</div></div></div>';
+}
+function lookSummaryCardHTML(ds, ns) {
+  if (!D.pages[ds]) return '';
+  if (lookIs('glass')) return lookGlassCardHTML(ds, ns);
+  if (lookIs('cafe')) return lookCafeCardHTML(ds, ns);
+  if (!lookIs('gauge')) return '';
+  var s = _clStatusNs(ns, ds), gs = lookClGroups(ns, ds), p = s.total ? s.done / s.total : 1;
+  var rows = gs.map(function(g){
+    if (!g.total) return '<div class="lkg-grp"><div class="lkg-lb"><span>' + g.n + '</span><b>なし</b></div><span class="lkg-seg"><i></i></span></div>';
+    return '<div class="lkg-grp"><div class="lkg-lb"><span>' + g.n + '</span><b>' + g.done + '/' + g.total + '</b></div>' + lookSegHTML(g.total, g.done) + '</div>';
+  }).join('');
+  var left = s.total - s.done, from = lookFromP('gs' + ds + (ns === CL_HD ? 'h' : 'c'), s.done);
+  return '<div class="lkg-card" id="lk-card" data-ds="' + ds + '" data-ns="' + (ns === CL_HD ? 'hd' : 'ce') + '" onclick="dashJump(\'.clg\')" title="チェックリストへ">'
+    + '<div class="lkg-meter">' + lookMeterSVG(s.total, s.done, from, 'チェックリスト') + '</div>'
+    + '<div class="lkg-grps">' + rows + '<div class="lkg-left' + (left ? '' : ' ok') + '">' + (left ? 'チェック残り ' + left : 'チェックはすべて済み') + '</div></div></div>';
+}
+function refreshLookSummary(ds, ns) {
+  var el = document.getElementById('lk-card'); if (!el || el.getAttribute('data-ds') !== ds) return;
+  var h = lookSummaryCardHTML(ds, ns); if (!h) return;
+  var w = document.createElement('div'); w.innerHTML = h; el.parentNode.replaceChild(w.firstChild, el);
+}
+/* 次の予定の上の「今日の流れ」の帯（計器盤）。時刻のある予定だけを横に並べ、今日なら今の時刻に線を引く */
+function lookFlowBandHTML(evs, today, now) {
+  if (!lookIs('gauge')) return '';
+  var xs = evs.filter(function(e){ return !e.band && e.start != null && e.kind !== 'tab'; });
+  if (!xs.length) return '';
+  var s0 = 480, s1 = 1080;
+  xs.forEach(function(e){ s0 = Math.min(s0, Math.floor(e.start / 60) * 60); s1 = Math.max(s1, Math.ceil(((e.end != null && e.end > e.start) ? e.end : e.start + 30) / 60) * 60); });
+  var span = s1 - s0, pc = function(m){ return ((m - s0) / span * 100).toFixed(2) + '%'; };
+  var lanes = [], h = '';
+  xs.forEach(function(e){
+    var st = e.start, en = (e.end != null && e.end > st) ? e.end : st + 30, li = 0;
+    while (lanes[li] != null && lanes[li] > st) li++;
+    lanes[li] = en;
+    if (li > 3) return;
+    h += '<span class="lkf-b' + (e.done ? ' dn' : '') + ' fk-' + escH(e.kind) + '" style="left:' + pc(st) + ';width:calc(' + pc(en) + ' - ' + pc(st) + ');top:' + (li * 14) + 'px" title="' + escH(tlHM(st) + ' ' + (e.title || '')) + '">' + escH(e.kl || '') + '</span>';
+  });
+  var tk = '';
+  for (var m = s0; m <= s1; m += 120) tk += '<span style="left:' + pc(m) + '">' + String(m / 60).padStart(2, '0') + '</span>';
+  var nl = (today && now >= s0 && now <= s1) ? '<i class="lkf-now" style="left:' + pc(now) + '"></i>' : '';
+  return '<div class="lkf" style="--lanes:' + Math.min(lanes.length, 4) + '"><div class="lkf-tr">' + h + nl + '</div><div class="lkf-tk">' + tk + '</div></div>';
+}
+/* 申し送りの経過時間（計器盤は棒で24時間を超えると朱色、カフェは1日以上前の札。付箋が桃色になる） */
+function lookAgeHTML(m) {
+  if (!m || !m.ts || m.done) return '';
+  var hrs = Math.max(0, Math.floor((Date.now() - m.ts) / 3600000));
+  if (lookIs('cafe')) return hrs >= 24 ? '<span class="lkc-old">1日以上前</span>' : '';
+  if (!lookIs('gauge')) return '';
+  return '<span class="lkg-age' + (hrs >= 24 ? ' over' : '') + '"><i><b style="width:' + Math.min(100, Math.round(hrs / 36 * 100)) + '%"></b></i>' + hrs + 'h</span>';
+}
+/* トップの「連絡表」タイルのメーター（計器盤）／カップの列（カフェ） */
+/* トップのあいさつ（カフェ）。名前はスタッフ名簿と紐付いているときだけ */
+function lookGreetHTML() {
+  if (!lookIs('cafe')) return '';
+  var h = new Date().getHours(), nm = (typeof taskSelfName === 'function') ? taskSelfName() : '';
+  return '<div class="lkc-greet">' + (h < 11 ? 'おはようございます' : h < 18 ? 'こんにちは' : 'おつかれさまです') + (nm ? '、' + escH(nm) + 'さん' : '') + '</div>';
+}
+function lookHomeTodayHTML() {
+  if (!lookIs('gauge') && !lookIs('cafe') && !lookIs('glass')) return '';
+  var ds = tabletTodayStr(); if (!D.pages[ds]) return '';
+  var ns = _viewMode === 'hd' ? CL_HD : CL_CE, s = _clStatusNs(ns, ds);
+  var hp = s.total ? s.done / s.total : 1;
+  if (lookIs('cafe')) return '<span class="lkc-hm">' + lookCupsHTML(s.total, s.done, Math.round(lookFromP('hc' + ds, s.done))) + '</span>';
+  if (lookIs('glass')) return '<span class="lkr-hm">' + lookRingSVG(hp, s.done + '/' + s.total, '', 64, lookFromP('hr' + ds, hp)) + '</span>';
+  return '<span class="lkg-hm">' + lookMeterSVG(s.total, s.done, lookFromP('hgs' + ds, s.done), 'チェックリスト') + '</span>';
 }
 
 /* ===== 文字サイズ（小／標準／大／特大） =====
