@@ -522,7 +522,8 @@ CSVは対象を持つサブタブにだけ出す：担当表は `at` のみ（�
 - 使用回数：`lookUsageHit()` が1台1日1回 `look_{見た目}` を数える（最終的な既定はこの数で決める）。
 - ⚙ 設定の欄は `lookPrefHTML()`。選べるのが「今まで」だけのあいだは欄ごと出さない。
 - 起動直後はデベロッパかどうかがまだ分からないので、init は `applyLook(true)`（保存された値のまま当てる）。作成中の見た目を外すのは初回受信のあととプレビュー起動時の `applyLook()`。**init で `getLook()` を使うと、デベロッパでも再読み込みのたびに「今まで」に戻る。**
-- 見た目専用の部品は `lookIs(id)` で判定して、違う見た目なら `''` を返す関数にする。計器盤：`lookGaugeCardHTML(ds, ns)`（連絡表の一番上のメーターと内訳。CE は `CL_CE`、HD は `CL_HD`。チェックのたびに `_clUpdProg` が `refreshLookGauge(ds, ns)` で差し替える）、`lookFlowBandHTML`（次の予定の今日の流れの帯。毎分の `refreshFlowBox` で今の線が動く）、`lookAgeHTML(m)`（申し送りの経過時間）、`lookHomeTodayHTML()`（トップの連絡表タイル）。メーターの絵は `lookMeterSVG`（色は CSS の `.lkm-*`）。
+- 見た目専用の部品は `lookIs(id)` で判定して、違う見た目なら `''` を返す関数にする。計器盤：`lookSummaryCardHTML(ds, ns)`（連絡表の一番上のメーターと内訳。CE は `CL_CE`、HD は `CL_HD`。チェックのたびに `_clUpdProg` が `refreshLookSummary(ds, ns)` で差し替える）、`lookFlowBandHTML`（次の予定の今日の流れの帯。毎分の `refreshFlowBox` で今の線が動く）、`lookAgeHTML(m)`（申し送りの経過時間）、`lookHomeTodayHTML()`（トップの連絡表タイル）。メーターの絵は `lookMeterSVG`（色は CSS の `.lkm-*`）。
+- カフェ：同じ `lookSummaryCardHTML` が `lookCafeCardHTML`（カップの列 `lookCupsHTML`＋一言 `lookCafeNote`）を返す。`lookAgeHTML` は1日以上前の申し送りに札（付箋が桃色になる）、トップは `lookGreetHTML`（あいさつ。名前はスタッフ名簿と紐付いているときだけ）。文字は Zen Maru Gothic と Klee One（`--lk-hw`）。
 - 計器盤の CSS は `:root[data-look="gauge"]` の色の変数（地・面・文字・角・等幅の文字）の上書きが中心。ほかの画面にも色と文字だけ効く（2026-12-09 本人：配置は変えない）。
 - 液体ガラスは `glass.js`（`window.CENOTE_GLASS`：start・stop・setBg・setDark・status）。画面に固定した描画面（z-index:-1）に、自分で描いた背景と `.lg` の付いた板を描く。板の下の文字は曲げないので、**中身の上に浮く板（画面下の帯など）は CSS のぼかしで下を隠すこと**。重ければ自動で軽くし（色ずれ→細かさ→CSS のすりガラス）、どちらで描いているかは `<html data-glass="webgl|css">`、CSS用の背景は `--lg-bg`。本体への組み込みは段4。
 
