@@ -215,6 +215,8 @@
       var el = els[i]; if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
       var b = el.getBoundingClientRect();
       if (b.bottom < -30 || b.top > H + 30 || b.right < -30 || b.left > W + 30 || b.width < 4 || b.height < 4) continue;
+      /* visibility:hidden の中の板は描かない（スマホでトップを開いている間、裏に隠した連絡表の板が透けて影に見えた） */
+      if (el.checkVisibility ? !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) : getComputedStyle(el).visibility === 'hidden') continue;
       var h = hostOf(el), g = null;
       for (var j = 0; j < groups.length; j++) if (groups[j].host === h) { g = groups[j]; break; }
       if (!g) { g = { host: h, list: [] }; groups.push(g); }
