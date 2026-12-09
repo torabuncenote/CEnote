@@ -43,14 +43,14 @@
 
   var VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
   /* 背景は幅390・高さ700の区画で設計し、画面の幅に合わせて拡大する（PCの広い画面でも光の玉が小さくなりすぎない）。
-     縦は700ごとに左右を入れ替えて繰り返す。off はスクロールに少しだけ付いてくる量（奥行き） */
+     縦は700ごとに上下を折り返して繰り返す（折り返すので区画の境目で模様が切れない。左右の入れ替えだと境目に段ができた）。off はスクロールに少しだけ付いてくる量（奥行き） */
   var FS = [
     'precision highp float;',
     'uniform vec2 res;uniform float dpr;uniform float k;uniform float off;uniform vec4 R[' + MAXN + '];uniform float RR[' + MAXN + '];uniform int N;uniform int M;uniform int Q;',
     'float bl(vec2 p,vec2 c,float r){float d=length(p-c)/r;return exp(-d*d*1.4);}',
     'float bs(vec2 p,vec2 c,float r){return smoothstep(r+14.,r-14.,length(p-c));}',
     'vec3 glow(vec2 p,vec2 c,float core,float halo,vec3 col){float d=length(p-c);return col*(exp(-d*d/(core*core))*.9+exp(-d/halo)*.45);}',
-    'vec3 bg(vec2 s){vec2 p=s/k+vec2(0.,off);float t=floor(p.y/700.);vec2 q=vec2(p.x,mod(p.y,700.));if(mod(t,2.)>.5)q.x=390.-q.x;float y=q.y/700.;',
+    'vec3 bg(vec2 s){vec2 p=s/k+vec2(0.,off);float t=floor(p.y/700.);vec2 q=vec2(p.x,mod(p.y,700.));if(mod(t,2.)>.5)q.y=700.-q.y;float y=q.y/700.;',
     ' if(M==0){vec3 c=vec3(.925,.929,.937);c=mix(c,vec3(.800,.827,.860),bl(q,vec2(36.,210.),200.));c=mix(c,vec3(.866,.843,.808),bl(q,vec2(370.,420.),200.));',
     '  c=mix(c,vec3(.540,.570,.615),bs(q,vec2(330.,110.),70.)*.85);c=mix(c,vec3(.600,.640,.690),bs(q,vec2(50.,380.),86.)*.75);c=mix(c,vec3(.760,.730,.690),bs(q,vec2(320.,600.),96.)*.8);return c;}',
     ' if(M==1){vec3 c=mix(vec3(.80,.79,.78),vec3(.70,.70,.72),y);c+=glow(q,vec2(340.,80.),86.,150.,vec3(.30,.27,.22));c+=glow(q,vec2(50.,370.),56.,88.,vec3(.22,.19,.15));',
