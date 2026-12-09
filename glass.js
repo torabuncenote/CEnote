@@ -281,10 +281,16 @@
     var groups = collect(), used = [];
     groups.forEach(function (g) {
       var L = layerFor(g.host); if (!L) return;
-      used.push(L);
+      used.push(L); L.t = Date.now();
       if (drawLayer(L, g.list, d)) drawn.push(L.c);
     });
-    /* 板が無くなった箱の描画面は空にする（消すと次に作り直すのが重いので残す） */
+    /* 箱が画面から消えた、または LAYER_KEEP ms 板が無い描画面は捨てる（WebGL の描画面は端末ごとに数に上限があり、溜めると古いものが失われる） */
+    st.layers = st.layers.filter(function (L) {
+      if (used.indexOf(L) >= 0) return true;
+      if ((L.host && !L.host.isConnected) || Date.now() - (L.t || 0) > LAYER_KEEP) { dropLayer(L); return false; }
+      return true;
+    });
+    /* 板が無くなった箱の描画面は空にする（すぐ消すと次に作り直すのが重いので、しばらく残す） */
     st.layers.forEach(function (L) {
       if (used.indexOf(L) >= 0 || L.c.sig === 'empty') return;
       L.c.sig = 'empty';
@@ -321,6 +327,7 @@
   /* 板が動く間（開くときの動き＝CSS の transform）は、位置を毎コマ追えないので板を描かず CSS の半透明の板に任せる。
      <html data-glass-moving> が CSS への合図。止まって MOVE_IDLE ms たったら、止まった位置で描き直す */
   var MOVE_IDLE = 140;
+  var LAYER_KEEP = 20000;
   function setMoving(on) {
     if (st.moving === on) return;
     st.moving = on;
@@ -351,8 +358,9 @@
     st.on = true; st.bg = G.bgId(opts.bg); st.dark = !!opts.dark; st.sel = opts.sel || '.lg';
     st.q = 1; st.scale = 1; st.samples = []; st.avg = 0; st.frames = 0; st.moving = false; st.holdUntil = 0;
     setRootBg();
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
-    if (opts.forceCss || reduce) { toCss(opts.forceCss ? '手動' : '「透明度を下げる」設定'); }
+    var mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
+    var reduce = mq('(prefers-reduced-transparency: reduce)') ? '「透明度を下げる」設定' : mq('(prefers-reduced-motion: reduce)') ? '「視差効果を減らす」設定' : '';
+    if (opts.forceCss || reduce) { toCss(opts.forceCss ? '手動' : reduce); }
     else {
       var why = initGl();
       if (why) { toCss(why); }
@@ -361,7 +369,10 @@
     window.addEventListener('scroll', onAny, { capture: true, passive: true });
     window.addEventListener('resize', onAny, { passive: true });
     /* 中身が描き直されたとき（受信・開閉）にも板の位置を取り直す。毎回は重いので次の描画にまとめる */
-    st.mo = new MutationObserver(onAny);
+    /* 自分の描画面の大きさ・位置の書き換えでは描き直さない（ページ下端で測り直すたびに見張りが反応していた） */
+    st.mo = new MutationObserver(function (recs) {
+      for (var i = 0; i < recs.length; i++) { var t = recs[i].target; if (!(t.classList && (t.classList.contains('lg-layer') || t.classList.contains('lg-canvas')))) { onAny(); return; } }
+    });
     st.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
     /* 動きのある開閉（transition）の途中も追えるよう、念のため少し間をあけて見直す（同じ位置なら描かない） */
     st.poll = setInterval(onAny, 400);
