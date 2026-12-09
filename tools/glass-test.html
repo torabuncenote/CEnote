@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>液体ガラスの試験（CENOTE）</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<!-- 見た目「液体ガラス」が病棟のPC・古いスマホで重くならないかを確かめるためだけのページ。
+     データはすべて架空（名前はひらがなの架空、患者情報なし）。どこへも何も送らない。結果は「結果をコピー」で手元に写すだけ。 -->
+<style>
+*{box-sizing:border-box}
+html{background:var(--lg-bg,#e6e8eb) fixed;min-height:100%}
+html[data-glass="webgl"]{background:#9aa0a8}
+body{margin:0;color:#16181d;font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif;-webkit-text-size-adjust:100%}
+html.dk body{color:#F2F4F8}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px 200px}
+.lg{border-radius:24px;margin-top:12px}
+html[data-glass="css"] .lg{background:rgba(255,255,255,.58);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 8px 24px rgba(20,30,50,.10)}
+html.dk[data-glass="css"] .lg{background:rgba(40,46,60,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.3)}
+.sub{color:#4a5160}html.dk .sub{color:#A9B0BE}
+.cap{font-size:13px;font-weight:600;margin:24px 6px 0}
+.row{display:flex;align-items:center;gap:10px}
+.li{display:flex;align-items:center;gap:12px;padding:12px 16px;font-size:15px}
+.li+.li{border-top:.5px solid rgba(20,30,50,.12)}html.dk .li+.li{border-color:rgba(255,255,255,.12)}
+.ic{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;background:#2E3440;flex:none;font-size:17px}
+html.dk .ic{background:rgba(255,255,255,.16)}
+.btn{font-size:13px;font-weight:600;color:#0A64E6;background:rgba(255,255,255,.5);border-radius:99px;padding:6px 13px;border:0}
+html.dk .btn{color:#5AA2FF;background:rgba(255,255,255,.12)}
+.cb{width:22px;height:22px;border-radius:50%;border:1.6px solid #9aa2b1;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.cb.on{background:#0A64E6;border-color:#0A64E6}
+#ctl{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));width:min(560px,calc(100% - 20px));z-index:5;margin:0;padding:12px 14px;font-size:13px}
+/* 中身の上に浮く板（ボタンの帯・消し込みバーなど）は、下の文字まで曲げられないので、ぼかしと白で下の文字を隠す */
+html #ctl{background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4)}
+html.dk #ctl{background:rgba(24,28,38,.72)}
+#ctl select,#ctl button{font:inherit;font-size:13px}
+#ctl .st{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.5;margin-top:8px;white-space:pre-wrap}
+#ctl .tbtn{border:0;border-radius:99px;padding:7px 12px;background:#16181d;color:#fff;font-weight:600}
+html.dk #ctl .tbtn{background:#F2F4F8;color:#16181d}
+#ctl .x{font-size:11px}
+</style></head><body>
+<div class="wrap" id="pg"></div>
+<div class="lg" id="ctl" data-r="22">
+  <div class="row" style="flex-wrap:wrap;gap:8px">
+    <b style="font-size:14px">液体ガラスの試験</b>
+    <select id="bg" aria-label="背景"></select>
+    <label class="row" style="gap:4px"><input type="checkbox" id="dk">ダーク</label>
+    <label class="row" style="gap:4px"><input type="checkbox" id="css">すりガラスで比べる</label>
+  </div>
+  <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+    <button class="tbtn" id="run">10秒の負荷テスト</button>
+    <button class="btn" id="copy">結果をコピー</button>
+    <button class="btn" id="re">測り直す</button>
+    <span class="x sub">架空のデータです</span>
+  </div>
+  <div class="st" id="st"></div>
+</div>
+<script src="../glass.js"></script>
+<script>
+(function(){
+var G = window.CENOTE_GLASS;
+var ic = function(n){ return '<i class="ti ti-' + n + '"></i>'; };
+var test = null;
+/* 架空の連絡表。板（.lg）が30枚ほどになるよう、本番の連絡表と同じくらいの量を並べる */
+function page(){
+  var h = '<div class="row" style="justify-content:space-between;padding-top:max(44px,env(safe-area-inset-top))"><div class="lg" data-r="20" style="margin:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center">' + ic('chevron-left') + '</div><div class="lg" data-r="18" style="margin:0;padding:8px 22px;font-weight:600;font-size:13px">CE ・ HD</div><div class="lg" data-r="20" style="margin:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center">' + ic('chevron-right') + '</div></div>';
+  h += '<div style="margin:18px 4px 2px"><div class="sub" style="font-size:13px;font-weight:600">月曜日 ・ 同期 13:04</div><div style="font-size:34px;font-weight:700;letter-spacing:-.025em">12月8日</div></div>';
+  h += '<div class="lg"><div class="li"><span class="ic" style="background:#E8833A">' + ic('alert-triangle') + '</span><div style="flex:1"><b>前日以前の申し送りが1件</b><div class="sub" style="font-size:12px">12/5　機器庫の棚卸しの続き</div></div></div></div>';
+  h += '<div class="lg" data-r="28"><div class="row" style="padding:18px;gap:18px"><div style="width:110px;height:110px;border-radius:50%;border:12px solid #0A64E6;border-left-color:rgba(20,30,50,.12);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;flex:none">67%</div><div style="flex:1">' + [['オペ','2/3'],['カテ','1'],['6MW','2'],['OC','あおい']].map(function(x){ return '<div class="row" style="justify-content:space-between;padding:5px 0"><span class="sub">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div></div></div>';
+  h += '<div class="cap">次の予定</div><div class="lg">' + [['13:30','カテ　PCI','ゆうき'],['14:00','6MW　2件目','そら'],['15:00','返却　タブレット3','みお']].map(function(f){ return '<div class="li"><b style="width:48px">' + f[0] + '</b><span style="flex:1;font-weight:600">' + f[1] + '</span><span class="sub">' + f[2] + '</span></div>'; }).join('') + '</div>';
+  h += '<div class="lg"><div class="li"><span class="ic">' + ic('users') + '</span><b style="flex:1">人員配置</b><span class="sub">9名</span></div><div class="li"><span class="ic">' + ic('droplet') + '</span><b style="flex:1">HD担当表</b><span class="sub">8役割</span></div></div>';
+  h += '<div class="cap">担当</div><div class="lg">' + [['blade','オペ','はると'],['heart','カテ','ゆうき'],['walk','病棟外回り','みお'],['stethoscope','機器管理','そら'],['user','フリー','りく'],['moon','遅出フリー','未割当']].map(function(d){ return '<div class="li"><span class="ic">' + ic(d[0]) + '</span><div style="flex:1"><div class="sub" style="font-size:12px">' + d[1] + '</div><b>' + d[2] + '</b></div></div>'; }).join('') + '</div>';
+  h += '<div class="cap">オンコール</div><div class="lg"><div style="padding:14px 16px"><b>あおい</b><div class="row" style="margin-top:12px;gap:8px"><span class="btn" style="flex:1;text-align:center">🚑 出動対応</span><span class="btn" style="flex:1;text-align:center">🕔 残り当番</span></div></div></div>';
+  h += '<div class="cap">オペ</div><div class="lg">' + [['8:45','腹腔鏡下胆嚢摘出術','消化器外科・はると'],['9:30','ロボット支援下前立腺全摘除術','泌尿器科・はると、りく'],['PMOC','鼠径ヘルニア修復術','外科・担当者なし']].map(function(c){ return '<div class="li"><b style="width:46px">' + c[0] + '</b><div style="flex:1"><b style="font-size:14px">' + c[1] + '</b><div class="sub" style="font-size:12px">' + c[2] + '</div></div><span class="btn">終了</span></div>'; }).join('') + '</div>';
+  h += '<div class="cap">カテ</div><div class="lg"><div class="li"><b style="width:46px">13:30</b><div style="flex:1"><b style="font-size:14px">PCI（ステント留置）</b><div class="sub" style="font-size:12px">循環器内科・ゆうき</div></div><span class="btn">終了</span></div></div>';
+  h += '<div class="row" style="gap:10px;align-items:stretch"><div class="lg" style="flex:1;padding:14px"><b>6MW</b><div style="margin-top:8px">10:00 そら ✓</div><div style="margin-top:6px">14:00 そら</div></div><div class="lg" style="flex:1;padding:14px"><b>PSG</b><div style="margin-top:8px">☀️ 外し 済</div><div style="margin-top:6px">🌙 装着 19:00</div></div></div>';
+  [['共通業務',[['朝の機器点検（ME室）',1],['人工呼吸器の巡回',1],['除細動器の点検',1],['透析液の在庫確認',0],['輸液ポンプの返却確認',0]]],['曜日別（月）',[['保育器の清掃',1],['生体情報モニタ点検（各部署）',0],['週初めのバッテリー確認',0]]]].forEach(function(g){
+    h += '<div class="cap">' + g[0] + '</div><div class="lg">' + g[1].map(function(it){ return '<div class="li"><span class="cb' + (it[1] ? ' on' : '') + '">' + (it[1] ? '✓' : '') + '</span><span style="flex:1">' + it[0] + '</span></div>'; }).join('') + '</div>';
+  });
+  h += '<div class="cap">申し送り</div>';
+  ['機器庫の鍵は事務所に返却しました。明日の朝に回収をお願いします。','透析液の入荷が遅れています。午後に業者さんから連絡予定です。','保育器の点検表を新しくしました。棚の上に置いています。'].forEach(function(t, i){
+    h += '<div class="lg"><div style="padding:14px 16px"><div class="row" style="justify-content:space-between"><b>' + ['みお','そら','りく'][i] + '</b><span class="sub" style="font-size:12px">' + [3,26,5][i] + '時間前</span></div><div style="font-size:15px;line-height:1.6;margin-top:6px">' + t + '</div></div></div>';
+  });
+  for (var i = 0; i < 6; i++) h += '<div class="lg" style="height:64px;display:flex;align-items:center;padding:0 16px" ><span class="sub">スクロールの重さを見るための板 ' + (i + 1) + '</span></div>';
+  return h;
+}
+document.getElementById('pg').innerHTML = page();
+var sel = document.getElementById('bg');
+sel.innerHTML = G.BGS.filter(function(b){ return !b.dk; }).map(function(b){ return '<option value="' + b.id + '">' + b.n + '</option>'; }).join('');
+sel.value = G.DEF_BG;
+function start(){
+  var dk = document.getElementById('dk').checked;
+  document.documentElement.classList.toggle('dk', dk);
+  G.start({ bg: sel.value, dark: dk, forceCss: document.getElementById('css').checked });
+}
+G.onChange = show;
+function show(){
+  var s = G.status(), lines = [];
+  lines.push('描き方: ' + (s.mode === 'webgl' ? '屈折（WebGL）' : 'すりガラス（CSS）') + (s.reason ? '　理由: ' + s.reason : ''));
+  if (s.mode === 'webgl') lines.push('1回の描画: ' + (s.avgMs ? s.avgMs + 'ms' : '測定中') + '　色ずれ: ' + (s.quality ? 'あり' : 'なし') + '　細かさ: ' + Math.round(s.scale * 100) + '%（画素密度 ' + s.dpr + '）　板: ' + s.panels + '枚');
+  if (s.renderer) lines.push('描画装置: ' + s.renderer);
+  lines.push('画面: ' + innerWidth + '×' + innerHeight + '　' + (navigator.userAgent.match(/(iPhone|iPad|Android [\d.]+|Windows NT [\d.]+|Mac OS X [\d_]+)/) || [''])[0]);
+  if (test && test.done) lines.push('負荷テスト: 平均 ' + test.fps + 'fps　カクつき（50ms超） ' + test.jank + '回／' + test.n + 'フレーム　→ ' + test.verdict);
+  else if (test) lines.push('負荷テスト中…（自動でスクロールしています）');
+  document.getElementById('st').textContent = lines.join('\n');
+}
+/* 10秒の負荷テスト：ページを上下に自動スクロールし、フレームの間隔を測る */
+document.getElementById('run').onclick = function(){
+  if (test && !test.done) return;
+  test = { n: 0, jank: 0, t0: performance.now(), last: 0, sum: 0 };
+  var maxY = document.documentElement.scrollHeight - innerHeight;
+  function step(t){
+    if (test.last) { var dt = t - test.last; test.sum += dt; test.n++; if (dt > 50) test.jank++; }
+    test.last = t;
+    var e = (t - test.t0) / 1000;
+    window.scrollTo(0, maxY * (0.5 - 0.5 * Math.cos(e * Math.PI / 2.5)));
+    if (e < 10) { requestAnimationFrame(step); }
+    else {
+      test.done = true; test.fps = Math.round(1000 / (test.sum / Math.max(test.n, 1)));
+      test.verdict = (test.fps >= 50 && test.jank <= 5) ? 'なめらか' : (test.fps >= 30 && test.jank <= 20) ? '使える' : '重い';
+      show();
+    }
+    if (test.n % 20 === 0) show();
+  }
+  requestAnimationFrame(step); show();
+};
+document.getElementById('copy').onclick = function(){
+  var t = document.getElementById('st').textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ alert('コピーしました'); }, function(){ prompt('この文字を写してください', t); });
+};
+document.getElementById('re').onclick = function(){ G.remeasure(); test = null; show(); };
+sel.onchange = function(){ G.setBg(sel.value); show(); };
+document.getElementById('dk').onchange = start;
+document.getElementById('css').onchange = start;
+start(); show();
+/* #auto：開いて2秒後に負荷テストを始め、終わったら結果を題名に書く（手元の自動確認用） */
+if (location.hash === '#auto') setTimeout(function(){ document.getElementById('run').onclick(); setTimeout(function(){ document.title = 'RESULT ' + document.getElementById('st').textContent.replace(/\n/g, ' / '); }, 11000); }, 2000);
+})();
+</script>
+</body></html>

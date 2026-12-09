@@ -15,6 +15,8 @@ Additional files:
 - `icon-192.svg` / `icon-512.svg` — PWA icons
 - `.github/scripts/validate.mjs` — lightweight syntax checker (run after every change)
 - `firebase.json` / `.firebaserc` — Firebase CLI config, **deliberately scoped to `database` only**. Deploy with `firebase deploy --only database`. Storage rules and Hosting are intentionally absent: the app is published via GitHub Pages, so a bare `firebase deploy` must never be able to push Hosting, and `storage.rules` has not been verified against production. Add either one only after verifying it.
+- `glass.js` — 見た目「液体ガラス」の描画（WebGL）。選んだ端末と試験ページだけが読み込む（下の「見た目」節）
+- `tools/glass-test.html` — 液体ガラスの重さを実機で確かめる試験ページ（架空のデータ。どこへも送らない。`#auto` を付けると2秒後に負荷テストを始め、結果を題名に書く）
 - `AGENTS.md` — pointer file for other AI agents (Codex etc.): it references this CLAUDE.md as the single source of truth. Do **not** duplicate rules there — update only CLAUDE.md.
 
 ## Validation
@@ -509,6 +511,18 @@ CSVは対象を持つサブタブにだけ出す：担当表は `at` のみ（�
 
 集計グラフの系列色は `getComputedStyle(document.documentElement).getPropertyValue('--sum-'+k)` で読む。`renderOpsSummary()` 内の `COLORS` に直書きしないこと。
 
+### 見た目（`data-look`、2026-12-09〜。正本は Obsidian `60_アプリ開発/2026-12-08_CENOTEデザイン刷新.md`）
+
+⚙ 設定で「今まで／液体ガラス／カフェ／計器盤」を選ぶ。テーマと同じく端末ローカル設定（localStorage `ce2_look`、液体ガラスの背景は `ce2_lookbg`）。`D` には入れずログアウトでもリセットしない。**既定は「今まで」。**
+
+- `<html data-look="std|glass|cafe|gauge">`。`<head>` のちらつき防止スクリプトが先に当て、`applyLook()` が init と初回受信のあとに正す。読み出しは `getLook()`（作成中＝`ready:false` の見た目はデベロッパ以外には `'std'` を返す）、書き込みは `setLook(id)`（描き直しまで行う）。一覧は `LOOKS`——**`<head>` のスクリプトの名前の一覧と片方だけ直さないこと。**
+- **連絡表・トップを描く関数は見た目ごとに分けない。** 違いは `:root[data-look="…"]` の CSS で出す。見た目専用の部品（メーター・カップの列・はんこ等）は共通の関数が「いまの見た目のときだけ」作る。CE/HDの双子関数を増やさない方針の延長。
+- **見た目の CSS は `@media screen` の中に書く**（紙は見た目に関係なく今までの形で刷る。ダークのパレットと同じ流儀）。
+- 文字は `LOOK_FONTS` を `lookLoadFonts(lk)` がその見た目を選んだ端末だけ読み込む（sw.js は googleapis を保存しないので、オフラインでは端末の文字になる）。
+- 使用回数：`lookUsageHit()` が1台1日1回 `look_{見た目}` を数える（最終的な既定はこの数で決める）。
+- ⚙ 設定の欄は `lookPrefHTML()`。選べるのが「今まで」だけのあいだは欄ごと出さない。
+- 液体ガラスは `glass.js`（`window.CENOTE_GLASS`：start・stop・setBg・setDark・status）。画面に固定した描画面（z-index:-1）に、自分で描いた背景と `.lg` の付いた板を描く。板の下の文字は曲げないので、**中身の上に浮く板（画面下の帯など）は CSS のぼかしで下を隠すこと**。重ければ自動で軽くし（色ずれ→細かさ→CSS のすりガラス）、どちらで描いているかは `<html data-glass="webgl|css">`、CSS用の背景は `--lg-bg`。本体への組み込みは段4。
+
 ### CSS Conventions
 
 All class names are abbreviated:
@@ -650,6 +664,7 @@ All class names are abbreviated:
 | `openSubmenu(id)` | `docs-submenu`（🔑 管理資料）と`lib-submenu`（📚 資料）を相互排他で開閉。`id`が`null`なら両方閉じる |
 | `mediaStore(dataUrl, cb)` / `mediaLoad(id)` / `mediaAttr(m, isVideo)` / `mediaApply(el, m)` / `mediaDelete(med)` / `mediaRefId(m)` | 画像の分離：/media へ保存／中身を得る（端末に記憶）／表示用の属性／createElement 用／削除／目印から id を取り出す（Media Uploads 節） |
 | `ensureTasksListener()` | /tasks の受信を始める（タスク画面を初めて開いたとき。何度呼んでもよい） |
+| `getLook()` / `setLook(id)` / `applyLook()` / `lookPrefHTML()` / `lookUsageHit()` | 見た目（data-look）の読み出し・切り替え・適用・⚙ 設定の欄・使用回数（「見た目」節） |
 | `maybeShowWhatsNew()` | 更新後に初めて開いたときだけ、変更点を1回ポップアップで知らせる（既読は端末ローカル `ce2_seenseq`）。詳細は Changelog System 節 |
 
 ### Duty/Assignment System

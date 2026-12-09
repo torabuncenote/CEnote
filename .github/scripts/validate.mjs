@@ -58,6 +58,15 @@ if (existsSync('kb.js')) {
     fail('kb.js 構文エラー: ' + e.message);
   }
 }
+/* ===== 2c. glass.js（見た目「液体ガラス」の描画。選んだ端末と試験ページ tools/glass-test.html だけが読み込む） ===== */
+if (existsSync('glass.js')) {
+  try {
+    new Function(readFileSync('glass.js', 'utf8'));
+    ok('glass.js 構文OK');
+  } catch (e) {
+    fail('glass.js 構文エラー: ' + e.message);
+  }
+}
 
 /* ===== 3. sw.js ===== */
 if (existsSync('sw.js')) {

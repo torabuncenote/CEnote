@@ -37,6 +37,12 @@
     if (z && z !== 1) document.documentElement.style.setProperty('--ui-zoom', z);
   } catch (e) {}
   try {
+    /* 見た目（今まで／液体ガラス／カフェ／計器盤）もCSSより先に当てる。名前の一覧は LOOKS と必ず揃えること。
+       作成中の見た目は ⚙ 設定でデベロッパにしか選べないので、ここでは保存された値をそのまま当てる（ログイン後に applyLook が正す） */
+    var lk = localStorage.getItem('ce2_look');
+    document.documentElement.setAttribute('data-look', (lk === 'glass' || lk === 'cafe' || lk === 'gauge') ? lk : 'std');
+  } catch (e) {}
+  try {
     /* iPhone/iPad だけ maximum-scale=1.0 を戻す（理由は viewport の上のコメント）。
        iPadOS は Mac を名乗るので、タッチ点数で見分ける。Android を名乗るものは必ず外す
        （Android に付くとピンチ拡大が封じられ、この変更の目的そのものが失われる） */
@@ -239,6 +245,21 @@ body{font-family:var(--fn);background:var(--bg);color:var(--txt);min-height:100v
 .mp-opt input{margin-top:3px;flex-shrink:0}
 .mp-opt.v{flex-direction:column;align-items:stretch;gap:0}
 .mp-opt-h{display:flex;align-items:flex-start;gap:8px}
+/* ⚙ 設定の「見た目」：見本は色の帯3本（今まで／液体ガラス／カフェ／計器盤の地・面・強調の色） */
+.lk-wip{font-size:10.5px;color:var(--or);border:1px solid var(--or);border-radius:99px;padding:0 6px;margin-left:4px;font-weight:500}
+.lk-pv{display:flex;gap:4px;margin:8px 0 2px 24px}
+.lk-pv i{flex:1;height:14px;border-radius:5px;border:1px solid var(--bdr)}
+.lk-pv[data-pv="std"] i:nth-child(1){background:#f4f3ef}.lk-pv[data-pv="std"] i:nth-child(2){background:#fff}.lk-pv[data-pv="std"] i:nth-child(3){background:#1a56db}
+.lk-pv[data-pv="glass"] i:nth-child(1){background:linear-gradient(135deg,#fff7ec,#b9b9bd)}.lk-pv[data-pv="glass"] i:nth-child(2){background:rgba(255,255,255,.7)}.lk-pv[data-pv="glass"] i:nth-child(3){background:#0A64E6}
+.lk-pv[data-pv="cafe"] i:nth-child(1){background:#F6EFE4}.lk-pv[data-pv="cafe"] i:nth-child(2){background:#7C9070}.lk-pv[data-pv="cafe"] i:nth-child(3){background:#C77B55}
+.lk-pv[data-pv="gauge"] i:nth-child(1){background:#CED7E3}.lk-pv[data-pv="gauge"] i:nth-child(2){background:#1F232B}.lk-pv[data-pv="gauge"] i:nth-child(3){background:#E44225}
+.lk-bgs{display:flex;flex-wrap:wrap;gap:6px}
+.lk-bg{font-size:12px;border:1px solid var(--bdr);border-radius:99px;padding:4px 10px;cursor:pointer;display:flex;align-items:center;gap:4px}
+.lk-bg.on{border-color:var(--ac);background:var(--ac-bg)}
+.lk-bg input{margin:0}
+/* ===== 見た目ごとの CSS（data-look）=====
+   :root[data-look="glass|cafe|gauge"] の決まりはすべて @media screen の中に書く（紙は今までの形で刷るため。ダークのパレットと同じ流儀）。
+   段2（計器盤）・段3（カフェ）・段4（液体ガラス）で足していく。 */
 /* 設定の見本。実物のタイルと同じ部品を小さくして並べる（操作はできない） */
 .hm-pv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;pointer-events:none}
 .hm-pv .hm-tile{min-height:0;padding:10px 11px;border-radius:12px;cursor:inherit}
@@ -4037,6 +4058,7 @@ function dashJump(sel) {
 function init() {
   applyTheme(); /* 描画前に当てる（後だとライトの画面が一瞬見える） */
   applyFontScale(); /* 同上。ボタンの表示も合わせる */
+  applyLook(); /* 見た目（data-look）。作成中の見た目はデベロッパ以外には当てない */
   _viewMode = getViewMode();
   updateModeToggleBtn();
   syncCbarInset();
@@ -4511,7 +4533,7 @@ function fbInit() {
             var incomingPages = Object.keys(d.pages || {}).length;
             var wasFirstLoad = !_fbDataLoaded;
             _fbDataLoaded = true;
-            if (wasFirstLoad) { hideSyncOverlay(true); setTimeout(maybeShowWhatsNew, 800); setTimeout(function(){ if (adminLike()) { fbLoadList(fbRefreshBadge); cleanOldErrLogs(); } else fbLoadMine(fbRefreshBadge); }, 3000); /* 改善要望の未確認数（管理者）／自分の要望への返信・状態の変化（一般職員） */ } /* 「✅ 同期しました」と重ならないよう少し遅らせる */
+            if (wasFirstLoad) { hideSyncOverlay(true); setTimeout(maybeShowWhatsNew, 800); applyLook(); lookUsageHit(); setTimeout(function(){ if (adminLike()) { fbLoadList(fbRefreshBadge); cleanOldErrLogs(); } else fbLoadMine(fbRefreshBadge); }, 3000); /* 改善要望の未確認数（管理者）／自分の要望への返信・状態の変化（一般職員） */ } /* 「✅ 同期しました」と重ならないよう少し遅らせる */
             checkStaleApp(d); /* 自分より新しいアプリが保存していたら、以降の保存を止める */
             if (incomingPages > 0) _fbLastPageCount = incomingPages;
             if (_fbLastPageCount > 5 && incomingPages === 0 && !fromSelf) {
@@ -6771,11 +6793,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/06-194';
+var APP_VERSION = 'Ver.2026/12/09-195';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/09-195', date:'2026-12-09', title:'見た目を選べるようにする準備をしました', items:[
+    { t:'new', admin:true, d:'⚙ 設定に「見た目」を選ぶ欄を用意しました（今まで／液体ガラス／カフェ／計器盤）。新しい見た目は作成中のため、いまはデベロッパにだけ出ます。選んだ見た目は端末ごとに保存され、紙に刷るときはいつも今までの形になります。' },
+    { t:'new', admin:true, d:'液体ガラスの見た目が病棟のPCや古いスマホで重くならないかを確かめる試験ページ（tools/glass-test.html、架空のデータ）を置きました。' }
+  ]},
   { ver:'Ver.2026/12/06-194', date:'2026-12-06', title:'使用回数をデベロッパの開発パネルへ移しました', items:[
     { t:'imp', admin:true, d:'機能の使用回数を、ログ画面の上からデベロッパの開発パネルへ移しました（「読み込む」を押すと今月と先月の回数が出ます）。' }
   ]},
@@ -11035,6 +11061,10 @@ var USAGE_LABELS = {
   chglog:['変更履歴','ヘルプの変更履歴'],
   feedback:['改善要望','ヘルプの改善要望'],
   sched:['タイムライン（廃止）','11/30に撤去した画面。それ以前の分'],
+  look_std:['見た目 › 今まで','この見た目で使った端末の数（1台1日1回）'],
+  look_glass:['見た目 › 液体ガラス','この見た目で使った端末の数（1台1日1回）'],
+  look_cafe:['見た目 › カフェ','この見た目で使った端末の数（1台1日1回）'],
+  look_gauge:['見た目 › 計器盤','この見た目で使った端末の数（1台1日1回）'],
   master:['マスタ','各種マスタの編集'],
   logs:['ログ','操作ログ'],
   spec:['管理資料 › 仕様書',''], manual:['管理資料 › マニュアル',''], adminm:['管理資料 › セキュリティ管理',''],
@@ -34602,6 +34632,7 @@ function renderMyPref() {
     + opt('home', 'トップページ', 'アプリを開くと、よく使う機能のタイルが出ます')
     + opt('today', '今日の連絡表', 'アプリを開くと、今日の連絡表がそのまま出ます')
     + where + '</div>'
+    + lookPrefHTML()
     + '<div class="mp-card"><h4>トップの見た目</h4>'
     + sopt('circle', '色の丸', '白いタイルに、機能ごとの色の丸と線のアイコン')
     + sopt('tint', '淡い色の面', 'タイル全体が機能の色で淡く染まります')
@@ -34901,6 +34932,92 @@ function updateThemeBtn() {
   var lb = { auto:'端末に合わせる', light:'ライト', dark:'ダーク' }[t];
   btn.innerHTML = ic + '<span class="mt-text"> ' + lb + '</span>';
   btn.title = '表示テーマ：' + lb + '（タップで切替）';
+}
+
+/* ===== 見た目（今まで／液体ガラス／カフェ／計器盤）=====（2026-12-09 本人：デザイン刷新。正本は Obsidian 60_アプリ開発/2026-12-08_CENOTEデザイン刷新.md）
+   テーマと同じく端末ローカル設定（localStorage ce2_look）。D には入れずログアウトでもリセットしない。既定は「今まで」。
+   <html data-look="std|glass|cafe|gauge"> を当て、見た目ごとの違いは :root[data-look="…"] の CSS で出す。
+   連絡表・トップを描く関数は見た目ごとに分けない（直すところが3倍になるため）。見た目専用の部品（メーター等）は、
+   共通の関数が「いまの見た目のときだけ」作る。紙・印刷は見た目に関係なく「今まで」で刷る（見た目の CSS は @media screen の中に書く）。
+   作成中の見た目は ready:false。⚙ 設定ではデベロッパにだけ出し、ほかの人の端末には保存されていても当てない。 */
+var LOOK_KEY = 'ce2_look', LOOK_BG_KEY = 'ce2_lookbg';
+var LOOKS = [
+  { id:'std',   n:'今まで',     d:'これまでどおりの見た目', ready:true },
+  { id:'glass', n:'液体ガラス', d:'光がにじむ背景に、ガラスの板が浮かぶ', ready:false },
+  { id:'cafe',  n:'カフェ',     d:'クリーム色の紙と手書きの文字。付箋の申し送り', ready:false },
+  { id:'gauge', n:'計器盤',     d:'メーターと目盛り。数字が一目で読める', ready:false }
+];
+/* 見た目ごとに読み込む文字（その見た目を選んだ端末だけ。届かないときは端末の文字で表示される） */
+var LOOK_FONTS = {
+  cafe:  'family=Zen+Maru+Gothic:wght@400;500;700&family=Klee+One:wght@400;600',
+  gauge: 'family=IBM+Plex+Sans+JP:wght@300;400;500;600&family=IBM+Plex+Mono:wght@300;400;500'
+};
+/* 液体ガラスの背景の一覧（glass.js の CENOTE_GLASS.BGS と同じ id。glass.js を読む前にも ⚙ 設定に出すためここにも持つ） */
+var LOOK_GLASS_BGS = [
+  { id:'marble', n:'マーブル' }, { id:'bloomw', n:'ブルーム・暖' }, { id:'bloomc', n:'ブルーム・寒' },
+  { id:'beams', n:'光の筋' }, { id:'water', n:'水面のゆらぎ' }
+];
+function lookDef(id) { return LOOKS.filter(function(l){ return l.id === id; })[0] || null; }
+/* 選べる見た目（作成中はデベロッパだけ） */
+function lookChoices() { return LOOKS.filter(function(l){ return l.ready || devOn(); }); }
+function getLook() {
+  var v = null; try { v = localStorage.getItem(LOOK_KEY); } catch (e) {}
+  var l = lookDef(v);
+  return (l && (l.ready || devOn())) ? l.id : 'std';
+}
+function getLookBg() {
+  var v = null; try { v = localStorage.getItem(LOOK_BG_KEY); } catch (e) {}
+  return LOOK_GLASS_BGS.some(function(b){ return b.id === v; }) ? v : 'bloomw';
+}
+function applyLook() {
+  var lk = getLook();
+  document.documentElement.setAttribute('data-look', lk);
+  lookLoadFonts(lk);
+}
+function setLook(id) {
+  if (!lookDef(id)) id = 'std';
+  try { if (id === 'std') localStorage.removeItem(LOOK_KEY); else localStorage.setItem(LOOK_KEY, id); } catch (e) {}
+  applyLook();
+  repaintForTheme(); /* 見た目専用の部品は描くときに作るので、開いている画面を描き直す */
+  if (typeof refreshHomeIfOpen === 'function') refreshHomeIfOpen();
+}
+function setLookBg(id) {
+  try { localStorage.setItem(LOOK_BG_KEY, id); } catch (e) {}
+}
+function lookLoadFonts(lk) {
+  var q = LOOK_FONTS[lk]; if (!q || document.getElementById('look-font-' + lk)) return;
+  var ln = document.createElement('link');
+  ln.id = 'look-font-' + lk; ln.rel = 'stylesheet';
+  ln.href = 'https://fonts.googleapis.com/css2?' + q + '&display=swap';
+  document.head.appendChild(ln);
+}
+/* どの見た目が使われているかを数える（1台1日1回）。最終的な既定はこの数で決める（2026-12-08 合意） */
+function lookUsageHit() {
+  try {
+    var today = new Date().toISOString().slice(0, 10), lk = getLook(), mark = today + ':' + lk;
+    if (localStorage.getItem('ce2_lookhit') === mark) return;
+    localStorage.setItem('ce2_lookhit', mark);
+    usageHit('look_' + lk);
+  } catch (e) {}
+}
+/* ⚙ 設定の「見た目」。選べるのが「今まで」だけのあいだは出さない */
+function lookPrefHTML() {
+  var ch = lookChoices(); if (ch.length < 2) return '';
+  var cur = getLook();
+  var opts = ch.map(function(l){
+    return '<label class="mp-opt v' + (cur === l.id ? ' on' : '') + '"><span class="mp-opt-h"><input type="radio" name="mp-look" value="' + l.id + '"' + (cur === l.id ? ' checked' : '') + ' onchange="setLook(this.value);renderMyPref()"><span><b>' + escH(l.n) + '</b>'
+      + (l.ready ? '' : ' <span class="lk-wip">作成中（デベロッパだけに表示）</span>')
+      + '<br><span style="color:var(--txt2);font-size:12px">' + escH(l.d) + '</span></span></span><span class="lk-pv" data-pv="' + l.id + '" aria-hidden="true"><i></i><i></i><i></i></span></label>';
+  }).join('');
+  var bg = '';
+  if (cur === 'glass') {
+    var cb = getLookBg();
+    bg = '<div class="hm-hint" style="margin:10px 0 6px">液体ガラスの背景（ダークのときは「夜のブルーム」になります）</div><div class="lk-bgs">'
+      + LOOK_GLASS_BGS.map(function(b){ return '<label class="lk-bg' + (cb === b.id ? ' on' : '') + '"><input type="radio" name="mp-lookbg" value="' + b.id + '"' + (cb === b.id ? ' checked' : '') + ' onchange="setLookBg(this.value);renderMyPref()">' + escH(b.n) + '</label>'; }).join('')
+      + '</div>';
+  }
+  return '<div class="mp-card"><h4>見た目</h4>' + opts + bg
+    + '<div class="hm-hint" style="margin:6px 0 0">この端末にだけ保存されます。紙に刷るときは見た目に関係なく今までの形になります。</div></div>';
 }
 
 /* ===== 文字サイズ（小／標準／大／特大） =====
