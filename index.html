@@ -553,6 +553,100 @@ body{font-family:var(--fn);background:var(--bg);color:var(--txt);min-height:100v
   :root[data-look="glass"] .lkr-hm{position:absolute;right:16px;top:50%;transform:translateY(-50%)}
   :root[data-look="glass"] .lkr-hm .lkr-n{font-size:24px}
 }
+/* ---- 見た目ごとの動き（2026-12-09 本人：今までの動きのままだと新しい見た目に合わない）----
+   液体ガラス＝ぷるんと弾む／カフェ＝紙のようにやわらかく／計器盤＝弾まず短く、針が振れる。
+   「開いたときの動き」は lookEnter が付ける .lk-enter の間だけ（受信の描き直しでは動かさない）。
+   針・輪・カップは lookFromP が覚えた前の値から今の値へ動く。動きを減らす設定の端末では何も動かさない */
+@media screen{
+  /* 液体ガラス：動いている間（スクロール中など）は描画面が板を描かないので、CSS の半透明で板を見せる（glass.js の setMoving） */
+  :root[data-look="glass"][data-glass="webgl"][data-glass-moving] :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.oc-card,.ops-card,.hm-tile){background:var(--lk-gl)}
+  .lkm-nd{transform-box:view-box;transform-origin:60px 60px;transform:rotate(var(--a,0deg))}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+  /* ===== 液体ガラス ===== */
+  :root[data-look="glass"]{--lk-spring:cubic-bezier(.34,1.56,.64,1);--lk-out:cubic-bezier(.22,1,.36,1)}
+  :root[data-look="glass"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:transform .5s var(--lk-spring),background-color .2s,box-shadow .2s,opacity .2s}
+  :root[data-look="glass"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip):active{transform:scale(.965);transition-duration:.1s}
+  :root[data-look="glass"] .ov{animation:lk-fade .25s ease-out}
+  :root[data-look="glass"] .ov .md{animation:lkg-pop .5s var(--lk-spring)}
+  :root[data-look="glass"] .nav-menu{animation:lkg-pop .45s var(--lk-spring);transform-origin:top left}
+  :root[data-look="glass"] .main.pnav-from-l>*{animation:lkg-in-l .5s var(--lk-out)}
+  :root[data-look="glass"] .main.pnav-from-r>*{animation:lkg-in-r .5s var(--lk-out)}
+  :root[data-look="glass"] .lk-enter :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.hm-tile){animation:lkg-rise .6s var(--lk-spring) backwards}
+  :root[data-look="glass"] .fb-toast{animation:lkg-toast .5s var(--lk-spring)}
+  :root[data-look="glass"] .dash-highlight{outline:0;animation:lkg-glow 1s ease-out 2}
+  :root[data-look="glass"] .lkr-v{animation:lkr-sweep .9s var(--lk-out)}
+  /* ===== カフェ ===== */
+  :root[data-look="cafe"]{--lk-soft:cubic-bezier(.25,.8,.35,1)}
+  :root[data-look="cafe"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:transform .25s var(--lk-soft),box-shadow .25s var(--lk-soft),background-color .2s}
+  :root[data-look="cafe"] :is(.hm-tile,#lk-card,.pp .pr,.staffz-hd,.dc-staff-btn,.btn):active{transform:translateY(2px);box-shadow:0 0 0 transparent;transition-duration:.08s}
+  :root[data-look="cafe"] .ov{animation:lk-fade .3s ease-out}
+  :root[data-look="cafe"] .ov .md{animation:lkc-up .38s var(--lk-soft)}
+  :root[data-look="cafe"] .nav-menu{animation:lkc-up .3s var(--lk-soft)}
+  :root[data-look="cafe"] .main.pnav-from-l>*{animation:lkc-in-l .4s var(--lk-soft)}
+  :root[data-look="cafe"] .main.pnav-from-r>*{animation:lkc-in-r .4s var(--lk-soft)}
+  :root[data-look="cafe"] .lk-enter :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.hm-tile){animation:lkc-drop .55s var(--lk-soft) backwards}
+  :root[data-look="cafe"] .lk-enter .memo-post:nth-child(odd){animation:lkc-note-o .6s var(--lk-soft) backwards}
+  :root[data-look="cafe"] .lk-enter .memo-post:nth-child(even){animation:lkc-note-e .6s var(--lk-soft) backwards}
+  :root[data-look="cafe"] .fb-toast{animation:lkc-toast .4s var(--lk-soft)}
+  :root[data-look="cafe"] .dash-highlight{outline:0;animation:lkc-glow 1.4s ease-out 2}
+  :root[data-look="cafe"] .lkc-cups>i.nw{animation:lkc-cup .45s cubic-bezier(.34,1.7,.64,1) backwards}
+  :root[data-look="cafe"] .ops-item-wrap.lk-just::after{animation:lkc-stamp .45s cubic-bezier(.3,1.5,.5,1)}
+  /* ===== 計器盤 ===== */
+  :root[data-look="gauge"]{--lk-snap:cubic-bezier(.2,0,0,1)}
+  :root[data-look="gauge"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:background-color .08s linear,filter .08s linear,box-shadow .08s linear}
+  :root[data-look="gauge"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip):active{filter:brightness(.93)}
+  :root[data-look="gauge"] .ov{animation:lk-fade .12s linear}
+  :root[data-look="gauge"] .ov .md{animation:lkm-up .16s var(--lk-snap)}
+  :root[data-look="gauge"] .nav-menu{animation:lkm-up .14s var(--lk-snap)}
+  :root[data-look="gauge"] .main.pnav-from-l>*,:root[data-look="gauge"] .main.pnav-from-r>*{animation:lk-fade .14s linear}
+  :root[data-look="gauge"] .lk-enter :is(#lk-card,.pp .pr,.flow-box,.staffz-hd,.dc,.clg,.memo-post,.hm-tile){animation:lk-fade .2s linear backwards}
+  :root[data-look="gauge"] .lk-enter .lkg-seg>i.on{animation:lkm-seg .05s steps(1) backwards}
+  :root[data-look="gauge"] .fb-toast{animation:lkm-toast .16s var(--lk-snap)}
+  :root[data-look="gauge"] .dash-highlight{outline:2px solid var(--lk-v);outline-offset:3px;animation:lkm-blink .5s steps(1) 3}
+  :root[data-look="gauge"] .lkm-nd{animation:lkm-sweep .8s cubic-bezier(.25,1.4,.4,1)}
+  /* 開いたときの順番（上から少しずつ） */
+  .lk-enter .pp .pr{animation-delay:40ms!important}
+  .lk-enter .pp .pr+.pr{animation-delay:70ms!important}
+  .lk-enter .flow-box{animation-delay:100ms!important}
+  .lk-enter .staffz-hd{animation-delay:130ms!important}
+  .lk-enter .dc{animation-delay:160ms!important}
+  .lk-enter .dc:nth-child(n+3){animation-delay:200ms!important}
+  .lk-enter .dc:nth-child(n+5){animation-delay:240ms!important}
+  .lk-enter .clg{animation-delay:260ms!important}
+  .lk-enter .memo-post{animation-delay:300ms!important}
+  .lk-enter .hm-tile:nth-child(2){animation-delay:50ms!important}
+  .lk-enter .hm-tile:nth-child(3){animation-delay:90ms!important}
+  .lk-enter .hm-tile:nth-child(4){animation-delay:130ms!important}
+  .lk-enter .hm-tile:nth-child(5){animation-delay:170ms!important}
+  .lk-enter .hm-tile:nth-child(n+6){animation-delay:210ms!important}
+  .lk-enter .lkg-seg>i.on:nth-child(2){animation-delay:60ms!important}.lk-enter .lkg-seg>i.on:nth-child(3){animation-delay:120ms!important}
+  .lk-enter .lkg-seg>i.on:nth-child(4){animation-delay:180ms!important}.lk-enter .lkg-seg>i.on:nth-child(5){animation-delay:240ms!important}
+  .lk-enter .lkg-seg>i.on:nth-child(6){animation-delay:300ms!important}.lk-enter .lkg-seg>i.on:nth-child(n+7){animation-delay:360ms!important}
+}
+@keyframes lk-fade{from{opacity:0}to{opacity:1}}
+@keyframes lkg-pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@keyframes lkg-in-l{from{opacity:0;transform:translateX(-40px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes lkg-in-r{from{opacity:0;transform:translateX(40px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes lkg-rise{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes lkg-toast{from{opacity:0;transform:translate(-50%,14px) scale(.9)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lkg-glow{0%{box-shadow:0 0 0 0 rgba(37,99,235,.45)}100%{box-shadow:0 0 0 14px rgba(37,99,235,0)}}
+@keyframes lkr-sweep{from{stroke-dashoffset:var(--o0)}to{stroke-dashoffset:var(--o1)}}
+@keyframes lkc-up{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes lkc-in-l{from{opacity:0;transform:translateX(-18px) rotate(-.6deg)}to{opacity:1;transform:none}}
+@keyframes lkc-in-r{from{opacity:0;transform:translateX(18px) rotate(.6deg)}to{opacity:1;transform:none}}
+@keyframes lkc-drop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes lkc-note-o{from{opacity:0;transform:translateY(-14px) rotate(-3deg)}to{opacity:1;transform:rotate(-.5deg)}}
+@keyframes lkc-note-e{from{opacity:0;transform:translateY(-14px) rotate(3deg)}to{opacity:1;transform:rotate(.5deg)}}
+@keyframes lkc-toast{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lkc-glow{0%,100%{box-shadow:var(--sh)}40%{box-shadow:0 0 0 5px rgba(199,123,85,.35)}}
+@keyframes lkc-cup{from{transform:translateY(6px) scale(.6);opacity:.3}to{transform:none;opacity:1}}
+@keyframes lkc-stamp{0%{opacity:0;transform:rotate(-12deg) scale(1.8)}60%{opacity:.95;transform:rotate(-12deg) scale(.92)}100%{opacity:.85;transform:rotate(-12deg) scale(1)}}
+@keyframes lkm-up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes lkm-seg{from{opacity:.15}to{opacity:1}}
+@keyframes lkm-toast{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes lkm-blink{0%{outline-color:var(--lk-v)}50%{outline-color:transparent}}
+@keyframes lkm-sweep{from{transform:rotate(var(--f,0deg))}to{transform:rotate(var(--a,0deg))}}
 /* 見た目専用の部品は紙には出さない（紙は今までの形で刷る） */
 @media print{.lkg-card,.lkf,.lkg-age,.lkg-hm,.lkc-card,.lkc-hm,.lkc-greet,.lkc-old,.lkr-card,.lkr-hm,.lg-canvas{display:none!important}}
 /* 設定の見本。実物のタイルと同じ部品を小さくして並べる（操作はできない） */
@@ -7088,11 +7182,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/09-199';
+var APP_VERSION = 'Ver.2026/12/09-200';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/09-200', date:'2026-12-09', title:'見た目ごとの動き（デベロッパだけ）', items:[
+    { t:'imp', admin:true, d:'見た目ごとに動きを変えました。液体ガラスは押すと少し縮んで弾み、ポップアップは膨らんで出ます。カフェは押すと紙が沈み、ポップアップは下からそっと出て、症例を終了にすると「済」のはんこが押されます。計器盤は弾まずきびきび動き、メーターの針が前の値から振れて目盛りが順に点きます。連絡表とトップを開いたときは、板やカードが上から順に現れます。' },
+    { t:'fix', admin:true, d:'液体ガラスで、スクロールの途中にガラスの板が遅れて描かれ、元の位置に影が残って見えていたのを直しました。動いている間は普通の半透明の板にし、止まったらガラスに戻します。' }
+  ]},
   { ver:'Ver.2026/12/09-199', date:'2026-12-09', title:'見た目の仕上げ（デベロッパだけ）', items:[
     { t:'fix', admin:true, d:'液体ガラスで、ポップアップ・横から出る画面・メニューの裏の文字が透けて読みにくかったのを、ぼかしと濃い地で読みやすくしました。' }
   ]},
@@ -19623,6 +19721,7 @@ function openPage(ds) {
   /* 同じページなら再描画しない（入力内容保持のため） */
   if (prev !== ds || !document.getElementById('main').querySelector('.pt2')) {
     renderPage(ds);
+    lookEnter(document.getElementById('main')); /* 見た目ごとの「開いたときの動き」 */
   }
   /* スマホでは日付選択後にサイドバーを閉じて連絡表を見せる */
   if(window.innerWidth<=768){
@@ -23209,6 +23308,7 @@ function opsStaffCandidates(ds){
 function opsToggleDone(items, idx) {
   var it = items[idx];
   it.done = !it.done;
+  _lookJustDone = it.done ? it : null; clearTimeout(opsToggleDone._lkTO); opsToggleDone._lkTO = setTimeout(function(){ _lookJustDone = null; }, 1500);
   if (it.done) {
     delete it.cancelled; /* 中止と終了は排他（両方同時には立たない） */
     if (it.endTime == null) it.endTime = opsNowMin();
@@ -29407,6 +29507,7 @@ function buildOPS(ds,dat,locked) {
         var itemWrap = document.createElement('div');
         itemWrap.className = 'ops-item-wrap';
         if (item.done || item.cancelled) itemWrap.classList.add('ops-item-done');
+        if (item.done && item === _lookJustDone) itemWrap.classList.add('lk-just'); /* カフェの「済」のはんこを押したときだけ動かす */
         if (!locked) {
           itemWrap.draggable = true;
           itemWrap.setAttribute('data-item-idx', idx);
@@ -29665,6 +29766,7 @@ function buildOPS(ds,dat,locked) {
         var itemWrap = document.createElement('div');
         itemWrap.className = 'ops-item-wrap';
         if (item.done || item.cancelled) itemWrap.classList.add('ops-item-done');
+        if (item.done && item === _lookJustDone) itemWrap.classList.add('lk-just'); /* カフェの「済」のはんこを押したときだけ動かす */
         if (!locked) {
           itemWrap.draggable = true;
           itemWrap.setAttribute('data-item-idx', idx);
@@ -34278,7 +34380,7 @@ function swTab(t) {
   if(t==='chglog'){ renderChglog(); }
   if(t==='kb'){ kbLoad(function(){ kbRender(); }); }
   if(t==='supreq'){ renderSupReq(); }
-  if(t==='home'){ renderHome(); }
+  if(t==='home'){ renderHome(); lookEnter(document.getElementById('pane-home')); }
   if(t==='allfeat'){ renderAllFeat(); }
   if(t==='mypref'){ renderMyPref(); }
   if(t==='master'){
@@ -35357,9 +35459,22 @@ function lookPrefHTML() {
 
 /* ---- 見た目専用の部品。いまの見た目がその見た目のときだけ中身を返す（ほかは ''）。データは書き換えない ---- */
 function lookIs(id) { return document.documentElement.getAttribute('data-look') === id; }
+/* 見た目の部品が前に出していた値（key→0〜1）。針・輪・カップは「前の値から今の値へ」動かす。
+   受信で描き直しても値が同じなら動かない（動きは値が変わったときだけ） */
+var _lookLastP = {};
+function lookFromP(key, p) { var f = _lookLastP[key]; _lookLastP[key] = p; return f == null ? 0 : f; }
+/* 開いたときの動き：el に lk-enter を付け、少ししたら外す（受信の描き直しでは付けないので、開いたときだけ動く） */
+function lookEnter(el, ms) {
+  if (!el || lookIs('std')) return;
+  el.classList.remove('lk-enter'); void el.offsetWidth; el.classList.add('lk-enter');
+  clearTimeout(el._lkTO); el._lkTO = setTimeout(function(){ el.classList.remove('lk-enter'); }, ms || 900);
+  if (lookIs('glass') && window.CENOTE_GLASS) window.CENOTE_GLASS.hold(ms || 900); /* 板が動く間はガラスを描かない */
+}
+/* カフェの「済」のはんこ：押した症例だけ、押したときに1回だけ押す */
+var _lookJustDone = null;
 /* 計器盤のメーター（270度の目盛り・針・中央の数値）。色は CSS（.lkm-*）が持つので、ダークでもそのまま使える */
-function lookMeterSVG(p, val, unit, label) {
-  p = Math.max(0, Math.min(1, p || 0));
+function lookMeterSVG(p, val, unit, label, from) {
+  p = Math.max(0, Math.min(1, p || 0)); from = (from == null) ? p : Math.max(0, Math.min(1, from));
   var cx = 60, cy = 60, R = 46, A0 = Math.PI * 0.75, SW = Math.PI * 1.5, A = A0 + SW * p;
   var pol = function(r, a){ return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
   var f = function(n){ return n.toFixed(2); };
@@ -35370,10 +35485,10 @@ function lookMeterSVG(p, val, unit, label) {
     t += '<line class="lkm-t' + (i / 50 <= p ? ' on' : '') + (maj ? ' mj' : '') + '" x1="' + f(o[0]) + '" y1="' + f(o[1]) + '" x2="' + f(n[0]) + '" y2="' + f(n[1]) + '"/>';
     if (maj && i > 0 && i < 50) { var l = pol(R - 8, a); t += '<text class="lkm-n" x="' + f(l[0]) + '" y="' + f(l[1] + 2.5) + '">' + (i * 2) + '</text>'; }
   }
-  var nd = pol(R - 2, A), tl = pol(8, A + Math.PI);
+  var nd = pol(R - 2, A0), tl = pol(8, A0 + Math.PI), dg = function(x){ return (270 * x).toFixed(1) + 'deg'; }; /* 針は0の位置に描いて CSS で回す（--f から --a へ振れる） */
   return '<svg class="lkm" viewBox="0 6 120 112" role="img" aria-label="' + escH(label + ' ' + val + (unit || '')) + '">'
     + '<path class="lkm-rail" d="' + arc(R + 9, A0, A0 + SW) + '"/>' + (p > 0 ? '<path class="lkm-arc" d="' + arc(R + 9, A0, Math.max(A, A0 + 0.01)) + '"/>' : '') + t
-    + '<line class="lkm-nd" x1="' + f(tl[0]) + '" y1="' + f(tl[1]) + '" x2="' + f(nd[0]) + '" y2="' + f(nd[1]) + '"/><circle class="lkm-hub" cx="60" cy="60" r="3.2"/>'
+    + '<line class="lkm-nd" style="--a:' + dg(p) + ';--f:' + dg(from) + '" x1="' + f(tl[0]) + '" y1="' + f(tl[1]) + '" x2="' + f(nd[0]) + '" y2="' + f(nd[1]) + '"/><circle class="lkm-hub" cx="60" cy="60" r="3.2"/>'
     + '<text class="lkm-v" x="60" y="103">' + escH(val) + (unit ? '<tspan class="lkm-u">' + escH(unit) + '</tspan>' : '') + '</text>'
     + '<text class="lkm-l" x="60" y="114">' + escH(label) + '</text></svg>';
 }
@@ -35406,23 +35521,25 @@ function lookCafeNote(left, total) {
   return left === 0 ? 'ぜんぶ済みました。おつかれさまです' : left <= 2 ? 'あと少しです' : 'あと' + left + 'つ、ゆっくりいきましょう';
 }
 /* カフェのカップの列（済んだ分だけ緑）。数が多いときは1本の棒にする */
-function lookCupsHTML(n, d) {
+function lookCupsHTML(n, d, d0) {
   if (n > 30) return '<span class="lkc-cups"><i class="lkc-bar"><b style="width:' + Math.round(d / n * 100) + '%"></b></i></span>';
-  var h = ''; for (var i = 0; i < n; i++) h += '<i' + (i < d ? ' class="on"' : '') + '></i>';
+  if (d0 == null) d0 = d;
+  var h = ''; for (var i = 0; i < n; i++) h += '<i' + (i < d ? ' class="on' + (i >= d0 ? ' nw" style="animation-delay:' + ((i - d0) * 70) + 'ms' : '') + '"' : '') + '></i>';
   return '<span class="lkc-cups">' + h + '</span>';
 }
 function lookCafeCardHTML(ds, ns) {
   var s = _clStatusNs(ns, ds), left = s.total - s.done;
   return '<div class="lkc-card" id="lk-card" data-ds="' + ds + '" data-ns="' + (ns === CL_HD ? 'hd' : 'ce') + '" onclick="dashJump(\'.clg\')" title="チェックリストへ">'
     + '<div class="lkc-hd"><span>チェックリスト</span><span class="lkc-hw">' + lookCafeNote(left, s.total) + '</span></div>'
-    + '<div class="lkc-num"><b>' + s.done + '</b><span>/ ' + s.total + '</span></div>' + lookCupsHTML(s.total, s.done) + '</div>';
+    + '<div class="lkc-num"><b>' + s.done + '</b><span>/ ' + s.total + '</span></div>' + lookCupsHTML(s.total, s.done, Math.round(lookFromP('c' + ds + (ns === CL_HD ? 'h' : 'c'), s.done) )) + '</div>';
 }
 /* 液体ガラスの輪（済んだ割合）。中に数字 */
-function lookRingSVG(p, big, small, sz) {
-  var r = 42, c = 2 * Math.PI * r, d = (Math.max(0, Math.min(1, p)) * c).toFixed(1);
+function lookRingSVG(p, big, small, sz, from) {
+  var r = 42, c = 2 * Math.PI * r, cl = function(x){ return Math.max(0, Math.min(1, x)); };
+  var o1 = (c * (1 - cl(p))).toFixed(1), o0 = (c * (1 - cl(from == null ? p : from))).toFixed(1);
   return '<svg class="lkrg" viewBox="0 0 100 100" width="' + sz + '" height="' + sz + '" aria-hidden="true">'
     + '<circle class="lkr-tr" cx="50" cy="50" r="' + r + '"/>'
-    + '<circle class="lkr-v" cx="50" cy="50" r="' + r + '" stroke-dasharray="' + d + ' ' + c.toFixed(1) + '" transform="rotate(-90 50 50)"/>'
+    + '<circle class="lkr-v" cx="50" cy="50" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" style="stroke-dashoffset:' + o1 + ';--o0:' + o0 + ';--o1:' + o1 + '" transform="rotate(-90 50 50)"/>'
     + '<text x="50" y="' + (small ? 52 : 58) + '" class="lkr-n">' + escH(big) + '</text>'
     + (small ? '<text x="50" y="68" class="lkr-s">' + escH(small) + '</text>' : '') + '</svg>';
 }
@@ -35433,7 +35550,7 @@ function lookGlassCardHTML(ds, ns) {
     return '<div class="lkr-grp"><div class="lkr-lb"><span>' + g.n + '</span><b>' + (g.total ? g.done + '/' + g.total : 'なし') + '</b></div><i class="lkr-bar"><b style="width:' + w + '%"></b></i></div>';
   }).join('');
   return '<div class="lkr-card" id="lk-card" data-ds="' + ds + '" data-ns="' + (ns === CL_HD ? 'hd' : 'ce') + '" onclick="dashJump(\'.clg\')" title="チェックリストへ">'
-    + lookRingSVG(s.total ? s.done / s.total : 1, s.done + '/' + s.total, 'チェック', 104)
+    + lookRingSVG(s.total ? s.done / s.total : 1, s.done + '/' + s.total, 'チェック', 104, lookFromP('r' + ds + (ns === CL_HD ? 'h' : 'c'), s.total ? s.done / s.total : 1))
     + '<div class="lkr-grps">' + rows + '<div class="lkr-left' + (left ? '' : ' ok') + '">' + (left ? '残り ' + left : 'すべて済み') + '</div></div></div>';
 }
 function lookSummaryCardHTML(ds, ns) {
@@ -35446,9 +35563,9 @@ function lookSummaryCardHTML(ds, ns) {
     if (!g.total) return '<div class="lkg-grp"><div class="lkg-lb"><span>' + g.n + '</span><b>なし</b></div><span class="lkg-seg"><i></i></span></div>';
     return '<div class="lkg-grp"><div class="lkg-lb"><span>' + g.n + '</span><b>' + g.done + '/' + g.total + '</b></div>' + lookSegHTML(g.total, g.done) + '</div>';
   }).join('');
-  var left = s.total - s.done;
+  var left = s.total - s.done, from = lookFromP('g' + ds + (ns === CL_HD ? 'h' : 'c'), p);
   return '<div class="lkg-card" id="lk-card" data-ds="' + ds + '" data-ns="' + (ns === CL_HD ? 'hd' : 'ce') + '" onclick="dashJump(\'.clg\')" title="チェックリストへ">'
-    + '<div class="lkg-meter">' + lookMeterSVG(p, s.done + '/' + s.total, '', 'チェックリスト') + '</div>'
+    + '<div class="lkg-meter">' + lookMeterSVG(p, s.done + '/' + s.total, '', 'チェックリスト', from) + '</div>'
     + '<div class="lkg-grps">' + rows + '<div class="lkg-left' + (left ? '' : ' ok') + '">' + (left ? 'チェック残り ' + left : 'チェックはすべて済み') + '</div></div></div>';
 }
 function refreshLookSummary(ds, ns) {
@@ -35496,9 +35613,10 @@ function lookHomeTodayHTML() {
   if (!lookIs('gauge') && !lookIs('cafe') && !lookIs('glass')) return '';
   var ds = tabletTodayStr(); if (!D.pages[ds]) return '';
   var ns = _viewMode === 'hd' ? CL_HD : CL_CE, s = _clStatusNs(ns, ds);
-  if (lookIs('cafe')) return '<span class="lkc-hm">' + lookCupsHTML(s.total, s.done) + '</span>';
-  if (lookIs('glass')) return '<span class="lkr-hm">' + lookRingSVG(s.total ? s.done / s.total : 1, s.done + '/' + s.total, '', 64) + '</span>';
-  return '<span class="lkg-hm">' + lookMeterSVG(s.total ? s.done / s.total : 1, s.done + '/' + s.total, '', 'チェックリスト') + '</span>';
+  var hp = s.total ? s.done / s.total : 1;
+  if (lookIs('cafe')) return '<span class="lkc-hm">' + lookCupsHTML(s.total, s.done, Math.round(lookFromP('hc' + ds, s.done))) + '</span>';
+  if (lookIs('glass')) return '<span class="lkr-hm">' + lookRingSVG(hp, s.done + '/' + s.total, '', 64, lookFromP('hr' + ds, hp)) + '</span>';
+  return '<span class="lkg-hm">' + lookMeterSVG(hp, s.done + '/' + s.total, '', 'チェックリスト', lookFromP('hg' + ds, hp)) + '</span>';
 }
 
 /* ===== 文字サイズ（小／標準／大／特大） =====

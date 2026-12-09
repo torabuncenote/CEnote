@@ -82,7 +82,7 @@
   var st = {
     on: false, mode: '', reason: '', bg: G.DEF_BG, dark: false, sel: '.lg',
     cv: null, gl: null, pr: null, u: {}, q: 1, scale: 1, raf: 0, sig: '',
-    samples: [], avg: 0, frames: 0, mo: null, poll: 0, renderer: ''
+    samples: [], avg: 0, frames: 0, mo: null, poll: 0, renderer: '', moving: false, mvTO: 0, holdUntil: 0
   };
   G.status = function () {
     return { mode: st.mode, reason: st.reason, avgMs: Math.round(st.avg * 10) / 10, quality: st.q, scale: st.scale,
@@ -144,6 +144,7 @@
     return Math.min(+r * z, rect.width / 2, rect.height / 2);
   }
   function collect() {
+    if (st.moving) return []; /* 動いている間は板を描かない（下の「動いている間」を参照） */
     var els = document.querySelectorAll(st.sel), out = [], H = innerHeight, W = innerWidth;
     for (var i = 0; i < els.length && out.length < MAXN; i++) {
       var el = els[i]; if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
@@ -158,7 +159,7 @@
     if (!st.on || st.mode !== 'webgl' || !st.gl) return;
     var gl = st.gl, W = innerWidth, H = innerHeight, d = curDpr();
     var list = collect(), off = (window.scrollY || 0) * 0.12;
-    var sig = W + 'x' + H + '|' + d + '|' + st.q + '|' + st.bg + st.dark + '|' + Math.round(off) + '|' + list.map(function (x) { return x.map(function (v) { return Math.round(v); }).join(','); }).join(';');
+    var sig = W + 'x' + H + '|' + d + '|' + st.q + '|' + st.bg + st.dark + st.moving + '|' + Math.round(off) + '|' + list.map(function (x) { return x.map(function (v) { return Math.round(v); }).join(','); }).join(';');
     if (!force && sig === st.sig) return;
     st.sig = sig; st.lastN = list.length;
     var cw = Math.round(W * d), ch = Math.round(H * d);
@@ -198,6 +199,35 @@
   }
   G.redraw = function () { request(true); };
   function onAny() { request(false); }
+  /* 動いている間（スクロール・開くときの動き）は板を描かず、CSS の半透明の板に任せる。
+     描画面は中身より1〜2コマ遅れて描かれるので、動いている最中に板を描くと元の位置に「影」が残って見えるため（2026-12-09 本人指摘）。
+     止まって MOVE_IDLE ms たったら、止まった位置で描き直す。<html data-glass-moving> が CSS への合図 */
+  var MOVE_IDLE = 140;
+  function setMoving(on) {
+    if (st.moving === on) return;
+    st.moving = on;
+    if (on) document.documentElement.setAttribute('data-glass-moving', '');
+    else document.documentElement.removeAttribute('data-glass-moving');
+    request(true);
+  }
+  function settleLater(ms) {
+    clearTimeout(st.mvTO);
+    st.mvTO = setTimeout(function () {
+      var left = st.holdUntil - Date.now();
+      if (left > 0) { settleLater(left); return; }
+      setMoving(false);
+    }, ms);
+  }
+  function onScroll() {
+    if (st.mode === 'webgl') { setMoving(true); settleLater(MOVE_IDLE); }
+    request(false);
+  }
+  /* 板が動く間（開くときの動きなど）だけ板を描かないでおく。ms 後に止まった位置で描き直す */
+  G.hold = function (ms) {
+    if (!st.on || st.mode !== 'webgl') return;
+    st.holdUntil = Math.max(st.holdUntil, Date.now() + (ms || 0));
+    setMoving(true); settleLater(MOVE_IDLE);
+  };
 
   /* opts: { bg, dark, sel, forceCss } */
   G.start = function (opts) {
@@ -213,7 +243,7 @@
       if (why) { toCss(why); }
       else { st.mode = 'webgl'; st.reason = ''; document.documentElement.setAttribute('data-glass', 'webgl'); request(true); }
     }
-    window.addEventListener('scroll', onAny, { capture: true, passive: true });
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('resize', onAny, { passive: true });
     /* 中身が描き直されたとき（受信・開閉）にも板の位置を取り直す。毎回は重いので次の描画にまとめる */
     st.mo = new MutationObserver(onAny);
@@ -224,7 +254,8 @@
   };
   G.stop = function () {
     st.on = false;
-    window.removeEventListener('scroll', onAny, { capture: true });
+    window.removeEventListener('scroll', onScroll, { capture: true });
+    clearTimeout(st.mvTO); st.moving = false; st.holdUntil = 0; document.documentElement.removeAttribute('data-glass-moving');
     window.removeEventListener('resize', onAny);
     if (st.mo) st.mo.disconnect(); st.mo = null;
     if (st.poll) clearInterval(st.poll); st.poll = 0;
