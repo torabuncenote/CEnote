@@ -46,7 +46,7 @@
      縦は700ごとに上下を折り返して繰り返す（折り返すので区画の境目で模様が切れない。左右の入れ替えだと境目に段ができた）。off はスクロールに少しだけ付いてくる量（奥行き） */
   var FS = [
     'precision highp float;',
-    'uniform vec2 res;uniform float dpr;uniform float k;uniform float off;uniform vec4 R[' + MAXN + '];uniform float RR[' + MAXN + '];uniform int N;uniform int M;uniform int Q;',
+    'uniform vec2 res;uniform vec2 org;uniform float dpr;uniform float k;uniform float off;uniform vec4 R[' + MAXN + '];uniform float RR[' + MAXN + '];uniform int N;uniform int M;uniform int Q;uniform int A;',
     'float bl(vec2 p,vec2 c,float r){float d=length(p-c)/r;return exp(-d*d*1.4);}',
     'float bs(vec2 p,vec2 c,float r){return smoothstep(r+14.,r-14.,length(p-c));}',
     'vec3 glow(vec2 p,vec2 c,float core,float halo,vec3 col){float d=length(p-c);return col*(exp(-d*d/(core*core))*.9+exp(-d/halo)*.45);}',
@@ -66,27 +66,31 @@
     ' c+=glow(q,vec2(300.,600.),76.,124.,vec3(.16,.12,.38));c+=glow(q,vec2(188.,224.),26.,42.,vec3(.20,.25,.35));return c;}',
     'vec3 fb(vec2 p){vec3 s=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)s+=bg(p+vec2(float(x),float(y))*5.);return s/9.;}',
     'float sd(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}',
-    'void main(){vec2 p=vec2(gl_FragCoord.x,res.y*dpr-gl_FragCoord.y)/dpr;vec3 col=bg(p);bool dk=M==5;',
-    ' for(int i=0;i<' + MAXN + ';i++){if(i>=N)break;vec4 r=R[i];float d=sd(p-r.xy-vec2(0.,8.),r.zw,RR[i]);col*=1.-(dk?.25:.07)*smoothstep(16.,-4.,d);}',
-    ' for(int i=0;i<' + MAXN + ';i++){if(i>=N)break;vec4 r=R[i];vec2 q=p-r.xy;float d=sd(q,r.zw,RR[i]);if(d<1.){',
+    /* p＝描画面の中の位置、v＝画面上の位置（板の位置も背景もこちらで数える）。
+       A==0：背景だけ（画面に固定した描画面）。A==1：板と板の影だけ（スクロールする中身の側の描画面。板の外は透明） */
+    'void main(){vec2 p=vec2(gl_FragCoord.x,res.y*dpr-gl_FragCoord.y)/dpr;vec2 v=p+org;bool dk=M==5;',
+    ' if(A==0){vec3 c=bg(v);c=c/(1.+max(c-1.,0.));gl_FragColor=vec4(c,1.);return;}',
+    ' float sh=1.;for(int i=0;i<' + MAXN + ';i++){if(i>=N)break;vec4 r=R[i];float d=sd(v-r.xy-vec2(0.,8.),r.zw,RR[i]);sh*=1.-(dk?.25:.07)*smoothstep(16.,-4.,d);}',
+    ' vec3 pc=vec3(0.);float m=0.;',
+    ' for(int i=0;i<' + MAXN + ';i++){if(i>=N)break;vec4 r=R[i];vec2 q=v-r.xy;float d=sd(q,r.zw,RR[i]);if(d<1.){',
     '  vec2 e=vec2(.5,0.);vec2 n=normalize(vec2(sd(q+e.xy,r.zw,RR[i])-sd(q-e.xy,r.zw,RR[i]),sd(q+e.yx,r.zw,RR[i])-sd(q-e.yx,r.zw,RR[i]))+1e-5);',
     '  float ed=clamp(1.+d/20.,0.,1.);vec2 o=-n*pow(ed,2.4)*34.;vec3 g;',
-    '  if(Q>0){g=vec3(fb(p+o*1.12).r,fb(p+o).g,fb(p+o*.88).b);}else{g=fb(p+o);}',
+    '  if(Q>0){g=vec3(fb(v+o*1.12).r,fb(v+o).g,fb(v+o*.88).b);}else{g=fb(v+o);}',
     '  g=dk?mix(g,vec3(.55,.60,.70),.10):mix(g,vec3(1.),.30);',
     '  float lt=dot(n,normalize(vec2(-1.,-1.3)));float rim=smoothstep(-3.,0.,d);',
     '  g+=(dk?.5:1.)*(rim*(.18+.55*max(lt,0.))+rim*.12*max(-lt,0.));g+=pow(ed,5.)*(dk?.05:.10);',
-    '  col=mix(col,g,smoothstep(.75,-.75,d));}}',
-    ' col=col/(1.+max(col-1.,0.));gl_FragColor=vec4(col,1.);}'
+    '  float mm=smoothstep(.75,-.75,d);pc=mix(pc,g,mm);m=max(m,mm);}}',
+    ' pc=pc/(1.+max(pc-1.,0.));float a=m+(1.-m)*(1.-sh);gl_FragColor=vec4(pc*m,a);}'
   ].join('\n');
 
   var st = {
     on: false, mode: '', reason: '', bg: G.DEF_BG, dark: false, sel: '.lg',
-    cv: null, gl: null, pr: null, u: {}, q: 1, scale: 1, raf: 0, sig: '',
-    samples: [], avg: 0, frames: 0, mo: null, poll: 0, renderer: '', moving: false, mvTO: 0, holdUntil: 0
+    bgc: null, layers: [], q: 1, scale: 1, raf: 0, sig: '',
+    samples: [], avg: 0, frames: 0, mo: null, poll: 0, renderer: '', moving: false, mvTO: 0, holdUntil: 0, lastN: 0
   };
   G.status = function () {
     return { mode: st.mode, reason: st.reason, avgMs: Math.round(st.avg * 10) / 10, quality: st.q, scale: st.scale,
-      dpr: Math.round(curDpr() * 100) / 100, frames: st.frames, panels: st.lastN || 0, renderer: st.renderer, bg: st.bg, dark: st.dark };
+      dpr: Math.round(curDpr() * 100) / 100, frames: st.frames, panels: st.lastN || 0, layers: st.layers.length, renderer: st.renderer, bg: st.bg, dark: st.dark };
   };
   G.bgId = function (id) { return CSS_BG[id] ? id : G.DEF_BG; };
   G.cssBg = function (id, dark) { return CSS_BG[dark ? 'night' : G.bgId(id)]; };
@@ -103,38 +107,97 @@
   function toCss(reason) {
     st.mode = 'css'; st.reason = reason || '';
     document.documentElement.setAttribute('data-glass', 'css');
+    document.documentElement.removeAttribute('data-glass-moving');
     teardownGl();
     setRootBg();
     if (G.onChange) try { G.onChange(G.status()); } catch (e) {}
   }
+  /* 描画面1枚ぶんの WebGL を用意する。alpha＝透明にできる描画面（板だけを描く側） */
+  function makeCtx(cv, alpha) {
+    var gl = null;
+    try { gl = cv.getContext('webgl', { antialias: false, alpha: !!alpha, premultipliedAlpha: true, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'low-power' }); } catch (e) {}
+    if (!gl) return null;
+    var sh = function (t, src) { var o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? o : null; };
+    var vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
+    if (!vs || !fs) return null;
+    var pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+    gl.useProgram(pr);
+    var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    var u = {};
+    ['res', 'org', 'dpr', 'k', 'off', 'R', 'RR', 'N', 'M', 'Q', 'A'].forEach(function (n) { u[n] = gl.getUniformLocation(pr, n); });
+    var c = { cv: cv, gl: gl, u: u, sig: '', dead: false };
+    /* 自分で片付けた描画面（dead）のときは何もしない（片付けた後に届く知らせで CSS に切り替わってしまうため） */
+    cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); if (!c.dead && st.on) toCss('描画面が失われた'); });
+    return c;
+  }
   function teardownGl() {
     if (st.raf) cancelAnimationFrame(st.raf); st.raf = 0;
-    if (st.cv && st.cv.parentNode) st.cv.parentNode.removeChild(st.cv);
-    st.cv = null; st.gl = null; st.pr = null; st.u = {};
+    if (st.bgc) st.bgc.dead = true;
+    if (st.bgc && st.bgc.cv.parentNode) st.bgc.cv.parentNode.removeChild(st.bgc.cv);
+    st.bgc = null;
+    st.layers.forEach(dropLayer); st.layers = [];
   }
   function initGl() {
     var cv = document.createElement('canvas');
     cv.className = 'lg-canvas';
     cv.setAttribute('aria-hidden', 'true');
     cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;display:block';
-    var gl = null;
-    try { gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'low-power' }); } catch (e) {}
-    if (!gl) return 'WebGLが使えない端末';
-    var sh = function (t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? o : null; };
-    var vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
-    if (!vs || !fs) return '描画の準備に失敗';
-    var pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return '描画の準備に失敗';
-    gl.useProgram(pr);
-    var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    var a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    ['res', 'dpr', 'k', 'off', 'R', 'RR', 'N', 'M', 'Q'].forEach(function (n) { st.u[n] = gl.getUniformLocation(pr, n); });
-    try { var dbg = gl.getExtension('WEBGL_debug_renderer_info'); st.renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ''; } catch (e) {}
-    cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); toCss('描画面が失われた'); });
+    var c = makeCtx(cv, false);
+    if (!c) return 'WebGLが使えない端末';
+    try { var dbg = c.gl.getExtension('WEBGL_debug_renderer_info'); st.renderer = dbg ? String(c.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ''; } catch (e) {}
     document.body.insertBefore(cv, document.body.firstChild);
-    st.cv = cv; st.gl = gl; st.pr = pr;
+    st.bgc = c;
     return '';
+  }
+
+  /* ===== 板の描画面は「スクロールする中身の側」に置く =====
+     画面に固定した描画面に板を描くと、指でスクロールしたとき中身だけが先に動き（ブラウザが別の流れで動かす）、
+     描き直すまでの1〜2コマ、板の絵が元の位置に残って「影」に見えた（2026-12-09 本人指摘）。
+     板の描画面をスクロールする箱（ページ全体、または .main・.sb のようにその中だけスクロールする箱）の中に置けば、
+     描き直しが遅れても描画面ごと中身と一緒に動くので、ずれない。背景は画面に固定した描画面に描く。
+     描画面は「その箱のいま見えている範囲」ちょうどの大きさにする（はみ出すとスクロールできる長さが伸びてしまう） */
+  /* 板がどの箱と一緒に動くか：近い先祖で、その中がスクロールする箱か、画面に固定された箱。無ければページ全体（null） */
+  function hostOf(el) {
+    var now = Date.now();
+    if (el._lgHT && now - el._lgHT < 1000 && (el._lgH === null || el._lgH.isConnected)) return el._lgH;
+    var h = null;
+    for (var a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      var cs = getComputedStyle(a);
+      if (cs.position === 'fixed') { h = a; break; }
+      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && a.scrollHeight > a.clientHeight + 1) { h = a; break; }
+    }
+    el._lgH = h; el._lgHT = now;
+    return h;
+  }
+  function layerFor(host) {
+    for (var i = 0; i < st.layers.length; i++) if (st.layers[i].host === host) return st.layers[i];
+    var cv = document.createElement('canvas');
+    cv.className = 'lg-layer';
+    cv.setAttribute('aria-hidden', 'true');
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:-1;pointer-events:none;display:block';
+    var c = makeCtx(cv, true);
+    if (!c) return null;
+    var L = { host: host, cv: cv, c: c, restore: null, box: '' };
+    if (host) {
+      var cs = getComputedStyle(host);
+      L.restore = { position: host.style.position, isolation: host.style.isolation };
+      if (cs.position === 'static') host.style.position = 'relative';
+      host.style.isolation = 'isolate'; /* 描画面（z-index:-1）を箱の中身の後ろ、箱の外の背景より前に置く */
+      host.appendChild(cv);
+    } else {
+      document.body.appendChild(cv);
+    }
+    st.layers.push(L);
+    return L;
+  }
+  function dropLayer(L) {
+    if (L.cv.parentNode) L.cv.parentNode.removeChild(L.cv);
+    if (L.host && L.restore) { L.host.style.position = L.restore.position; L.host.style.isolation = L.restore.isolation; }
+    L.c.dead = true;
+    try { var ext = L.c.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (e) {}
   }
   /* 角の丸み：data-r があればそれ、無ければ CSS の border-radius。zoom の中の要素は見た目の倍率を掛ける */
   function radiusOf(el, rect) {
@@ -143,41 +206,95 @@
     var z = el.offsetWidth ? rect.width / el.offsetWidth : 1;
     return Math.min(+r * z, rect.width / 2, rect.height / 2);
   }
+  /* 画面に見えている板を、一緒に動く箱ごとに集める。返り値 [{host, list:[[中心x,中心y,半幅,半高,角], …]}]（画面上の位置） */
   function collect() {
-    if (st.moving) return []; /* 動いている間は板を描かない（下の「動いている間」を参照） */
-    var els = document.querySelectorAll(st.sel), out = [], H = innerHeight, W = innerWidth;
-    for (var i = 0; i < els.length && out.length < MAXN; i++) {
+    var groups = [], n = 0;
+    if (st.moving) return groups; /* 板が動く間（開くときの動きなど）は描かない。CSS の半透明の板に任せる */
+    var els = document.querySelectorAll(st.sel), H = innerHeight, W = innerWidth;
+    for (var i = 0; i < els.length && n < MAXN; i++) {
       var el = els[i]; if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
       var b = el.getBoundingClientRect();
       if (b.bottom < -30 || b.top > H + 30 || b.right < -30 || b.left > W + 30 || b.width < 4 || b.height < 4) continue;
-      out.push([b.left + b.width / 2, b.top + b.height / 2, b.width / 2, b.height / 2, radiusOf(el, b)]);
+      var h = hostOf(el), g = null;
+      for (var j = 0; j < groups.length; j++) if (groups[j].host === h) { g = groups[j]; break; }
+      if (!g) { g = { host: h, list: [] }; groups.push(g); }
+      g.list.push([b.left + b.width / 2, b.top + b.height / 2, b.width / 2, b.height / 2, radiusOf(el, b)]);
+      n++;
     }
-    return out;
+    st.lastN = n;
+    return groups;
+  }
+  function render(c, w, h, d, ox, oy, list, mode) {
+    var gl = c.gl, cw = Math.max(1, Math.round(w * d)), ch = Math.max(1, Math.round(h * d));
+    if (c.cv.width !== cw || c.cv.height !== ch) { c.cv.width = cw; c.cv.height = ch; }
+    var R = new Float32Array(MAXN * 4), RR = new Float32Array(MAXN);
+    list.forEach(function (x, i) { R[i * 4] = x[0]; R[i * 4 + 1] = x[1]; R[i * 4 + 2] = x[2]; R[i * 4 + 3] = x[3]; RR[i] = x[4]; });
+    gl.uniform2f(c.u.res, w, h); gl.uniform2f(c.u.org, ox, oy); gl.uniform1f(c.u.dpr, d); gl.uniform1f(c.u.k, Math.max(1, innerWidth / 390));
+    gl.uniform1f(c.u.off, (window.scrollY || 0) * 0.12);
+    gl.uniform4fv(c.u.R, R); gl.uniform1fv(c.u.RR, RR); gl.uniform1i(c.u.N, list.length);
+    gl.uniform1i(c.u.M, st.dark ? 5 : MODE_NO[st.bg]); gl.uniform1i(c.u.Q, st.q); gl.uniform1i(c.u.A, mode);
+    gl.viewport(0, 0, cw, ch);
+    if (mode) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  function setBox(cv, l, t, w, h) {
+    var k = l + ',' + t + ',' + w + ',' + h; if (cv._box === k) return; cv._box = k;
+    cv.style.left = l + 'px'; cv.style.top = t + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  }
+  /* 板の描画面を、その箱のいま見えている範囲に置いて描く */
+  function drawLayer(L, list, d) {
+    var host = L.host, par = host || document.body, w, h, ox, oy, l, t, z = 1;
+    /* 描き直しで箱の中身ごと作り直されると描画面も消えるので、戻す */
+    if (L.cv.parentNode !== par) { par.appendChild(L.cv); L.c.sig = ''; L.cv._box = ''; }
+    var sc = host || document.documentElement;
+    /* 描画面がページの一番下を決めていそうなら、いったん縮めて中身だけの長さを測る（中身が短くなったのにスクロールできる長さが残らないように） */
+    if (L.cv._bot != null && L.cv._bot >= sc.scrollHeight - 1) { L.cv.style.height = '0px'; L.cv._box = ''; }
+    var sh = sc.scrollHeight;
+    if (host) {
+      var hb = host.getBoundingClientRect();
+      z = host.offsetWidth ? hb.width / host.offsetWidth : 1; /* 文字サイズの zoom が箱に掛かっているとき */
+      w = host.clientWidth; h = host.clientHeight;
+      l = host.scrollLeft; t = Math.max(0, Math.min(host.scrollTop, sh - h));
+      ox = hb.left + host.clientLeft * z; oy = hb.top + (host.clientTop + t - host.scrollTop) * z;
+    } else {
+      w = document.documentElement.clientWidth; h = innerHeight;
+      l = window.scrollX || 0; t = Math.max(0, Math.min(window.scrollY || 0, sh - h));
+      ox = 0; oy = (window.scrollY || 0) - t; oy = -oy; /* はみ出して引っぱったとき（iPhone の端の跳ね返り）の分 */
+    }
+    L.cv._bot = t + h;
+    setBox(L.cv, l, t, w, h); /* 縮めて測ったときも、描き直しが要らないときも、必ず元の大きさに戻す */
+    var sig = [w, h, l, t, Math.round(ox), Math.round(oy), d, st.q, st.bg + st.dark, Math.round((window.scrollY || 0) * 0.12)].join(',') + '|' + list.map(function (x) { return x.map(function (v) { return Math.round(v); }).join(','); }).join(';');
+    if (sig === L.c.sig) return false;
+    L.c.sig = sig;
+    render(L.c, w * z, h * z, d, ox, oy, list, 1);
+    return true;
   }
   function draw(force) {
     st.raf = 0;
-    if (!st.on || st.mode !== 'webgl' || !st.gl) return;
-    var gl = st.gl, W = innerWidth, H = innerHeight, d = curDpr();
-    var list = collect(), off = (window.scrollY || 0) * 0.12;
-    var sig = W + 'x' + H + '|' + d + '|' + st.q + '|' + st.bg + st.dark + st.moving + '|' + Math.round(off) + '|' + list.map(function (x) { return x.map(function (v) { return Math.round(v); }).join(','); }).join(';');
-    if (!force && sig === st.sig) return;
-    st.sig = sig; st.lastN = list.length;
-    var cw = Math.round(W * d), ch = Math.round(H * d);
-    if (st.cv.width !== cw || st.cv.height !== ch) { st.cv.width = cw; st.cv.height = ch; }
-    var R = new Float32Array(MAXN * 4), RR = new Float32Array(MAXN);
-    list.forEach(function (x, i) { R[i * 4] = x[0]; R[i * 4 + 1] = x[1]; R[i * 4 + 2] = x[2]; R[i * 4 + 3] = x[3]; RR[i] = x[4]; });
-    var t0 = performance.now();
-    gl.uniform2f(st.u.res, W, H); gl.uniform1f(st.u.dpr, d); gl.uniform1f(st.u.k, Math.max(1, W / 390));
-    gl.uniform1f(st.u.off, off);
-    gl.uniform4fv(st.u.R, R); gl.uniform1fv(st.u.RR, RR); gl.uniform1i(st.u.N, list.length);
-    gl.uniform1i(st.u.M, st.dark ? 5 : MODE_NO[st.bg]); gl.uniform1i(st.u.Q, st.q);
-    gl.viewport(0, 0, cw, ch); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!st.on || st.mode !== 'webgl' || !st.bgc) return;
+    var W = innerWidth, H = innerHeight, d = curDpr(), t0 = performance.now(), drawn = [];
+    if (force) { st.bgc.sig = ''; st.layers.forEach(function (L) { L.c.sig = ''; }); }
+    var bsig = W + 'x' + H + '|' + d + '|' + st.q + '|' + st.bg + st.dark + '|' + Math.round((window.scrollY || 0) * 0.12);
+    if (bsig !== st.bgc.sig) { st.bgc.sig = bsig; render(st.bgc, W, H, d, 0, 0, [], 0); drawn.push(st.bgc); }
+    var groups = collect(), used = [];
+    groups.forEach(function (g) {
+      var L = layerFor(g.host); if (!L) return;
+      used.push(L);
+      if (drawLayer(L, g.list, d)) drawn.push(L.c);
+    });
+    /* 板が無くなった箱の描画面は空にする（消すと次に作り直すのが重いので残す） */
+    st.layers.forEach(function (L) {
+      if (used.indexOf(L) >= 0 || L.c.sig === 'empty') return;
+      L.c.sig = 'empty';
+      var gl = L.c.gl; gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); drawn.push(L.c);
+    });
+    if (!drawn.length) return;
     /* 実際の重さを測るため、最初の何回かだけ描き終わるまで待つ（ずっと待つとそれ自体が重いので、判定が済んだらやめる） */
     if (st.samples.length < SAMPLE_N) {
-      var px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      var px = new Uint8Array(4); drawn.forEach(function (c) { c.gl.readPixels(0, 0, 1, 1, c.gl.RGBA, c.gl.UNSIGNED_BYTE, px); });
       st.samples.push(performance.now() - t0);
       if (st.samples.length === SAMPLE_N) judge();
-      else { st.sig = ''; st.raf = requestAnimationFrame(function () { draw(false); }); } /* 測り終えるまでは同じ位置でも描き続ける */
+      else { st.raf = requestAnimationFrame(function () { draw(true); }); } /* 測り終えるまでは同じ位置でも描き続ける */
     }
     st.frames++;
   }
@@ -194,21 +311,22 @@
   }
   function request(force) {
     if (!st.on || st.mode !== 'webgl') return;
-    if (force) st.sig = '';
-    if (!st.raf) st.raf = requestAnimationFrame(function () { draw(false); });
+    if (force) st.forceNext = true;
+    if (!st.raf) st.raf = requestAnimationFrame(function () { var f = st.forceNext; st.forceNext = false; draw(f); });
   }
   G.redraw = function () { request(true); };
   function onAny() { request(false); }
-  /* 動いている間（スクロール・開くときの動き）は板を描かず、CSS の半透明の板に任せる。
-     描画面は中身より1〜2コマ遅れて描かれるので、動いている最中に板を描くと元の位置に「影」が残って見えるため（2026-12-09 本人指摘）。
-     止まって MOVE_IDLE ms たったら、止まった位置で描き直す。<html data-glass-moving> が CSS への合図 */
+  /* 板が動く間（開くときの動き＝CSS の transform）は、位置を毎コマ追えないので板を描かず CSS の半透明の板に任せる。
+     <html data-glass-moving> が CSS への合図。止まって MOVE_IDLE ms たったら、止まった位置で描き直す */
   var MOVE_IDLE = 140;
   function setMoving(on) {
     if (st.moving === on) return;
     st.moving = on;
+    /* 切り替えは描画と同じコマで行う（先に CSS を外すと1コマ板が無くなり、先に付けると1コマ二重になる） */
+    if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+    draw(true);
     if (on) document.documentElement.setAttribute('data-glass-moving', '');
     else document.documentElement.removeAttribute('data-glass-moving');
-    request(true);
   }
   function settleLater(ms) {
     clearTimeout(st.mvTO);
@@ -218,11 +336,6 @@
       setMoving(false);
     }, ms);
   }
-  function onScroll() {
-    if (st.mode === 'webgl') { setMoving(true); settleLater(MOVE_IDLE); }
-    request(false);
-  }
-  /* 板が動く間（開くときの動きなど）だけ板を描かないでおく。ms 後に止まった位置で描き直す */
   G.hold = function (ms) {
     if (!st.on || st.mode !== 'webgl') return;
     st.holdUntil = Math.max(st.holdUntil, Date.now() + (ms || 0));
@@ -234,7 +347,7 @@
     opts = opts || {};
     if (st.on) G.stop();
     st.on = true; st.bg = G.bgId(opts.bg); st.dark = !!opts.dark; st.sel = opts.sel || '.lg';
-    st.q = 1; st.scale = 1; st.samples = []; st.avg = 0; st.frames = 0; st.sig = '';
+    st.q = 1; st.scale = 1; st.samples = []; st.avg = 0; st.frames = 0; st.moving = false; st.holdUntil = 0;
     setRootBg();
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
     if (opts.forceCss || reduce) { toCss(opts.forceCss ? '手動' : '「透明度を下げる」設定'); }
@@ -243,7 +356,7 @@
       if (why) { toCss(why); }
       else { st.mode = 'webgl'; st.reason = ''; document.documentElement.setAttribute('data-glass', 'webgl'); request(true); }
     }
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('scroll', onAny, { capture: true, passive: true });
     window.addEventListener('resize', onAny, { passive: true });
     /* 中身が描き直されたとき（受信・開閉）にも板の位置を取り直す。毎回は重いので次の描画にまとめる */
     st.mo = new MutationObserver(onAny);
@@ -254,7 +367,7 @@
   };
   G.stop = function () {
     st.on = false;
-    window.removeEventListener('scroll', onScroll, { capture: true });
+    window.removeEventListener('scroll', onAny, { capture: true });
     clearTimeout(st.mvTO); st.moving = false; st.holdUntil = 0; document.documentElement.removeAttribute('data-glass-moving');
     window.removeEventListener('resize', onAny);
     if (st.mo) st.mo.disconnect(); st.mo = null;
