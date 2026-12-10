@@ -23,11 +23,15 @@ if (process.argv.includes('--front')) {
   const { statSync, createReadStream } = await import('node:fs');
   const rootPath = new URL('../', import.meta.url).pathname;
   const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', css: 'text/css', txt: 'text/plain; charset=utf-8' };
+  const okHost = h => /^(localhost|127\.0\.0\.1):8080$/.test(h || '');   /* 別のサイトからの呼び出し・名前の付け替え（DNS rebinding）を断る */
   http.createServer(async (req, res) => {
+    if (!okHost(req.headers.host)) { res.writeHead(403); return res.end(); }
     if (req.method === 'POST' && req.url === '/agent') {
+      const o = req.headers.origin || '';
+      if (!['http://localhost:8080', 'http://127.0.0.1:8080'].includes(o) || !/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(403); return res.end(); }
       let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2500000) break; }
       try {
-        const r = await fetch('http://127.0.0.1:8787/agent', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:8080' }, body: raw });
+        const r = await fetch('http://127.0.0.1:8787/agent', { method: 'POST', headers: { 'content-type': 'application/json', origin: o }, body: raw });
         res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8' }); return res.end(await r.text());
       } catch (e) { res.writeHead(502, { 'content-type': 'application/json' }); return res.end('{"error":"no_local_ai"}'); }
     }
@@ -117,6 +121,7 @@ if (SERVE) {
   const rootPath = new URL('.', ROOT).pathname;
   http.createServer(async (req, res) => {
     const origin = req.headers.origin || '';
+    if (!/^(localhost|127\.0\.0\.1):8787$/.test(req.headers.host || '')) { res.writeHead(403); return res.end(); }
     /* アプリの画面も出す（同じ場所からなら、横のブラウザでも /agent に届く）。リポジトリの中のファイルだけ、隠しファイルは出さない */
     if (req.method === 'GET') {
       let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -129,7 +134,7 @@ if (SERVE) {
     }
     const h = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'content-type': 'application/json; charset=utf-8' };
     if (req.method === 'OPTIONS') { res.writeHead(204, h); return res.end(); }
-    if (req.method !== 'POST' || req.url !== '/agent' || !ORIGINS.includes(origin)) { res.writeHead(404, h); return res.end('{"error":"not_found"}'); }
+    if (req.method !== 'POST' || req.url !== '/agent' || !ORIGINS.includes(origin) || !/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(404, h); return res.end('{"error":"not_found"}'); }
     let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2500000) break; }
     let out, st = 200;
     try {
