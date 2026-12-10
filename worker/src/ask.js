@@ -189,6 +189,11 @@ export const AGENT_TOOLS = [
     parameters: { type: 'OBJECT', properties: Object.assign({ staff: S('職員（伏せ字のまま渡す）') }, PERIOD), required: ['from', 'to'] }
   },
   {
+    name: 'get_absences',
+    description: '休みを人ごとに数える。勤務表で勤務の無い日（休み。平日だけの数も）と、連絡表で当日に付けた「休」の印（急な休み）を返す。勤務表には休みの種類（年休・夏休みなど）は入っていない。「誰が休んだ」「休みが多い人」「〇日に休んだ人」に使う。',
+    parameters: { type: 'OBJECT', properties: Object.assign({ staff: S('職員（伏せ字のまま渡す）。無ければ全員') }, PERIOD), required: ['from', 'to'] }
+  },
+  {
     name: 'get_master',
     description: '一覧（マスタ）を見る。ope＝オペの術式、cath＝カテの種別、duties＝担当枠、supplies＝使用物品、hd_treatments＝HD特殊治療、devices＝機器、staff＝職員名簿（伏せ字）。',
     parameters: { type: 'OBJECT', properties: { kind: S('見る一覧', { enum: ['ope', 'cath', 'duties', 'supplies', 'hd_treatments', 'devices', 'staff'] }) }, required: ['kind'] }
@@ -221,6 +226,7 @@ export const SYS_AGENT = [
   '2. 件数・回数・時間は必ず count_cases / count_work の結果を使う。記録を見て自分で数えない。比較するなら比べる期間も数える（例：今月と先月）。',
   '3. 「今月」「先月」「今年度（4月始まり）」などは、最初に渡す今日の日付から YYYY-MM-DD に直す。結果の upcoming は明日以降の日に予定として入っている分なので、「うち予定N件」と分けて書く。',
   '4. 部署の決まり・手順・経緯は search_records で探す。見つからなければ言葉を変えてもう一度探す。アプリの操作・画面の場所は app_help で調べる。',
+  '4a. 休み・欠勤の質問は get_absences を使う（勤務表を見て自分で数えない）。休みの日数は勤務表に勤務が無い日なので「勤務表上の休み」と書き、出張・研修が含まれうることを一言添える。急な休み（sudden_off_dates）と勤務希望の種類（requested）は分けて書く。\n' +
   '4b. 「自分」「私」は最初に渡す「質問した人」のこと（無ければ分からない）。質問があいまいなときは、いちばんありそうな意味で調べ、答えの最初に「〇〇として調べました」と書く。',
   '4c. 記録に無い一般的な医学・機器の知識（薬の量、設定値など）は推測で答えない。記録に無いことを伝え、添付文書・ガイドライン・メーカーで確かめるよう書く。',
   '5. 数の質問では、合計だけでなく内訳も取る（group_by を使う。例：ロボット手術なら術式別、「誰が多い」なら担当者別に加えて種類別、「増えた？」なら比べる期間も）。同じ道具を同じ引数で2回呼ばない。勤務表は日ごとの勤務を知りたいときだけ見る。',

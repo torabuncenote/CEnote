@@ -37,6 +37,14 @@ if (process.argv.includes('--front')) {
     }
     if (req.method !== 'GET') { res.writeHead(404); return res.end(); }
     let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    /* --data=フォルダ：プレビューに入れる本番の写し（data.json・board.json）。リポジトリの外に置き、手元の画面にだけ渡す */
+    const dataDir = (process.argv.find(x => x.startsWith('--data=')) || '').slice(7);
+    if (dataDir && (path === '/__pv/data.json' || path === '/__pv/board.json')) {
+      const fp2 = dataDir.replace(/\/$/, '') + '/' + path.slice(6);
+      try { statSync(fp2); } catch (e) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      return createReadStream(fp2).pipe(res);
+    }
     if (path.endsWith('/')) path += 'index.html';
     if (path.split('/').some(s => s.startsWith('.') || s === '..') || /\.xlsx$/i.test(path)) { res.writeHead(404); return res.end(); }
     const fp = rootPath + path.replace(/^\/+/, '');
@@ -51,7 +59,7 @@ const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 /* index.html から、名前で呼ばれている関数・定数をたどって切り出す */
 const html = readFileSync(new URL('index.html', ROOT), 'utf8');
-const defs = {};
+const defs = Object.create(null);   /* toString などの名前で辞書の元の関数を拾わないように */
 const reFn = /^function ([A-Za-z_$][\w$]*)\s*\(/gm;
 let m;
 function blockEnd(src, i) {
@@ -69,7 +77,7 @@ function blockEnd(src, i) {
 }
 while ((m = reFn.exec(html))) { const s = m.index, e = blockEnd(html, html.indexOf('{', s)); if (e > 0 && !defs[m[1]]) defs[m[1]] = html.slice(s, e); }
 /* 定数（大文字の名前）。D は本番のデータを入れるので切り出さない。複数行の [ ] { } は対応する括弧まで */
-const reVar = /^var ([A-Z_][A-Z0-9_]*)\s*=\s*/gm;
+const reVar = /^var ([A-Za-z_$][\w$]*)\s*=\s*/gm;
 while ((m = reVar.exec(html))) {
   if (m[1] === 'D' || defs[m[1]]) continue;
   const v0 = m.index + m[0].length, c = html[v0];
@@ -90,7 +98,7 @@ while ((m = reVar.exec(html))) {
 }
 const want = ['opsItemsOf', 'opsItemFilled', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemStaff', 'opsItemIsRobot', 'opsItemIsLap', 'opsItemScopeReq',
   'opsItemStartMin', 'opsItemTitle', 'opsItemTimeLabel', 'ocKind', 'ocKindLabel', 'hdCountN', 'hdCountSpFilled', 'hdWardN', 'hdEmCount', 'hdCountTotal',
-  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHI', 'GD_CARDS', 'GD_FAQ'];
+  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHI', 'GD_CARDS', 'GD_FAQ', 'jpHolidayName'];
 const got = new Set(), order = [];
 function need(n) {
   if (got.has(n) || !defs[n]) return; got.add(n);
@@ -179,6 +187,7 @@ if (DRY) {
     ['count_work', { kind: 'duty', duty: 'カテ', from, to, group_by: 'staff' }],
     ['get_day', { date: K.kbYmdOf(new Date(now.getTime() - 864e5)) }],
     ['get_shift', { from: K.kbYmdOf(now), to: K.kbYmdOf(now) }],
+    ['get_absences', { from: '2026-11-01', to: '2026-11-30' }],
     ['get_master', { kind: 'ope' }], ['get_master', { kind: 'duties' }], ['get_master', { kind: 'staff' }],
     ['search_records', { query: 'HUGO ドレープ' }]
   ];
