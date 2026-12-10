@@ -666,7 +666,8 @@ function kbToolGetShift(a, Dx) {
   return { period: r.from + '〜' + (out.length ? out[out.length - 1].date.slice(0, 10) : r.to), days: out, note: n >= 31 ? '31日までしか見ません' : undefined };
 }
 /* 休み：勤務表に載っている人ごとに、勤務の無い日と、連絡表の「休」の印（hdAbsent・dutyAbsent・休み枠）を数える */
-function kbToolAbsences(a, Dx) {
+/* canReq(氏名)：その人の勤務希望の種類を見てよいか（勤務希望の「見え方」の設定に従う。無ければ見せない） */
+function kbToolAbsences(a, Dx, canReq) {
   var r = kbRange(a), people = {}, months = {}, d = new Date(r.from + 'T00:00:00'), n = 0;
   var hol = (typeof jpHolidayName === 'function') ? jpHolidayName : function() { return ''; };
   var rec = function(nm) { return people[nm] || (people[nm] = { staff: nm, off_days: 0, weekday_off: 0, off_dates: [], sudden_off_dates: [] }); };
@@ -683,7 +684,7 @@ function kbToolAbsences(a, Dx) {
         if (info && (info.shift || info.hd || info.oc || info.nd || info.hn)) return;   /* 勤務あり（OC・宿直・本院を含む） */
         var p = rec(nm); p.off_days++; p.off_dates.push(ds);
         /* 勤務希望に出していた種類（有休・計画年休・夏休みなど）があれば添える */
-        var rq = (((Dx.shiftReq || {})[ym] || {})[nm] || {})[String(day)];
+        var rq = (canReq && canReq(nm)) ? (((Dx.shiftReq || {})[ym] || {})[nm] || {})[String(day)] : '';
         if (typeof rq === 'string' && rq) { p.requested = p.requested || {}; p.requested[rq] = (p.requested[rq] || 0) + 1; }
         var wd = d.getDay(); if (wd !== 0 && wd !== 6 && !hol(ds)) p.weekday_off++;
       });
@@ -827,7 +828,12 @@ var KB_TOOLS = {
   count_work: function(a) { return kbToolCountWork(a, D); },
   get_day: function(a, ag) { return kbToolGetDay(a, D, function(t, max) { var m = kbMask(ag.ctx, t); return kbPhiBad(m) ? '（患者情報の疑いがあるため省略）' : t.slice(0, max); }); },
   get_shift: function(a) { return kbToolGetShift(a, D); },
-  get_absences: function(a) { return kbToolAbsences(a, D); },
+  get_absences: function(a) {
+    /* 勤務希望は画面と同じ範囲だけ：管理者・デベロッパ、見え方が「全員の種類」、または本人の分 */
+    var me = (typeof taskSelfName === 'function') ? taskSelfName() : '';
+    var all = (typeof adminLike === 'function' && adminLike()) || (typeof shiftReqVisibility === 'function' && shiftReqVisibility() === 'all');
+    return kbToolAbsences(a, D, function(nm) { return all || (!!me && nm === me); });
+  },
   get_master: function(a) { return kbToolGetMaster(a, D); },
   app_help: function(a) { return kbToolAppHelp(a, typeof GD_CARDS !== 'undefined' ? GD_CARDS : [], typeof GD_FAQ !== 'undefined' ? GD_FAQ : []); },
   search_records: null   /* 画面側（kbAgSearch）。意味の検索が非同期のため */
