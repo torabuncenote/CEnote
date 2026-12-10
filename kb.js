@@ -1294,7 +1294,7 @@ function kbPost(path, body) {
 function kbAiErrMsg(e) {
   if (!e) return 'AIのまとめを作れませんでした';
   if (e.code === 'limit') return '今日のAIの回数を使い切りました（明日また使えます）。下の記録で確かめてください';
-  if (e.code === 'quota' || e.status === 429) return 'AIが混み合っています。少し待ってからもう一度探してください';
+  if (e.code === 'quota' || e.code === 'busy' || e.status === 429) return 'AIが混み合っています。少し待ってからもう一度探してください';
   if (e.code === 'denied' || e.status === 401 || e.status === 403) return 'AIを使う許可を確認できませんでした。ログインし直してください';
   if (e.name === 'AbortError') return 'AIの返事が遅いため打ち切りました';
   if (e.code === 'too_large' || e.code === 'bad_image' || e.code === 'bad_images') return '写真が大きすぎるか、使えない形式です（JPEG・PNG・WebP、1枚およそ500KBまで・4枚まで）';

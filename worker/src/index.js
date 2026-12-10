@@ -98,9 +98,9 @@ async function callGemini(env, body, fetcher, retry) {
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
     body: JSON.stringify(body)
   });
-  /* 混み合い（503）・一時的な不調（500）は少し待って1回だけやり直す */
+  /* 混み合い（503）・一時的な不調（500）は少し待って1回だけやり直す（上限は1回。失敗した呼び出しは無料枠を使わないので、回数の数え直しはしない） */
   if ((r.status === 503 || r.status === 500) && !retry) { await new Promise(res => setTimeout(res, 1500)); return callGemini(env, body, fetcher, true); }
-  if (r.status === 503) { const e = new Error('busy'); e.code = 'quota'; throw e; }
+  if (r.status === 503) { const e = new Error('busy'); e.code = 'busy'; throw e; }
   if (r.status === 429) { const e = new Error('quota'); e.code = 'quota'; throw e; }
   if (!r.ok) { const e = new Error('gemini_' + r.status); e.code = 'upstream'; throw e; }
   return r.json();
@@ -150,7 +150,7 @@ export async function handle(req, env, fetcher) {
     const j = await callGemini(env, buildOcrRequest(body), fetcher);
     return json({ text: geminiText(j).slice(0, 4000) }, 200, cors);
   } catch (e) {
-    return json({ error: e.code || 'upstream' }, e.code === 'quota' ? 429 : 502, cors);
+    return json({ error: e.code || 'upstream' }, e.code === 'quota' ? 429 : e.code === 'busy' ? 503 : 502, cors);
   }
 }
 
