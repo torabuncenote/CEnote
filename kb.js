@@ -1551,7 +1551,12 @@ function kbEvHTML(e) {
       (r.faq || []).map(function(f) { return '<div style="margin-top:4px"><b>Q. ' + kbEsc(f.q) + '</b><br>' + kbEsc(f.a) + '</div>'; }).join('') +
       '<div style="text-align:right;margin-top:4px"><button class="btn btn-g btn-sm" type="button" onclick="swTab(\'guide\')">使い方を開く</button></div>';
   } else if (e.tool === 'get_absences') {
-    b = '<table>' + (r.people || []).map(function(p) { return '<tr><td>' + kbEsc(p.staff) + '</td><td class="n">休み ' + p.off_days + '日（平日 ' + p.weekday_off + '）' + (p.requested ? '・希望 ' + Object.keys(p.requested).map(function(k) { return k + p.requested[k]; }).join('・') : '') + (p.sudden_off_dates.length ? '・当日の休 ' + p.sudden_off_dates.map(kbMd).join('、') : '') + '</td></tr>'; }).join('') + '</table>' +
+    b = '<table>' + (r.people || []).map(function(p) {
+      var t = '休み ' + p.off_days + '日（平日 ' + p.weekday_off + '）' +
+        (p.requested ? '・希望 ' + Object.keys(p.requested).map(function(k) { return k + p.requested[k]; }).join('・') : '') +
+        (p.sudden_off_dates.length ? '・当日の休 ' + p.sudden_off_dates.map(kbMd).join('、') : '');
+      return '<tr><td>' + kbEsc(p.staff) + '</td><td class="n">' + kbEsc(t) + '</td></tr>';   /* 勤務希望の種類はマスタの文字なので必ず逃がす */
+    }).join('') + '</table>' +
       '<div style="color:var(--txt3)">' + kbEsc(r.note || '') + '</div>';
   } else if (e.tool === 'get_master') {
     b = '<div>' + r.count + '件：' + kbEsc((r.items || []).slice(0, 40).join('、')) + (r.count > 40 ? '…' : '') + '</div>';
