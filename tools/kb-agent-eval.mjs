@@ -146,9 +146,8 @@ if (SERVE) {
     let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2500000) break; }
     let out, st = 200;
     try {
-      const body = JSON.parse(raw), bad = validateAgent(body);
-      if (bad) { st = 400; out = { error: bad }; }
-      else {
+      const body = JSON.parse(raw);
+      {
         /* 受付の指示（ask.js）を直したら、止めずにそのまま使う（直した時刻が変わったときだけ読み直す） */
         const { statSync } = await import('node:fs');
         const mt = statSync(new URL('../worker/src/ask.js', import.meta.url)).mtimeMs;
