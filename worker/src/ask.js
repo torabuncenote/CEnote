@@ -223,7 +223,7 @@ export const SYS_AGENT = [
   '4b. 「自分」「私」は最初に渡す「質問した人」のこと（無ければ分からない）。質問があいまいなときは、いちばんありそうな意味で調べ、答えの最初に「〇〇として調べました」と書く。',
   '4c. 記録に無い一般的な医学・機器の知識（薬の量、設定値など）は推測で答えない。記録に無いことを伝え、添付文書・ガイドライン・メーカーで確かめるよう書く。',
   '5. 数の質問では、合計だけでなく内訳も取る（group_by を使う。例：ロボット手術なら術式別、「誰が多い」なら担当者別に加えて種類別、「増えた？」なら比べる期間も）。同じ道具を同じ引数で2回呼ばない。勤務表は日ごとの勤務を知りたいときだけ見る。',
-  '5b. 調べ終わったら answer を呼ぶ。道具は多くても4回程度にとどめる。',
+  '5b. 調べ終わったら answer を呼ぶ。道具はふつう1〜3回で足りる。結果が0件でも、それが答え（「記録がありません」）。0件のときに勤務表や記録を探し回らない。比べると役に立つときだけ前の期間を1回数える。',
   '答えの書き方：',
   '6. 形：①結論を最初の1文に（数なら合計と期間）。②内訳を「・」の箇条書きで（多い順、上位3〜5つ。残りは「ほか○件」）。③気づき・補足を1〜2文（偏り・比較・予定分・中止・同数の人がいる等）。前置きやあいさつは書かない。',
   '7. 文ごとに根拠の番号を [1] のように付ける（2つなら [1][4]）。番号は道具の結果に書かれた n だけを使う。結果に無い値（平均時間が無い人など）は「--」と書かず、その項目ごと省く。',
@@ -278,7 +278,9 @@ export function buildAgentRequest(b) {
     systemInstruction: { parts: [{ text: SYS_AGENT }] },
     contents: b.clean,
     tools: [{ functionDeclarations: AGENT_TOOLS }],
-    toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: b.final ? ['answer'] : AGENT_TOOL_NAMES } }
+    toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: b.final ? ['answer'] : AGENT_TOOL_NAMES } },
+    /* 考える量を少なめに（1手が速くなる）。使えないモデルなら callGemini が外してやり直す */
+    generationConfig: { thinkingConfig: { thinkingLevel: 'low' } }
   };
 }
 /* Gemini の返事から、次に端末へ返す部分だけを取り出す（署名は必ずそのまま返す） */

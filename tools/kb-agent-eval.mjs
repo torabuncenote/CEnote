@@ -15,8 +15,33 @@ const PROJECT = 'torabunce-ce814';
 const qs = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const DRY = process.argv.includes('--dry');   /* AIを呼ばず、道具だけを1回ずつ動かして結果（伏せ字）を見る */
 const key = process.env.GEMINI_API_KEY;
-if (!key && !DRY) { console.error('GEMINI_API_KEY が空です'); process.exit(1); }
+if (!key && !DRY && !process.argv.includes('--front')) { console.error('GEMINI_API_KEY が空です'); process.exit(1); }
 const SERVE = process.argv.includes('--serve');
+/* --front：キーを持たない入口（8080番）。アプリの画面を出し、/agent だけ手元の中継役（8787番）へ回す。
+   横のブラウザは別の番号への問い合わせを止めるので、いつものプレビュー（8080番・記録の入った画面）から本物の AI を試すときに使う */
+if (process.argv.includes('--front')) {
+  const { statSync, createReadStream } = await import('node:fs');
+  const rootPath = new URL('../', import.meta.url).pathname;
+  const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', css: 'text/css', txt: 'text/plain; charset=utf-8' };
+  http.createServer(async (req, res) => {
+    if (req.method === 'POST' && req.url === '/agent') {
+      let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2500000) break; }
+      try {
+        const r = await fetch('http://127.0.0.1:8787/agent', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:8080' }, body: raw });
+        res.writeHead(r.status, { 'content-type': 'application/json; charset=utf-8' }); return res.end(await r.text());
+      } catch (e) { res.writeHead(502, { 'content-type': 'application/json' }); return res.end('{"error":"no_local_ai"}'); }
+    }
+    if (req.method !== 'GET') { res.writeHead(404); return res.end(); }
+    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    if (path.split('/').some(s => s.startsWith('.') || s === '..') || /\.xlsx$/i.test(path)) { res.writeHead(404); return res.end(); }
+    const fp = rootPath + path.replace(/^\/+/, '');
+    try { if (!statSync(fp).isFile()) throw 0; } catch (e) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[(fp.split('.').pop() || '').toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+    createReadStream(fp).pipe(res);
+  }).listen(8080, '127.0.0.1', () => console.log('入口（8080番）を動かしています'));
+  await new Promise(() => {});
+}
 if (!qs.length && !DRY && !SERVE) { console.error('質問を1つ以上渡してください'); process.exit(1); }
 const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
@@ -75,15 +100,33 @@ async function gemini(body, retry) {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
   });
   const j = await r.json();
+  if (r.status === 400 && body.generationConfig && body.generationConfig.thinkingConfig) {
+    console.log('  （考える量の指定が使えないモデルなので外します）');
+    const b2 = Object.assign({}, body, { generationConfig: Object.assign({}, body.generationConfig) }); delete b2.generationConfig.thinkingConfig;
+    return gemini(b2, retry);
+  }
   if ((r.status === 503 || r.status === 500) && (retry || 0) < 3) { await new Promise(res => setTimeout(res, 2000)); return gemini(body, (retry || 0) + 1); }
   if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + JSON.stringify(j).slice(0, 300));
   return j;
 }
 if (SERVE) {
   /* プレビューの画面から1手ずつ受けて Gemini に取り次ぐ（受付の /agent と同じ確認を通す）。手元の 127.0.0.1 だけで待つ */
-  const ORIGINS = ['http://localhost:8080', 'http://127.0.0.1:8080'];
+  const ORIGINS = ['http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:8787', 'http://127.0.0.1:8787'];
+  const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', css: 'text/css', onnx: 'application/octet-stream', txt: 'text/plain; charset=utf-8' };
+  const { statSync, createReadStream } = await import('node:fs');
+  const rootPath = new URL('.', ROOT).pathname;
   http.createServer(async (req, res) => {
     const origin = req.headers.origin || '';
+    /* アプリの画面も出す（同じ場所からなら、横のブラウザでも /agent に届く）。リポジトリの中のファイルだけ、隠しファイルは出さない */
+    if (req.method === 'GET') {
+      let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (path.endsWith('/')) path += 'index.html';
+      if (path.split('/').some(s => s.startsWith('.') || s === '..') || /\.xlsx$/i.test(path)) { res.writeHead(404); return res.end(); }
+      const fp = rootPath + path.replace(/^\/+/, '');
+      try { if (!statSync(fp).isFile()) throw 0; } catch (e) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': TYPES[(fp.split('.').pop() || '').toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+      return createReadStream(fp).pipe(res);
+    }
     const h = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'content-type': 'application/json; charset=utf-8' };
     if (req.method === 'OPTIONS') { res.writeHead(204, h); return res.end(); }
     if (req.method !== 'POST' || req.url !== '/agent' || !ORIGINS.includes(origin)) { res.writeHead(404, h); return res.end('{"error":"not_found"}'); }
@@ -97,7 +140,7 @@ if (SERVE) {
     const calls = (out.parts || []).filter(p => p.functionCall).map(p => p.functionCall.name);
     console.log(new Date().toLocaleTimeString('ja-JP') + '  ' + st + '  ' + (calls.join('・') || out.error || ''));
     res.writeHead(st, h); res.end(JSON.stringify(out));
-  }).listen(8787, '127.0.0.1', () => console.log('手元の中継役を動かしています（127.0.0.1:8787）。プレビューのナレッジで質問してください。止めるときは Ctrl-C'));
+  }).listen(8787, '127.0.0.1', () => console.log('手元の中継役を動かしています。プレビューは http://localhost:8787/?preview=3 で開き、ナレッジで質問してください。止めるときは Ctrl-C'));
 } else {
 const D = JSON.parse(execFileSync('firebase', ['database:get', '/data', '--project', PROJECT], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }) || 'null') || {};
 const board = JSON.parse(execFileSync('firebase', ['database:get', '/board', '--project', PROJECT], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }) || 'null') || {};

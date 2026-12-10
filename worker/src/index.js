@@ -98,6 +98,12 @@ async function callGemini(env, body, fetcher, retry) {
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
     body: JSON.stringify(body)
   });
+  /* 考える量の指定（thinkingConfig）が使えないモデルだと 400 になるので、外して1回だけやり直す */
+  if (r.status === 400 && body.generationConfig && body.generationConfig.thinkingConfig) {
+    const b2 = Object.assign({}, body, { generationConfig: Object.assign({}, body.generationConfig) });
+    delete b2.generationConfig.thinkingConfig;
+    return callGemini(env, b2, fetcher, retry);
+  }
   /* 混み合い（503）・一時的な不調（500）は少し待って1回だけやり直す（上限は1回。失敗した呼び出しは無料枠を使わないので、回数の数え直しはしない） */
   if ((r.status === 503 || r.status === 500) && !retry) { await new Promise(res => setTimeout(res, 1500)); return callGemini(env, body, fetcher, true); }
   if (r.status === 503) { const e = new Error('busy'); e.code = 'busy'; throw e; }

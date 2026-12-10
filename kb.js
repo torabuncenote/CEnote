@@ -1521,7 +1521,9 @@ var KB_LOCAL_AI = 'http://127.0.0.1:8787';
 function kbAgentLocal(body) {
   if (!(typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return Promise.reject(new Error('not local'));
   if (KB.localAi === false) return Promise.reject(new Error('no local ai'));
-  return fetch(KB_LOCAL_AI + '/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function(r) {
+  /* 横のブラウザは別の番号への問い合わせを止めるので、手元の中継役から開いたとき（8787番）は同じ場所へ送る */
+  var base = (location.port === '8787' || location.port === '8080') ? '' : KB_LOCAL_AI;   /* 8080番は --front の入口が回す */
+  return fetch(base + '/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function(r) {
     return r.json().then(function(j) { if (!r.ok) { var e = new Error(j.error || r.status); e.code = j.error; e.status = r.status; throw e; } KB.localAi = true; return j; });
   }, function(e) { if (KB.localAi !== true) KB.localAi = false; throw e; });
 }
