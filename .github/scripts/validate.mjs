@@ -244,6 +244,15 @@ if (existsSync(htmlPath)) {
     else ok(`トップレベル関数名の重複なし（${seen.size}件）`);
   }
 
+  /* --- 4-4b. 変更履歴の画像（img:'img/whatsnew/…'）はファイルがあること（無いとお知らせに壊れた画像が出る） --- */
+  {
+    const cl = seg('var APP_CHANGELOG = [', 400000).split('\n];')[0];
+    const imgs = [...cl.matchAll(/img\s*:\s*'([^']*)'/g)].map(m => m[1]);
+    const bad = imgs.filter(p => !/^img\/whatsnew\/[\w.-]+\.(jpg|png|webp)$/.test(p) || !existsSync(p));
+    if (bad.length) fail(`変更履歴の画像が見つからないか、置き場所が img/whatsnew/ ではありません: ${bad.join(', ')}`);
+    else ok(`変更履歴の画像（${imgs.length}件）`);
+  }
+
   /* --- 4-5. マスタタブのセクションはグループ(.mgrp-body)の中に置く（外に置くと画面に出ない） --- */
   const pmStart = H.indexOf('<div id="pane-master"');
   const pmEnd   = H.indexOf('<!-- マスタタブここまで');

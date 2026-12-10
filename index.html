@@ -2629,6 +2629,10 @@ body.has-psgb{--psgb-h:36px}
 .cl-entry{background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:10px 14px;margin:8px 0}
 .cl-entry ul{margin:6px 0 0;padding-left:18px}
 .cl-entry li{font-size:12px;color:var(--txt);line-height:1.7;margin:2px 0}
+.cl-img{margin:8px 0 10px -18px}
+.cl-img img{display:block;width:100%;max-width:360px;height:auto;border-radius:12px;border:1px solid var(--bdr);background:var(--sur);cursor:zoom-in}
+.cl-img-cap{font-size:11px;color:var(--txt2);margin-top:4px;line-height:1.5}
+@media print{.cl-img{display:none}}
 .cl-tag{display:inline-block;font-size:9px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:6px}
 .cl-tag-fix{background:var(--rd);color:var(--on-ac)}.cl-tag-new{background:var(--gr);color:var(--on-ac)}.cl-tag-imp{background:var(--ac);color:var(--on-ac)}
 /* ===== タスク管理 ===== */
@@ -7224,9 +7228,10 @@ var APP_VERSION = 'Ver.2026/12/11-209';
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
-  { ver:'Ver.2026/12/11-209', date:'2026-12-11', title:'ログイン画面を新しい見た目に、液体ガラスのちらつきを直す（デベロッパだけ）', items:[
+  { ver:'Ver.2026/12/11-209', date:'2026-12-11', title:'ログイン画面を新しい見た目に、液体ガラスのちらつきを直す、お知らせに画像', items:[
     {t:'imp', d:'ログイン画面も、選んでいる見た目（液体ガラス・カフェ・計器盤）に合わせた地と箱で出すようにしました。作成中の見た目は、最後にデベロッパがログインした端末だけで出ます', admin:true},
-    {t:'fix', d:'液体ガラスで、スクロールして止まった直後に枠が一瞬透明になってちらつくのを直しました。ガラスを見えている範囲より上下に広く描いておくようにしました', admin:true}
+    {t:'fix', d:'液体ガラスで、スクロールして止まった直後に枠が一瞬透明になってちらつくのを直しました。ガラスを見えている範囲より上下に広く描いておくようにしました', admin:true},
+    {t:'imp', d:'更新のお知らせと変更履歴に、画面の画像（押す場所に目印付き）を添えられるようにしました。画像は押すと拡大できます', admin:true}
   ]},
   { ver:'Ver.2026/12/09-206', date:'2026-12-09', title:'見た目のまとめレビューの修正（デベロッパだけ）', items:[
     {t:'fix', d:'見た目の切り替えを見直しました：液体ガラスの板の絵が紙に刷られうる、作成中の見た目がログイン画面・災害モード・「一般の見え方」に残る、動きを減らす設定でもガラスを描く、液体ガラスで業務のチップの色が消える、使っていない描画面が溜まる、使用回数が朝9時で切り替わる・共用端末で数え漏れる、を直しました', admin:true}
@@ -8309,6 +8314,13 @@ function changelogTagHTML(it) {
   var tagCls   = { fix:'cl-tag-fix', 'new':'cl-tag-new', imp:'cl-tag-imp' };
   return '<span class="cl-tag ' + (tagCls[it.t] || 'cl-tag-imp') + '">' + (tagLabel[it.t] || '') + '</span>';
 }
+/* 項目に添える画面の画像（img:'img/whatsnew/…'、alt＝何の画面か、cap＝下の一言）。押すと拡大。
+   文字だけのお知らせは分かりにくいので、押す場所に目印を付けた画面を見せる（2026-12-11 本人）。画像は tools/shot.mjs で架空のデータから撮る */
+function changelogImgHTML(it) {
+  if (!it.img || !/^img\/whatsnew\/[\w.-]+\.(jpg|png|webp)$/.test(it.img)) return '';
+  return '<div class="cl-img"><img src="' + escH(it.img) + '?v=' + APP_SEQ + '" alt="' + escH(it.alt || '') + '" loading="lazy" onclick="openRoboZoom(this.src, this.alt)">'
+    + (it.cap ? '<div class="cl-img-cap">' + escH(it.cap) + '</div>' : '') + '</div>';
+}
 function buildChangelogHTML(changelog, opts) {
   opts = opts || {};
   var S = '';
@@ -8320,7 +8332,7 @@ function buildChangelogHTML(changelog, opts) {
     S += '<div class="cl-ver">' + escH(rel.title) + ' <span class="cl-date">(' + escH(rel.date) + ' / ' + escH(verDisplay(rel.ver)) + ')</span></div>';
     S += '<ul>';
     rel.items.forEach(function(it) {
-      S += '<li>' + changelogTagHTML(it) + ' ' + escH(it.d) + '</li>';
+      S += '<li>' + changelogTagHTML(it) + ' ' + escH(it.d) + changelogImgHTML(it) + '</li>';
     });
     S += '</ul></div>';
   });
@@ -8418,7 +8430,7 @@ function showWhatsNewModal(releases) {
   var ov = document.createElement('div'); ov.id = 'whatsnew-ov'; ov.className = 'ov';
   ov.onclick = function(e){ if (e.target === ov) closeWhatsNew(); };
   var md = document.createElement('div'); md.className = 'md';
-  md.style.maxWidth = '420px'; md.style.maxHeight = 'calc(80vh / var(--ui-zoom,1))';
+  md.style.maxWidth = '440px'; md.style.maxHeight = 'calc(86vh / var(--ui-zoom,1))';
   md.style.display = 'flex'; md.style.flexDirection = 'column';
   var S = '<div style="flex:0 0 auto"><h3 style="margin:0 0 2px">' + ico('star', 14) + ' アップデートしました</h3>';
   S += '<div style="font-size:12px;color:var(--txt3);margin-bottom:10px">現在のバージョン：<b>' + escH(verDisplay(APP_VERSION)) + '</b></div></div>';
@@ -8428,7 +8440,7 @@ function showWhatsNewModal(releases) {
     S += '<div class="cl-ver">' + escH(rel.title) + ' <span class="cl-date">(' + escH(rel.date) + ' / ' + escH(verDisplay(rel.ver)) + ')</span></div>';
     S += '<ul>';
     rel.items.forEach(function(it) {
-      S += '<li>' + changelogTagHTML(it) + ' ' + escH(it.d) + '</li>';
+      S += '<li>' + changelogTagHTML(it) + ' ' + escH(it.d) + changelogImgHTML(it) + '</li>';
     });
     S += '</ul></div>';
   });
@@ -8451,7 +8463,7 @@ function closeWhatsNew() {
   whatsNewMarkSeen();
 }
 document.addEventListener('keydown', function(e){
-  if (e.key === 'Escape' && document.getElementById('whatsnew-ov')) closeWhatsNew();
+  if (e.key === 'Escape' && document.getElementById('whatsnew-ov') && !document.getElementById('robo-zoom-ov')) closeWhatsNew(); /* 画像の拡大を開いているときは、拡大だけを閉じる */
 });
 
 /* ===== 法令・ガイドライン ===== */
