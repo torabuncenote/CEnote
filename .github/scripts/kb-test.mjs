@@ -219,6 +219,8 @@ t('名簿に無いヘルプの人も伏せ字にする', mkS.indexOf('ヘルプ'
 t('伏せ字は戻せる', K.kbAgUnmaskArgs(ctxA, { staff: mk.groups[0].key }).staff === cc.groups[0].key);
 t('答えの番号が範囲外なら使わない', K.kbAgCheck({ text: '3件です [2]', cites: [] }, 1) === null);
 t('本文の番号を根拠に足す', JSON.stringify(K.kbAgCheck({ text: '3件です [1]', cites: [] }, 1).cites) === '[1]');
+t('まとめて書いた番号も読む', JSON.stringify(K.kbAgCheck({ text: '2件 [1, 4]・[2、3]', cites: [] }, 4).cites) === '[1,4,2,3]');
+t('まとめて書いた番号も押せる', (K.kbCiteChips('a [1, 4]').match(/kb-cite/g) || []).length === 2);
 t('道具の一言', K.kbToolLabel('count_cases', { kind: 'ope', robot: true, from: '2026-12-01', to: '2026-12-31', group_by: 'dept' }).indexOf('ロボット') !== -1);
 
 console.log(fails ? `\n❌ ${fails}/${n} 件失敗` : `\n✅ ${n} 件すべて成功`);

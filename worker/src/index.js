@@ -91,13 +91,16 @@ async function countUp(env, uid, kind) {
   await env.KB.put(k, String(n + 1), { expirationTtl: 172800 });
   return true;
 }
-async function callGemini(env, body, fetcher) {
+async function callGemini(env, body, fetcher, retry) {
   const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const r = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
     body: JSON.stringify(body)
   });
+  /* 混み合い（503）・一時的な不調（500）は少し待って1回だけやり直す */
+  if ((r.status === 503 || r.status === 500) && !retry) { await new Promise(res => setTimeout(res, 1500)); return callGemini(env, body, fetcher, true); }
+  if (r.status === 503) { const e = new Error('busy'); e.code = 'quota'; throw e; }
   if (r.status === 429) { const e = new Error('quota'); e.code = 'quota'; throw e; }
   if (!r.ok) { const e = new Error('gemini_' + r.status); e.code = 'upstream'; throw e; }
   return r.json();

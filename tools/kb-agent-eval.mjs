@@ -78,11 +78,12 @@ vm.runInContext(readFileSync(new URL('kb.js', ROOT), 'utf8'), ctx);
 const K = ctx;
 K.KB.sem = 'off';
 
-async function gemini(body) {
+async function gemini(body, retry) {
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
   });
   const j = await r.json();
+  if ((r.status === 503 || r.status === 500) && (retry || 0) < 3) { await new Promise(res => setTimeout(res, 2000)); return gemini(body, (retry || 0) + 1); }
   if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + JSON.stringify(j).slice(0, 300));
   return j;
 }

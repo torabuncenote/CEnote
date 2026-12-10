@@ -708,11 +708,23 @@ function kbAgUnmaskArgs(ctx, a) {
 /* AIの答えを確かめる：本文の番号が渡した根拠の範囲にあるか */
 function kbAgCheck(args, n) {
   if (!args || typeof args.text !== 'string' || !args.text.trim()) return null;
-  var inText = (args.text.match(/\[(\d+)\]/g) || []).map(function(x) { return parseInt(x.slice(1), 10); });
+  var inText = kbCiteNums(args.text);
   if (inText.some(function(x) { return x < 1 || x > n; })) return null;
   var cites = kbArr(args.cites).map(function(x) { return parseInt(x, 10); }).filter(function(x) { return x >= 1 && x <= n; });
   inText.forEach(function(x) { if (cites.indexOf(x) === -1) cites.push(x); });
   return { answer: args.text.slice(0, 3000), cites: cites, none: !!args.none };
+}
+/* 本文の根拠の番号（[1] も [1, 4] も [1、4] も） */
+var KB_CITE_RE = /\[(\d+(?:\s*[,、，]\s*\d+)*)\]/g;
+function kbCiteNums(t) {
+  var out = [];
+  String(t || '').replace(KB_CITE_RE, function(m, g) { g.split(/[,、，]/).forEach(function(x) { var v = parseInt(x, 10); if (out.indexOf(v) === -1) out.push(v); }); return m; });
+  return out;
+}
+function kbCiteChips(html) {
+  return html.replace(KB_CITE_RE, function(m, g) {
+    return g.split(/[,、，]/).map(function(x) { var v = parseInt(x, 10); return '<span class="kb-cite" onclick="kbCite(' + v + ')">' + v + '</span>'; }).join('');
+  });
 }
 /* 画面に出す「何をしたか」の一言 */
 function kbMd(ds) { if (!kbIsYmd(ds)) return ds || ''; var p = ds.split('-'); return (+p[1]) + '/' + (+p[2]); }
@@ -1410,7 +1422,7 @@ function kbAgRender() {
     aiEl.innerHTML = h; return;
   }
   if (ag.ans) {
-    h += '<div class="kb-ai-b">' + kbEsc(ag.ans.answer).replace(/\[(\d+)\]/g, function(m, n) { return '<span class="kb-cite" onclick="kbCite(' + n + ')">' + n + '</span>'; }).replace(/\n/g, '<br>') + '</div>';
+    h += '<div class="kb-ai-b">' + kbCiteChips(kbEsc(ag.ans.answer)).replace(/\n/g, '<br>') + '</div>';
   } else {
     h += '<div class="kb-ai-b" style="color:var(--txt2);font-size:13px">' + kbEsc(ag.err || '答えを作れませんでした') + '</div>';
   }
