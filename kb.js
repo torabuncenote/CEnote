@@ -492,12 +492,13 @@ function kbHmMin(s) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); retur
 /* オペ・カテを数える */
 function kbToolCountCases(a, Dx) {
   var r = kbRange(a), by = a.group_by || 'none', kinds = a.kind === 'ope' ? ['ope'] : a.kind === 'cath' ? ['cath'] : ['ope', 'cath'];
-  var T = kbTally(by), total = 0, cx = 0, ms = 0, mn = 0, up = 0, today = kbYmdOf(new Date()), days = kbPagesIn(Dx, r);
+  var T = kbTally(by), total = 0, cx = 0, ms = 0, mn = 0, up = 0, dd = {}, today = kbYmdOf(new Date()), days = kbPagesIn(Dx, r);
   days.forEach(function(ds) {
     var pg = Dx.pages[ds];
     kinds.forEach(function(k) {
       opsItemsOf(pg, k).forEach(function(it) {
         if (!opsItemFilled(it)) return;
+        dd[ds] = 1;
         if (a.robot && !opsItemIsRobot(it)) return;
         if (a.lap && !opsItemIsLap(it)) return;
         if (a.emergency && !it.emergency) return;
@@ -520,7 +521,7 @@ function kbToolCountCases(a, Dx) {
       });
     });
   });
-  var o = { period: r.from + '〜' + r.to, kind: a.kind === 'ope' ? 'オペ' : a.kind === 'cath' ? 'カテ' : 'オペとカテ', total: total, cancelled: cx, days_with_records: days.length };
+  var o = { period: r.from + '〜' + r.to, kind: a.kind === 'ope' ? 'オペ' : a.kind === 'cath' ? 'カテ' : 'オペとカテ', total: total, cancelled: cx, days_with_records: days.length, days_with_data: Object.keys(dd).length };
   if (mn) o.avg_min = Math.round(ms / mn);
   if (up) o.upcoming = up;   /* 明日以降の日の分（予定として入っている症例） */
   if (by !== 'none') { o.group_by = by; o.groups = T.out(); if (by === 'staff') o.note = '担当者別は、1件に複数人いるとそれぞれに数える'; }
@@ -543,12 +544,14 @@ function kbToolCountWork(a, Dx) {
       if (s1 != null && e1 != null) { dur = e1 - s1; if (dur < 0) dur += 1440; ms += dur; mn++; }
       if (by !== 'none') T.add(key(ds, ocKindLabel(ocKind(od)), od.staff), 1, dur);
     });
-    o = { what: 'オンコール対応（対応済み）', total: total, oncall_days: onc };
+    o = { what: 'オンコール対応（対応済み）', total: total, oncall_days: onc, days_with_data: onc };
     if (mn) { o.total_min = ms; o.avg_min = Math.round(ms / mn); }
   } else if (a.kind === 'hd') {
-    var cat = { '日中透析室': 0, '準夜': 0, 'BW': 0, '病棟': 0, '特殊治療': 0, '緊急': 0 }, sp = kbTally('none');
+    var cat = { '日中透析室': 0, '準夜': 0, 'BW': 0, '病棟': 0, '特殊治療': 0, '緊急': 0 }, sp = kbTally('none'), hdDays = 0;
+    if (a.hd_type && !(a.hd_type in cat)) a.hd_type = '';
     days.forEach(function(ds) {
       var pg = Dx.pages[ds], c = pg.hdCount; if (!c) return;
+      hdDays++;
       var spList = hdCountSpFilled(pg);
       if (a.staff) {
         spList.forEach(function(x) { if ((x.staff || []).indexOf(a.staff) !== -1) { total++; sp.add(x.n); if (by !== 'none') T.add(key(ds, '特殊治療', a.staff)); } });
@@ -556,14 +559,14 @@ function kbToolCountWork(a, Dx) {
       }
       var v = { '日中透析室': hdCountN(c.day), '準夜': hdCountN(c.night), 'BW': hdCountN(c.bw), '病棟': hdWardN(pg), '特殊治療': spList.length, '緊急': hdEmCount(pg) };
       Object.keys(v).forEach(function(k) {
-        if (!v[k]) return;
+        if (!v[k] || (a.hd_type && k !== a.hd_type)) return;
         cat[k] += v[k]; total += v[k];
         if (by !== 'none' && by !== 'staff') T.add(key(ds, k, ''), v[k]);
       });
       spList.forEach(function(x) { sp.add(x.n); });
     });
-    o = { what: a.staff ? '特殊治療の実施（担当者で絞った）' : '血液浄化の実施件数', total: total };
-    if (!a.staff) o.by_type = cat;
+    o = { what: a.staff ? '特殊治療の実施（担当者で絞った）' : '血液浄化の実施件数' + (a.hd_type ? '（' + a.hd_type + '）' : ''), total: total, days_with_data: hdDays };
+    if (!a.staff && !a.hd_type) o.by_type = cat;
     var sps = sp.out(20); if (sps.length) o.special_treatments = sps;
   } else if (a.kind === 'mw') {
     days.forEach(function(ds) {
@@ -765,7 +768,7 @@ function kbToolLabel(name, a) {
     return '数える：' + (a.kind === 'ope' ? 'オペ' : a.kind === 'cath' ? 'カテ' : 'オペ・カテ') + (f.length ? '（' + f.join('・') + '）' : '') + ' ' + kbPeriodLabel(a) + g;
   }
   if (name === 'count_work') {
-    var w = { oc: 'オンコール', hd: '血液浄化', mw: '6MW', psg: 'PSG', duty: '担当' + (a.duty ? '「' + a.duty + '」' : '') }[a.kind] || a.kind;
+    var w = { oc: 'オンコール', hd: '血液浄化' + (a.hd_type ? '（' + a.hd_type + '）' : ''), mw: '6MW', psg: 'PSG', duty: '担当' + (a.duty ? '「' + a.duty + '」' : '') }[a.kind] || a.kind;
     return '数える：' + w + (a.staff ? '（' + a.staff + '）' : '') + ' ' + kbPeriodLabel(a) + g;
   }
   if (name === 'get_day') return '連絡表を見る：' + kbMd(a.date);

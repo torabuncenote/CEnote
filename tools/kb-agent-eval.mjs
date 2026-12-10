@@ -140,7 +140,15 @@ if (SERVE) {
     try {
       const body = JSON.parse(raw), bad = validateAgent(body);
       if (bad) { st = 400; out = { error: bad }; }
-      else { out = parseAgent(await gemini(buildAgentRequest(body))); if (!out) { st = 502; out = { error: 'bad_answer' }; } }
+      else {
+        /* 受付の指示（ask.js）を直したら、止めずにそのまま使う（直した時刻が変わったときだけ読み直す） */
+        const { statSync } = await import('node:fs');
+        const mt = statSync(new URL('../worker/src/ask.js', import.meta.url)).mtimeMs;
+        const A = await import('../worker/src/ask.js?t=' + mt);
+        const bad2 = A.validateAgent(body);
+        if (bad2) { st = 400; out = { error: bad2 }; }
+        else { out = A.parseAgent(await gemini(A.buildAgentRequest(body))); if (!out) { st = 502; out = { error: 'bad_answer' }; } }
+      }
     } catch (e) { st = 502; out = { error: /503/.test(e.message) ? 'busy' : 'upstream' }; console.log('  失敗：' + e.message.slice(0, 120)); }
     const calls = (out.parts || []).filter(p => p.functionCall).map(p => p.functionCall.name);
     console.log(new Date().toLocaleTimeString('ja-JP') + '  ' + st + '  ' + (calls.join('・') || out.error || ''));
