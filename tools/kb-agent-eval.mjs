@@ -1,0 +1,141 @@
+/* ナレッジの「AIが道具を使って考える」（/agent）を、本番のデータと本物の Gemini で試す。読むだけで何も書かない。
+     GEMINI_API_KEY=… node tools/kb-agent-eval.mjs "今月のロボット手術は何件？" ["質問2" …]
+   ・キーは自分の端末で入れる（チャットやファイルに書かない）
+   ・AIへ送るのはアプリと同じ伏せ字済みの文。画面に出す答えも伏せ字のまま（名前を出さない）
+   ・index.html から道具が使う関数だけを切り出して動かす（意味の検索は使わず文字の一致だけ） */
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import vm from 'node:vm';
+import { validateAgent, buildAgentRequest, parseAgent } from '../worker/src/ask.js';
+
+const ROOT = new URL('../', import.meta.url);
+const PROJECT = 'torabunce-ce814';
+const qs = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const DRY = process.argv.includes('--dry');   /* AIを呼ばず、道具だけを1回ずつ動かして結果（伏せ字）を見る */
+const key = process.env.GEMINI_API_KEY;
+if (!key && !DRY) { console.error('GEMINI_API_KEY が空です'); process.exit(1); }
+if (!qs.length && !DRY) { console.error('質問を1つ以上渡してください'); process.exit(1); }
+const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+
+/* index.html から、名前で呼ばれている関数・定数をたどって切り出す */
+const html = readFileSync(new URL('index.html', ROOT), 'utf8');
+const defs = {};
+const reFn = /^function ([A-Za-z_$][\w$]*)\s*\(/gm;
+let m;
+function blockEnd(src, i) {
+  let d = 0, q = null, esc = false;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'" || c === '`') { q = c; continue; }
+    if (c === '/' && src[i + 1] === '/') { i = src.indexOf('\n', i); continue; }
+    if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i) + 1; continue; }
+    if (c === '{') d++;
+    else if (c === '}') { d--; if (d === 0) return i + 1; }
+  }
+  return -1;
+}
+while ((m = reFn.exec(html))) { const s = m.index, e = blockEnd(html, html.indexOf('{', s)); if (e > 0 && !defs[m[1]]) defs[m[1]] = html.slice(s, e); }
+/* 定数（大文字の名前）。D は本番のデータを入れるので切り出さない。複数行の [ ] { } は対応する括弧まで */
+const reVar = /^var ([A-Z_][A-Z0-9_]*)\s*=\s*/gm;
+while ((m = reVar.exec(html))) {
+  if (m[1] === 'D' || defs[m[1]]) continue;
+  const v0 = m.index + m[0].length, c = html[v0];
+  let e;
+  if (c === '{' || c === '[' || c === '(') {
+    const open = c, close = c === '{' ? '}' : c === '[' ? ']' : ')'; let d = 0, q = null, esc = false;
+    for (e = v0; e < html.length; e++) {
+      const ch = html[e];
+      if (q) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === q) q = null; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { q = ch; continue; }
+      if (ch === '/' && html[e + 1] === '/') { e = html.indexOf('\n', e); continue; }
+      if (ch === '/' && html[e + 1] === '*') { e = html.indexOf('*/', e) + 1; continue; }
+      if (ch === open) d++; else if (ch === close) { d--; if (d === 0) { e++; break; } }
+    }
+    if (c === '(') e = html.indexOf('\n', e);   /* (function(){…})(); の後ろまで */
+  } else e = html.indexOf('\n', v0);
+  defs[m[1]] = html.slice(m.index, e).replace(/;?\s*$/, ';');
+}
+const want = ['opsItemsOf', 'opsItemFilled', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemStaff', 'opsItemIsRobot', 'opsItemIsLap', 'opsItemScopeReq',
+  'opsItemStartMin', 'opsItemTitle', 'opsItemTimeLabel', 'ocKind', 'ocKindLabel', 'hdCountN', 'hdCountSpFilled', 'hdWardN', 'hdEmCount', 'hdCountTotal',
+  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHI'];
+const got = new Set(), order = [];
+function need(n) {
+  if (got.has(n) || !defs[n]) return; got.add(n);
+  const src = defs[n];
+  for (const id of new Set(src.match(/[A-Za-z_$][\w$]*/g))) if (id !== n && defs[id]) need(id);
+  order.push(src);
+}
+want.forEach(need);
+const D = JSON.parse(execFileSync('firebase', ['database:get', '/data', '--project', PROJECT], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }) || 'null') || {};
+const board = JSON.parse(execFileSync('firebase', ['database:get', '/board', '--project', PROJECT], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }) || 'null') || {};
+const ctx = { console, Date, Math, JSON, Float32Array, Array, Object, String, Number, RegExp, parseInt, Promise, setTimeout, D, _boardData: board, _viewMode: 'ce', currentUser: null };
+vm.createContext(ctx);
+for (const src of order) { try { new vm.Script(src); } catch (e) { console.error("切り出し失敗:", src.slice(0, 80)); } }
+vm.runInContext(order.join("\n"), ctx);
+vm.runInContext('function applyStaffAdjustments(){}', ctx);
+vm.runInContext(readFileSync(new URL('kb.js', ROOT), 'utf8'), ctx);
+const K = ctx;
+K.KB.sem = 'off';
+
+async function gemini(body) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + JSON.stringify(j).slice(0, 300));
+  return j;
+}
+const now = new Date();
+if (DRY) {
+  const ag = { ctx: K.kbMaskCtx(K.kbAgNames()), ev: [null] };
+  const ym = K.kbYmdOf(now).slice(0, 7), from = ym + '-01', to = K.kbYmdOf(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  const tries = [
+    ['count_cases', { kind: 'ope', robot: true, from, to, group_by: 'procedure' }],
+    ['count_cases', { kind: 'all', from, to, group_by: 'staff' }],
+    ['count_work', { kind: 'oc', from, to, group_by: 'staff' }],
+    ['count_work', { kind: 'hd', from, to, group_by: 'type' }],
+    ['count_work', { kind: 'mw', from, to }], ['count_work', { kind: 'psg', from, to }],
+    ['count_work', { kind: 'duty', duty: 'カテ', from, to, group_by: 'staff' }],
+    ['get_day', { date: K.kbYmdOf(new Date(now.getTime() - 864e5)) }],
+    ['get_shift', { from: K.kbYmdOf(now), to: K.kbYmdOf(now) }],
+    ['get_master', { kind: 'ope' }], ['get_master', { kind: 'duties' }], ['get_master', { kind: 'staff' }],
+    ['search_records', { query: 'HUGO ドレープ' }]
+  ];
+  for (const [n, a] of tries) {
+    const r = await K.kbRunTool(ag, n, a);
+    const s = JSON.stringify(r.masked);
+    console.log(K.kbToolLabel(n, a) + '\n  → ' + s.length + '字 ' + s.slice(0, 220));
+  }
+  process.exit(0);
+}
+for (const q of qs) {
+  const t0 = Date.now();
+  const ag = { q, ctx: K.kbMaskCtx(K.kbAgNames()), ev: [null], steps: [] };
+  const contents = [{ role: 'user', parts: [{ text: '今日は ' + K.kbYmdOf(now) + '（' + K.KB_WD[now.getDay()] + '曜）。\n【質問】' + K.kbMask(ag.ctx, q).slice(0, 300) }] }];
+  console.log('\n■ ' + K.kbMask(ag.ctx, q));
+  let ans = null;
+  for (let i = 0; i < K.KB_AGENT_STEPS && !ans; i++) {
+    const body = { contents, final: i >= K.KB_AGENT_STEPS - 1 };
+    const bad = validateAgent(body);
+    if (bad) { console.log('  受付で弾かれる形：' + bad); break; }
+    const out = parseAgent(await gemini(buildAgentRequest(body)));
+    if (!out) { console.log('  返事が読めない'); break; }
+    contents.push({ role: 'model', parts: out.parts });
+    const calls = out.parts.filter(p => p.functionCall).map(p => p.functionCall);
+    const fin = calls.find(c => c.name === 'answer');
+    if (fin) { ans = K.kbAgCheck(fin.args, ag.ev.length - 1) || { answer: '（番号が合わない）' + fin.args.text }; break; }
+    const rs = [];
+    for (const c of calls) {
+      const a = K.kbAgUnmaskArgs(ag.ctx, c.args);
+      console.log('  ' + (i + 1) + '. ' + K.kbMask(ag.ctx, K.kbToolLabel(c.name, a)));
+      const r = await K.kbRunTool(ag, c.name, a);
+      const s = JSON.stringify(r.masked);
+      console.log('     → ' + s.slice(0, 260) + (s.length > 260 ? '…' : ''));
+      rs.push({ functionResponse: { name: c.name, response: r.masked } });
+    }
+    contents.push({ role: 'user', parts: rs });
+  }
+  console.log('  答え（伏せ字のまま）：' + (ans ? ans.answer : '（なし）'));
+  console.log('  ' + ((Date.now() - t0) / 1000).toFixed(1) + '秒・AIの手 ' + Math.ceil((contents.length - 1) / 2));
+}

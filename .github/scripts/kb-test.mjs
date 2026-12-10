@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { handle, verifyIdToken } from '../../worker/src/index.js';
-import { validateAsk, validateOcr, buildAskRequest, parseAsk, parseExpand, validateExpand } from '../../worker/src/ask.js';
+import { validateAsk, validateOcr, buildAskRequest, parseAsk, parseExpand, validateExpand, validateAgent, buildAgentRequest, parseAgent, AGENT_TOOL_NAMES } from '../../worker/src/ask.js';
 
 let fails = 0, n = 0;
 function t(name, cond) { n++; if (cond) console.log('  ✓ ' + name); else { fails++; console.log('  ✗ ' + name); } }
@@ -129,6 +129,7 @@ const fakeFetch = async (url, opt) => {
   if (String(url).indexOf('generativelanguage') !== -1) {
     const body = JSON.parse(opt.body);
     if (opt.headers['x-goog-api-key'] !== 'TESTKEY') return new Response('{}', { status: 403 });
+    if (body.tools) return new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'count_cases', args: { kind: 'ope', from: '2026-12-01', to: '2026-12-31' } }, thoughtSignature: 'SIG', extra: 1 }] } }] }));
     const isOcr = !!body.contents[0].parts[0].inline_data;
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: isOcr ? '1. 手順' : '{"answer":"答え [1]","cites":[1],"none":false}' }] } }] }));
   }
@@ -167,6 +168,58 @@ let last = 200;
 for (let i = 0; i < 31; i++) last = (await handle(mkReq('/ask', pl, tok), env, fakeFetch)).status;
 t('1人1日30回を超えたら断る', last === 429);
 t('質問文をどこにも書いていない（KVは回数だけ）', [...kv.values()].every(v => /^\d+$/.test(v)));
+
+console.log('■ 道具を使って考える（/agent）');
+const q0 = { role: 'user', parts: [{ text: '今日は 2026-12-11（木）。\n【質問】今月のロボット手術は何件？' }] };
+const fc = { role: 'model', parts: [{ functionCall: { name: 'count_cases', args: { kind: 'ope' } }, thoughtSignature: 'S1', junk: 'x' }] };
+const fr = { role: 'user', parts: [{ functionResponse: { name: 'count_cases', response: { total: 3, n: 1 } } }] };
+const okb = { contents: [q0, fc, fr] };
+t('正しい形は通す', validateAgent(okb) === null);
+t('署名は残し、知らない欄は捨てる', okb.clean[1].parts[0].thoughtSignature === 'S1' && !('junk' in okb.clean[1].parts[0]));
+t('知らない道具は弾く', validateAgent({ contents: [q0, { role: 'model', parts: [{ functionCall: { name: 'rm_rf', args: {} } }] }, fr] }) === 'bad_part');
+t('最後がAIの番なら弾く', validateAgent({ contents: [q0, fc] }) === 'bad_contents');
+t('最初が質問でなければ弾く', validateAgent({ contents: [fr] }) === 'bad_q');
+t('大きすぎれば弾く', validateAgent({ contents: [q0, { role: 'model', parts: [{ text: 'x'.repeat(170000) }] }, fr] }) === 'too_long');
+validateAgent(okb);
+t('最後の1手は答えだけ許す', JSON.stringify(buildAgentRequest(Object.assign({ final: true }, okb)).toolConfig.functionCallingConfig.allowedFunctionNames) === '["answer"]');
+t('ふだんは全部の道具', buildAgentRequest(okb).toolConfig.functionCallingConfig.allowedFunctionNames.length === AGENT_TOOL_NAMES.length);
+const pa = parseAgent({ candidates: [{ content: { parts: [{ text: '今月は3件です' }] } }] });
+t('道具を呼ばずに文だけ返したら答えとして扱う', pa.parts[0].functionCall.name === 'answer' && pa.parts[0].functionCall.args.text === '今月は3件です');
+t('端末の道具が受付の道具とそろっている', AGENT_TOOL_NAMES.filter(x => x !== 'answer').every(x => x in K.KB_TOOLS));
+res = await handle(mkReq('/agent', { contents: [q0] }, tok), env, fakeFetch);
+const aj = await res.json();
+t('/agent はAIの1手を返す（署名つき）', res.status === 200 && aj.parts[0].functionCall.name === 'count_cases' && aj.parts[0].thoughtSignature === 'SIG' && !('extra' in aj.parts[0]));
+
+console.log('■ 端末の道具');
+const R = K.kbRange({}, new Date(2026, 11, 11));
+t('期間が無ければ今月', R.from === '2026-12-01' && R.to === '2026-12-31');
+t('逆なら入れ替える', K.kbRange({ from: '2026-12-31', to: '2026-12-01' }).from === '2026-12-01');
+t('3年より長ければ縮める', K.kbRange({ from: '2000-01-01', to: '2026-12-31' }).from === '2023-12-27');
+/* index.html の関数の代わり（架空の症例） */
+const it = (o) => Object.assign({ dept: '消化器外科', cat: 'ロボット支援下', name: '低位前方切除術', staff: ['山田 太郎'] }, o);
+Object.assign(K, {
+  opsItemsOf: (pg, k) => (pg.ops && pg.ops[k + '_items']) || [],
+  opsItemFilled: () => true, opsItemIsRobot: x => /ロボット/.test(x.cat), opsItemIsLap: x => /腹腔鏡/.test(x.cat),
+  opsItemScopeReq: () => false, opsItemDept: x => x.dept, opsItemCat: x => x.cat, opsItemName: x => x.name,
+  opsItemStaff: x => x.staff, opsItemStartMin: x => x.st == null ? null : x.st
+});
+const D2 = { pages: {
+  '2026-12-02': { ops: { ope_items: [it({ st: 540, endTime: 720 }), it({ cat: '腹腔鏡下', staff: ['佐藤 花子'] }), it({ cancelled: true })] } },
+  '2026-12-09': { ops: { ope_items: [it({ staff: ['佐藤 花子', 'ヘルプ 次郎'] })] } },
+  '2026-11-30': { ops: { ope_items: [it({})] } }
+} };
+const cc = K.kbToolCountCases({ kind: 'ope', robot: true, from: '2026-12-01', to: '2026-12-31', group_by: 'staff' }, D2);
+t('ロボットだけ・中止は別に数える', cc.total === 2 && cc.cancelled === 1);
+t('担当者別（1件に2人ならそれぞれ）', JSON.stringify(cc.groups.map(g => g.key + g.n)) === JSON.stringify(['ヘルプ 次郎1', '佐藤 花子1', '山田 太郎1']) || cc.groups.length === 3);
+t('平均所要分', cc.avg_min === 180);
+const ctxA = K.kbMaskCtx(['山田 太郎']);
+const mk = K.kbAgMask(ctxA, cc);
+const mkS = JSON.stringify(mk);
+t('名簿に無いヘルプの人も伏せ字にする', mkS.indexOf('ヘルプ') === -1 && mkS.indexOf('山田') === -1 && mkS.indexOf('佐藤') === -1);
+t('伏せ字は戻せる', K.kbAgUnmaskArgs(ctxA, { staff: mk.groups[0].key }).staff === cc.groups[0].key);
+t('答えの番号が範囲外なら使わない', K.kbAgCheck({ text: '3件です [2]', cites: [] }, 1) === null);
+t('本文の番号を根拠に足す', JSON.stringify(K.kbAgCheck({ text: '3件です [1]', cites: [] }, 1).cites) === '[1]');
+t('道具の一言', K.kbToolLabel('count_cases', { kind: 'ope', robot: true, from: '2026-12-01', to: '2026-12-31', group_by: 'dept' }).indexOf('ロボット') !== -1);
 
 console.log(fails ? `\n❌ ${fails}/${n} 件失敗` : `\n✅ ${n} 件すべて成功`);
 process.exit(fails ? 1 : 0);
