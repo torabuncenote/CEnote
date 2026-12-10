@@ -1,11 +1,13 @@
 /* ナレッジの「AIが道具を使って考える」（/agent）を、本番のデータと本物の Gemini で試す。読むだけで何も書かない。
      GEMINI_API_KEY=… node tools/kb-agent-eval.mjs "今月のロボット手術は何件？" ["質問2" …]
+     GEMINI_API_KEY=… node tools/kb-agent-eval.mjs --serve   … 手元の中継役（127.0.0.1:8787）。プレビュー（localhost:8080/?preview=…）のナレッジが本物の Gemini で答える
    ・キーは自分の端末で入れる（チャットやファイルに書かない）
    ・AIへ送るのはアプリと同じ伏せ字済みの文。画面に出す答えも伏せ字のまま（名前を出さない）
    ・index.html から道具が使う関数だけを切り出して動かす（意味の検索は使わず文字の一致だけ） */
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
+import http from 'node:http';
 import { validateAgent, buildAgentRequest, parseAgent } from '../worker/src/ask.js';
 
 const ROOT = new URL('../', import.meta.url);
@@ -14,7 +16,8 @@ const qs = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const DRY = process.argv.includes('--dry');   /* AIを呼ばず、道具だけを1回ずつ動かして結果（伏せ字）を見る */
 const key = process.env.GEMINI_API_KEY;
 if (!key && !DRY) { console.error('GEMINI_API_KEY が空です'); process.exit(1); }
-if (!qs.length && !DRY) { console.error('質問を1つ以上渡してください'); process.exit(1); }
+const SERVE = process.argv.includes('--serve');
+if (!qs.length && !DRY && !SERVE) { console.error('質問を1つ以上渡してください'); process.exit(1); }
 const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 /* index.html から、名前で呼ばれている関数・定数をたどって切り出す */
@@ -58,7 +61,7 @@ while ((m = reVar.exec(html))) {
 }
 const want = ['opsItemsOf', 'opsItemFilled', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemStaff', 'opsItemIsRobot', 'opsItemIsLap', 'opsItemScopeReq',
   'opsItemStartMin', 'opsItemTitle', 'opsItemTimeLabel', 'ocKind', 'ocKindLabel', 'hdCountN', 'hdCountSpFilled', 'hdWardN', 'hdEmCount', 'hdCountTotal',
-  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHI'];
+  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHI', 'GD_CARDS', 'GD_FAQ'];
 const got = new Set(), order = [];
 function need(n) {
   if (got.has(n) || !defs[n]) return; got.add(n);
@@ -67,6 +70,35 @@ function need(n) {
   order.push(src);
 }
 want.forEach(need);
+async function gemini(body, retry) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
+  });
+  const j = await r.json();
+  if ((r.status === 503 || r.status === 500) && (retry || 0) < 3) { await new Promise(res => setTimeout(res, 2000)); return gemini(body, (retry || 0) + 1); }
+  if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + JSON.stringify(j).slice(0, 300));
+  return j;
+}
+if (SERVE) {
+  /* プレビューの画面から1手ずつ受けて Gemini に取り次ぐ（受付の /agent と同じ確認を通す）。手元の 127.0.0.1 だけで待つ */
+  const ORIGINS = ['http://localhost:8080', 'http://127.0.0.1:8080'];
+  http.createServer(async (req, res) => {
+    const origin = req.headers.origin || '';
+    const h = { 'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0], 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'content-type': 'application/json; charset=utf-8' };
+    if (req.method === 'OPTIONS') { res.writeHead(204, h); return res.end(); }
+    if (req.method !== 'POST' || req.url !== '/agent' || !ORIGINS.includes(origin)) { res.writeHead(404, h); return res.end('{"error":"not_found"}'); }
+    let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2500000) break; }
+    let out, st = 200;
+    try {
+      const body = JSON.parse(raw), bad = validateAgent(body);
+      if (bad) { st = 400; out = { error: bad }; }
+      else { out = parseAgent(await gemini(buildAgentRequest(body))); if (!out) { st = 502; out = { error: 'bad_answer' }; } }
+    } catch (e) { st = 502; out = { error: /503/.test(e.message) ? 'busy' : 'upstream' }; console.log('  失敗：' + e.message.slice(0, 120)); }
+    const calls = (out.parts || []).filter(p => p.functionCall).map(p => p.functionCall.name);
+    console.log(new Date().toLocaleTimeString('ja-JP') + '  ' + st + '  ' + (calls.join('・') || out.error || ''));
+    res.writeHead(st, h); res.end(JSON.stringify(out));
+  }).listen(8787, '127.0.0.1', () => console.log('手元の中継役を動かしています（127.0.0.1:8787）。プレビューのナレッジで質問してください。止めるときは Ctrl-C'));
+} else {
 const D = JSON.parse(execFileSync('firebase', ['database:get', '/data', '--project', PROJECT], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }) || 'null') || {};
 const board = JSON.parse(execFileSync('firebase', ['database:get', '/board', '--project', PROJECT], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }) || 'null') || {};
 const ctx = { console, Date, Math, JSON, Float32Array, Array, Object, String, Number, RegExp, parseInt, Promise, setTimeout, D, _boardData: board, _viewMode: 'ce', currentUser: null };
@@ -78,15 +110,6 @@ vm.runInContext(readFileSync(new URL('kb.js', ROOT), 'utf8'), ctx);
 const K = ctx;
 K.KB.sem = 'off';
 
-async function gemini(body, retry) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
-  });
-  const j = await r.json();
-  if ((r.status === 503 || r.status === 500) && (retry || 0) < 3) { await new Promise(res => setTimeout(res, 2000)); return gemini(body, (retry || 0) + 1); }
-  if (!r.ok) throw new Error('Gemini ' + r.status + ' ' + JSON.stringify(j).slice(0, 300));
-  return j;
-}
 const now = new Date();
 if (DRY) {
   const ag = { ctx: K.kbMaskCtx(K.kbAgNames()), ev: [null] };
@@ -139,4 +162,5 @@ for (const q of qs) {
   }
   console.log('  答え（伏せ字のまま）：' + (ans ? ans.answer : '（なし）'));
   console.log('  ' + ((Date.now() - t0) / 1000).toFixed(1) + '秒・AIの手 ' + Math.ceil((contents.length - 1) / 2));
+}
 }

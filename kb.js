@@ -676,6 +676,29 @@ function kbToolGetMaster(a, Dx) {
   return { kind: k, count: items.length, items: items.slice(0, 200) };
 }
 
+/* アプリの使い方（index.html の GD_CARDS・GD_FAQ＝使い方タブの中身）。言葉の重なりで近いものを返す */
+function kbToolAppHelp(a, cards, faq) {
+  cards = kbArr(cards); faq = kbArr(faq);
+  var qw = kbQueryTokens(String(a.query || ''));
+  var score = function(txt) { var tk = kbTokens(txt), s = 0; Object.keys(qw).forEach(function(w) { if (tk.indexOf(w) !== -1) s += qw[w]; }); return s; };
+  var cs = cards.map(function(c) {
+    var steps = kbArr(c.steps).filter(function(x) { return typeof x === 'string' && x.charAt(0) !== '@'; });
+    return { title: c.t, summary: c.s, steps: steps, sc: score(c.t + ' ' + c.s) * 2 + score(steps.join(' ')) };
+  });
+  var fs = faq.map(function(f) { return { q: f[0], a: f[1], sc: score(f[0]) * 2 + score(f[1]) }; });
+  var top = cs.filter(function(c) { return c.sc > 0; }).sort(function(x, y) { return y.sc - x.sc; }).slice(0, 3);
+  var topf = fs.filter(function(f) { return f.sc > 0; }).sort(function(x, y) { return y.sc - x.sc; }).slice(0, 3);
+  var o = { where: '使い方はトップの「ヘルプ」→「使い方」で見られる' };
+  if (!top.length && !topf.length) {
+    o.note = 'ぴったりの項目が無いので、使い方の一覧を返す';
+    o.sections = cs.map(function(c) { return { title: c.title, summary: c.summary }; });
+  } else {
+    o.sections = top.map(function(c) { return { title: c.title, summary: c.summary, steps: c.steps }; });
+    if (topf.length) o.faq = topf.map(function(f) { return { q: f.q, a: f.a }; });
+  }
+  return o;
+}
+
 /* ---------- 伏せ字（道具の結果用） ---------- */
 var KB_AG_NAME_KEYS = { staff: 1, ce: 1, oc: 1, night_duty: 1, to_main_hospital: 1, help_from_other: 1 };
 /* 人の名前が入る欄は値そのものを伏せ字に（名簿に無いヘルプの人も漏らさない）。ほかの文字は kbMask を通す */
@@ -747,6 +770,7 @@ function kbToolLabel(name, a) {
   }
   if (name === 'get_day') return '連絡表を見る：' + kbMd(a.date);
   if (name === 'get_shift') return '勤務表を見る：' + kbPeriodLabel(a) + (a.staff ? '（' + a.staff + '）' : '');
+  if (name === 'app_help') return 'アプリの使い方を調べる' + (a.query ? '「' + a.query + '」' : '');
   if (name === 'get_master') return '一覧を見る：' + ({ ope: 'オペの術式', cath: 'カテの種別', duties: '担当枠', supplies: '使用物品', hd_treatments: 'HD特殊治療', devices: '機器', staff: '職員' }[a.kind] || a.kind);
   return name;
 }
@@ -757,6 +781,7 @@ var KB_TOOLS = {
   get_day: function(a, ag) { return kbToolGetDay(a, D, function(t, max) { var m = kbMask(ag.ctx, t); return kbPhiBad(m) ? '（患者情報の疑いがあるため省略）' : t.slice(0, max); }); },
   get_shift: function(a) { return kbToolGetShift(a, D); },
   get_master: function(a) { return kbToolGetMaster(a, D); },
+  app_help: function(a) { return kbToolAppHelp(a, typeof GD_CARDS !== 'undefined' ? GD_CARDS : [], typeof GD_FAQ !== 'undefined' ? GD_FAQ : []); },
   search_records: null   /* 画面側（kbAgSearch）。意味の検索が非同期のため */
 };
 function kbRunTool(ag, name, a) {
@@ -1367,12 +1392,13 @@ function kbAgent(q) {
   if (typeof usageHit === 'function') usageHit('kb_ai');
   kbEnsureIndex();
   var now = new Date();
-  var contents = [{ role: 'user', parts: [{ text: '今日は ' + kbYmdOf(now) + '（' + KB_WD[now.getDay()] + '曜）。\n【質問】' + kbMask(ctx, q).slice(0, 300) }] }];
+  var me = (typeof taskSelfName === 'function') ? taskSelfName() : '';
+  var contents = [{ role: 'user', parts: [{ text: '今日は ' + kbYmdOf(now) + '（' + KB_WD[now.getDay()] + '曜）。' + (me ? '質問した人：' + kbAgName(ctx, me) + '。' : '') + '\n【質問】' + kbMask(ctx, q).slice(0, 300) }] }];
   kbAgRender();
   var step = function(i) {
     if (KB.ag !== ag) return;
     var body = { contents: contents, final: i >= KB_AGENT_STEPS - 1 };
-    var p = kbIsLocal() ? kbAgentMock(body, ag) : kbPost('/agent', body);
+    var p = kbIsLocal() ? kbAgentLocal(body).catch(function(e) { if (KB.localAi === true) throw e; ag.mock = true; return kbAgentMock(body, ag); }) : kbPost('/agent', body);
     p.then(function(res) {
       if (KB.ag !== ag) return;
       var parts = kbArr(res && res.parts);
@@ -1436,7 +1462,7 @@ function kbAgRender() {
     h += '</details>';
   }
   h += '<div class="kb-ai-f">' + (ag.ans && ag.ans.none ? '記録から答えが出せないときは、無理に答えないようにしています。' : '数字は端末が記録から数えたものです。AIの読み違いもあるので、大事なことは根拠で確かめてください。') +
-    (kbIsLocal() ? '（プレビューのため、AIは使わず見本の手順で動かしています）' : '職員名・電話番号などは伏せて Google の Gemini に送っています。') + '</div></div>';
+    (kbIsLocal() ? (ag.mock ? '（プレビューのため、AIは使わず見本の手順で動かしています）' : '（プレビュー：手元の中継役から本物の Gemini で答えています）') : '職員名・電話番号などは伏せて Google の Gemini に送っています。') + '</div></div>';
   aiEl.innerHTML = h;
 }
 /* 根拠1つ分（画面には伏せ字を戻した元の値を出す） */
@@ -1472,6 +1498,10 @@ function kbEvHTML(e) {
       var t = d.work != null ? d.work : ['CE ' + (d.ce || []).join('・'), (d.hd || []).length ? 'HD ' + d.hd.map(function(x) { return x.staff + (x.role ? '(' + x.role + ')' : ''); }).join('・') : '', (d.oc || []).length ? 'OC ' + d.oc.join('・') : ''].filter(Boolean).join(' / ');
       return '<li>' + kbEsc(d.date + '：' + t) + '</li>';
     }).join('') + '</ul>';
+  } else if (e.tool === 'app_help') {
+    b = (r.sections || []).map(function(c) { return '<div style="font-weight:700;margin-top:4px">' + kbEsc(c.title) + '</div>' + (c.steps ? '<ul>' + c.steps.map(function(x) { return '<li>' + kbEsc(x) + '</li>'; }).join('') + '</ul>' : '<div>' + kbEsc(c.summary || '') + '</div>'); }).join('') +
+      (r.faq || []).map(function(f) { return '<div style="margin-top:4px"><b>Q. ' + kbEsc(f.q) + '</b><br>' + kbEsc(f.a) + '</div>'; }).join('') +
+      '<div style="text-align:right;margin-top:4px"><button class="btn btn-g btn-sm" type="button" onclick="swTab(\'guide\')">使い方を開く</button></div>';
   } else if (e.tool === 'get_master') {
     b = '<div>' + r.count + '件：' + kbEsc((r.items || []).slice(0, 40).join('、')) + (r.count > 40 ? '…' : '') + '</div>';
   }
@@ -1485,6 +1515,16 @@ function kbAgOpenDoc(n) {
   if (d.kind === 'manual') { if (typeof openSP === 'function') openSP(d.task); return; }
   if (d.kind === 'ocflow' && typeof openOcFlowModal === 'function') openOcFlowModal();
 }
+/* プレビュー用：手元で tools/kb-agent-eval.mjs --serve を動かしていれば、本物の Gemini で試す（localhost のときだけ）。
+   動いていなければ見本の手順（kbAgentMock）に切り替える */
+var KB_LOCAL_AI = 'http://127.0.0.1:8787';
+function kbAgentLocal(body) {
+  if (!(typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return Promise.reject(new Error('not local'));
+  if (KB.localAi === false) return Promise.reject(new Error('no local ai'));
+  return fetch(KB_LOCAL_AI + '/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function(r) {
+    return r.json().then(function(j) { if (!r.ok) { var e = new Error(j.error || r.status); e.code = j.error; e.status = r.status; throw e; } KB.localAi = true; return j; });
+  }, function(e) { if (KB.localAi !== true) KB.localAi = false; throw e; });
+}
 /* プレビュー用：AIを呼ばず、決まった手順で道具を動かして見本を作る */
 function kbAgentMock(body, ag) {
   return new Promise(function(res) {
@@ -1494,13 +1534,15 @@ function kbAgentMock(body, ag) {
         var cnt = /何件|件数|いくつ|何回|回数|多い|少ない|誰/.test(q), now = new Date();
         var r = kbRange({}, now), a;
         if (/先月/.test(q)) r = kbRange({ from: kbYmdOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: kbYmdOf(new Date(now.getFullYear(), now.getMonth(), 0)) });
-        if (cnt && /OC|オンコール/i.test(q)) a = { name: 'count_work', args: { kind: 'oc', from: r.from, to: r.to, group_by: 'staff' } };
+        if (/使い方|どうやって|どこ|やり方|方法|できない/.test(q)) a = { name: 'app_help', args: { query: q } };
+        else if (cnt && /OC|オンコール/i.test(q)) a = { name: 'count_work', args: { kind: 'oc', from: r.from, to: r.to, group_by: 'staff' } };
         else if (cnt) a = { name: 'count_cases', args: { kind: /カテ/.test(q) ? 'cath' : /オペ|手術/.test(q) ? 'ope' : 'all', robot: /ロボ/.test(q) || undefined, from: r.from, to: r.to, group_by: /誰/.test(q) ? 'staff' : 'procedure' } };
         else a = { name: 'search_records', args: { query: q } };
         return res({ parts: [{ functionCall: a }] });
       }
       var fr = last.parts[0].functionResponse, rr = fr.response, txt;
-      if (fr.name === 'search_records') txt = rr.results.length ? '（見本）いちばん近い記録はこちらです。' + rr.results[0].text.replace(/\s+/g, ' ').slice(0, 60) + '… [' + rr.results[0].n + ']' : '（見本）記録が見つかりませんでした。';
+      if (fr.name === 'app_help') txt = '（見本）使い方の「' + ((rr.sections || [])[0] || {}).title + '」が近い項目です [' + rr.n + ']。';
+      else if (fr.name === 'search_records') txt = rr.results.length ? '（見本）いちばん近い記録はこちらです。' + rr.results[0].text.replace(/\s+/g, ' ').slice(0, 60) + '… [' + rr.results[0].n + ']' : '（見本）記録が見つかりませんでした。';
       else txt = '（見本）' + rr.period + 'は合計 ' + rr.total + '件でした [' + rr.n + ']。' + (rr.groups && rr.groups[0] ? 'いちばん多いのは「' + rr.groups[0].key + '」の ' + rr.groups[0].n + '件です [' + rr.n + ']。' : '');
       res({ parts: [{ functionCall: { name: 'answer', args: { text: txt, cites: [], none: false } } }] });
     }, 500);
