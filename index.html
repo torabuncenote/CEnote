@@ -560,8 +560,10 @@ body{font-family:var(--fn);background:var(--bg);color:var(--txt);min-height:100v
   :root[data-look="glass"]{--lk-spring:cubic-bezier(.34,1.56,.64,1);--lk-out:cubic-bezier(.22,1,.36,1)}
   :root[data-look="glass"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip){transition:transform .5s var(--lk-spring),background-color .2s,box-shadow .2s,opacity .2s}
   :root[data-look="glass"] :is(.btn,.hm-tile,.dc-staff-btn,.flow-row,#lk-card,.pp .pr,.staffz-hd,.chip):active{transform:scale(.965);transition-duration:.1s}
-  :root[data-look="glass"] .ov{animation:lk-fade .25s ease-out}
-  :root[data-look="glass"] .ov .md{animation:lkg-pop .5s var(--lk-spring)}
+  /* 小窓：濃さは一瞬（0.1秒）で上げ、膨らむ動きだけをばねで見せる。濃さまでばねで0.25〜0.5秒かけると、
+     開く途中に後ろのタイルの白い板が透けて見えた（2026-12-12 本人指摘） */
+  :root[data-look="glass"] .ov{animation:lk-fade .1s ease-out}
+  :root[data-look="glass"] .ov .md{animation:lkg-zoom .45s var(--lk-spring),lk-fade .1s linear}
   :root[data-look="glass"] .nav-menu{animation:lkg-pop .45s var(--lk-spring);transform-origin:top left}
   :root[data-look="glass"] .main.pnav-from-l>*{animation:lkg-in-l .5s var(--lk-out)}
   :root[data-look="glass"] .main.pnav-from-r>*{animation:lkg-in-r .5s var(--lk-out)}
@@ -620,6 +622,7 @@ body{font-family:var(--fn);background:var(--bg);color:var(--txt);min-height:100v
   .lk-enter .lkg-seg>i.on:nth-child(6){animation-delay:300ms!important}.lk-enter .lkg-seg>i.on:nth-child(n+7){animation-delay:360ms!important}
 }
 @keyframes lk-fade{from{opacity:0}to{opacity:1}}
+@keyframes lkg-zoom{from{transform:scale(.94)}to{transform:none}}
 @keyframes lkg-pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 @keyframes lkg-in-l{from{opacity:0;transform:translateX(-40px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes lkg-in-r{from{opacity:0;transform:translateX(40px) scale(.97)}to{opacity:1;transform:none}}
@@ -7294,11 +7297,14 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/12-213';
+var APP_VERSION = 'Ver.2026/12/12-214';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/12-214', date:'2026-12-12', title:'液体ガラスの小窓', items:[
+    {t:'fix', d:'見た目「液体ガラス」で小窓を開いた直後、後ろのタイルが一瞬透けて見えていたのを直しました'}
+  ]},
   { ver:'Ver.2026/12/12-213', date:'2026-12-12', title:'アナリティクス', items:[
     {t:'new', admin:true, d:'開発パネルに「アナリティクス」を追加しました。日ごとの利用人数・画面を開いた回数、曜日×時間帯、画面ごとの人数・スマホとHDの割合、トップのタイルや前後の日への移動など画面の中の操作を、7／30／90日で見られます（名前は残さず数だけ。管理者・デベロッパは数えません）'}
   ]},
