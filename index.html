@@ -2348,6 +2348,12 @@ body.has-psgb{--psgb-h:36px}
 .cli-wrap{border-radius:4px}
 .cli-subbtn{flex-shrink:0;background:var(--sur2);border:1px solid var(--bdr);border-radius:10px;font-size:10px;padding:1px 7px;cursor:pointer;color:var(--txt2);align-self:center;font-family:var(--fn)}
 .cli-subbtn:hover{border-color:var(--ac);color:var(--ac)}
+.cli-mvbtn{flex-shrink:0;background:none;border:1px solid var(--bdr);border-radius:10px;font-size:10px;padding:1px 7px;cursor:pointer;color:var(--txt3);align-self:center;font-family:var(--fn)}
+.cli-mvbtn:hover{border-color:var(--ac);color:var(--ac)}
+.cli.mv-away{flex-wrap:wrap;opacity:.7}
+.cli.mv-away label{color:var(--txt3);cursor:default}
+.cli.mv-away .cli-note,.cli .cli-note.mv{color:var(--ac);background:var(--ac-bg)}
+@media print{.cli-mvbtn{display:none!important}}
 .cli-subs{display:none;padding:2px 0 6px 24px}
 .cli-wrap.open .cli-subs{display:block}
 /* 機器の消し込み（devCfg を持つ項目）。部署と同じ行に並べ、開閉は別に持つ */
@@ -2821,6 +2827,8 @@ body.has-psgb{--psgb-h:36px}
 .srq-min{display:flex;flex-wrap:wrap;gap:6px}
 .srq-min label{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700}
 .srq-min input{width:48px;text-align:center}
+.srq-part{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.srq-part-mk{font-size:10px;font-weight:700;color:var(--pu);background:var(--pu-bg);border-radius:8px;padding:0 6px;vertical-align:1px}
 .srq-mark{display:inline-flex;gap:3px;margin-left:auto;margin-right:6px}
 .srq-mark input{width:38px;font-size:11px;padding:2px 4px;text-align:center;border:1px solid var(--bdr);border-radius:5px}
 /* 勤務希望の入力欄（対象スタッフ・締切日・見え方）。端末標準の見た目のままだと古く見えるので枠を揃える */
@@ -7177,11 +7185,18 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/09-206';
+var APP_VERSION = 'Ver.2026/12/11-211';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/11-211', date:'2026-12-11', title:'勤務希望の決まりを見直し、曜日別業務を振替できるように', items:[
+    {t:'imp', d:'勤務希望：準夜を1回入れたら、翌日（月〜土。日曜・祝日は除く）に休みが自動で入るようになりました。土曜も準夜を続けたいときは、そのまま準夜を選び直せます'},
+    {t:'imp', d:'勤務希望：土曜に準夜・宿直を入れた回数だけ、休の上限が1回ずつ増えるようになりました'},
+    {t:'imp', d:'勤務希望：その日に休める人数に達した日は、休みを入れられなくなりました（カレンダーに「満」「残1」と出ます）'},
+    {t:'new', d:'曜日別業務を別の日へ「振替」できるようにしました。祝日に当たった日は、マスタの設定で次の平日へ自動で移すこともできます'},
+    {t:'new', d:'勤務希望の決まりに「休める人数の上限」と「パート職員」を足しました（パートは休の上限・休める人数で止めません）', admin:true}
+  ]},
   { ver:'Ver.2026/12/09-206', date:'2026-12-09', title:'見た目のまとめレビューの修正（デベロッパだけ）', items:[
     {t:'fix', d:'見た目の切り替えを見直しました：液体ガラスの板の絵が紙に刷られうる、作成中の見た目がログイン画面・災害モード・「一般の見え方」に残る、動きを減らす設定でもガラスを描く、液体ガラスで業務のチップの色が消える、使っていない描画面が溜まる、使用回数が朝9時で切り替わる・共用端末で数え漏れる、を直しました', admin:true}
   ]},
@@ -12587,6 +12602,12 @@ function renameStaffKeys(oldName, newName) {
       moved = true;
     });
   }
+  /* 勤務希望のパート職員（D.shiftReqCfg.part は氏名の配列） */
+  var pl = D.shiftReqCfg && D.shiftReqCfg.part;
+  if (pl) {
+    var parr = normArr(pl), pi = parr.indexOf(oldName);
+    if (pi !== -1) { if (parr.indexOf(newName) === -1) parr[pi] = newName; else parr.splice(pi, 1); D.shiftReqCfg.part = parr; moved = true; }
+  }
   if (_perfName === oldName) _perfName = newName;
   return moved;
 }
@@ -13422,12 +13443,12 @@ function wdApplies(ds, it){
    必要はなくCE/HD共通のまま呼び出す。 */
 var CL_CE = {
   dly:'dly', wd:'wd', checks:'checks',
-  elDly:'dcl', elWd:'wcl', elPgf:'pgf', elPgt:'pgt', elPgp:'pgp', elPrp:'prp',
+  elDly:'dcl', elWd:'wcl', elPgf:'pgf', elPgt:'pgt', elPgp:'pgp', elPrp:'prp', mv:'wdMoves', mvChecks:'wdMvChecks',
   logDone:'チェック完了', logUndo:'チェック解除'
 };
 var CL_HD = {
   dly:'hdDly', wd:'hdWd', checks:'hdChecks',
-  elDly:'hdcl', elWd:'hdwcl', elPgf:'hd-pgf', elPgt:'hd-pgt', elPgp:'hd-pgp', elPrp:null,
+  elDly:'hdcl', elWd:'hdwcl', elPgf:'hd-pgf', elPgt:'hd-pgt', elPgp:'hd-pgp', elPrp:null, mv:'hdWdMoves', mvChecks:'hdWdMvChecks',
   logDone:'HDチェック完了', logUndo:'HDチェック解除'
 };
 
@@ -13446,6 +13467,138 @@ function _clWdItems(ns, ds){
 }
 function wdItemsForDate(ds){ return _clWdItems(CL_CE, ds); }
 function hdWdItemsForDate(ds){ return _clWdItems(CL_HD, ds); }
+
+/* ===== 曜日別業務の振替（2026-12-11 本人） =====
+   ・自動：マスタの項目に hm:true（祝日に当たったら次の平日へ移す）と hmFrom（設定した日）を持たせる。
+     hmFrom 以降の祝日に当たった日は、その項目を次の平日（月〜金・祝日を除く）へ移す。設定前の祝日には効かない
+     （過去の連絡表の件数が変わらないように）。
+   ・手動：その日の連絡表の「振替」で移す日を選ぶ。元の日のページに dat[ns.mv][fbSafeKey(本文)] = {to, t, by, ts}
+     （CE＝wdMoves／HD＝hdWdMoves）。手動があればそちらが優先（祝日の自動の行き先を変えるときも同じ）。
+   ・元の日の行は消さずに「→ 12/24 へ振替」と出し、数えない——行を消すと、その日の後ろの項目の位置（dat.checks の
+     添字）がずれて、別の項目のチェックに化けるため。
+   ・移った先の行のチェックは位置ではなく dat[ns.mvChecks][元の日_本文] に持つ（CE＝wdMvChecks／HD＝hdWdMvChecks）。
+     位置で持つと、マスタの並べ替え（_clRemapWd）で行き先を失うため。
+   ・本文で項目を特定するので、本文を直すと手動の振替は元に戻る（マニュアル D.manual と同じ制約）。
+   ・手動の振替は前後31日まで。移った先の行には「12/23（火）から振替」と出す。 */
+var WD_MV_RANGE = 31;
+function wdHm(it){ return !!(it && typeof it === 'object' && it.hm); }
+function clWorkday(ds){ var w = new Date(ds + 'T00:00:00').getDay(); return w >= 1 && w <= 5 && !jpHolidayName(ds); }
+function clNextWorkday(ds){ var d = ds; for (var i = 0; i < 14; i++) { d = getNextDs(d); if (clWorkday(d)) return d; } return ''; }
+function dsAdd(ds, n){ var p = ds.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2] + n); return toDS(dt); }
+function fmtMDW(ds){ return fmtMD(ds) + '（' + '日月火水木金土'.charAt(new Date(ds + 'T00:00:00').getDay()) + '）'; }
+function wdMvKey(t){ return fbSafeKey(String(t || '')); }
+function _clMvRec(ns, ds, t){
+  var dat = D.pages[ds], m = dat && dat[ns.mv], r = m && m[wdMvKey(t)];
+  return (r && r.to) ? r : null;
+}
+/* その日の曜日別の項目が別の日へ移っているか。{to, manual} か null */
+function _clWdMovedTo(ns, ds, ent){
+  var r = _clMvRec(ns, ds, ent.t);
+  if (r) return { to: r.to, manual: true };
+  if (wdHm(ent.it) && jpHolidayName(ds) && ds >= (ent.it.hmFrom || '')) { var to = clNextWorkday(ds); if (to) return { to: to, manual: false }; }
+  return null;
+}
+/* 他の日からこの日へ移ってきた項目 [{t, it, from, key, manual}]（元の日の順） */
+function _clWdMovedIn(ns, ds){
+  var out = [];
+  for (var i = -WD_MV_RANGE; i <= WD_MV_RANGE; i++) {
+    if (!i) continue;
+    var src = dsAdd(ds, i), dat = D.pages[src], m = dat && dat[ns.mv];
+    if (!m) continue;
+    Object.keys(m).forEach(function(k){
+      var r = m[k]; if (!r || r.to !== ds) return;
+      var hit = _clWdEntries(ns, src).filter(function(e){ return e.t === r.t; })[0];
+      out.push({ t: r.t, it: hit ? hit.it : null, from: src, key: fbSafeKey(src + '_' + k), manual: true });
+    });
+  }
+  if (clWorkday(ds)) {
+    /* 直前の平日までさかのぼり、その間の祝日に当たった自動の振替を拾う */
+    var d = ds;
+    for (var j = 0; j < 10; j++) {
+      d = getPrevDs(d);
+      if (clWorkday(d)) break;
+      if (!jpHolidayName(d)) continue;
+      _clWdEntries(ns, d).forEach(function(ent){
+        if (!wdHm(ent.it) || d < (ent.it.hmFrom || '') || _clMvRec(ns, d, ent.t)) return;
+        out.push({ t: ent.t, it: ent.it, from: d, key: fbSafeKey(d + '_' + wdMvKey(ent.t)), manual: false });
+      });
+    }
+  }
+  return out.sort(function(a, b){ return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+}
+function _clNsOf(isHd){ return isHd ? CL_HD : CL_CE; }
+/* 元の日の行（「→ 12/24 へ振替」。チェックできず数えない） */
+function _clMvAwayRow(ns, ds, ent, mv, locked){
+  var div = document.createElement('div'); div.className = 'cli mv-away';
+  div.innerHTML = '<input type="checkbox" disabled><label>' + escH(ent.t) + '</label>'
+    + '<span class="cli-note">→ ' + fmtMDW(mv.to) + 'へ振替' + (mv.manual ? '' : '（祝日のため）') + '</span>';
+  if (!locked && !_offlineMode) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'cli-mvbtn'; b.textContent = mv.manual ? '変える' : '振替先を変える';
+    b.onclick = function(e){ e.stopPropagation(); openWdMoveModal(ns === CL_HD, ds, ent.t, mv.to); };
+    div.appendChild(b);
+    if (mv.manual) {
+      var u = document.createElement('button'); u.type = 'button'; u.className = 'cli-mvbtn'; u.textContent = '戻す';
+      u.onclick = function(e){ e.stopPropagation(); wdMoveUndo(ns === CL_HD, ds, ent.t); };
+      div.appendChild(u);
+    }
+  }
+  return div;
+}
+function openWdMoveModal(isHd, ds, t, cur){
+  if (!can('cl') || _offlineMode) return;
+  if (!D.pages[ds]) return;
+  var old = document.getElementById('wd-mv-ov'); if (old) old.remove();
+  var ov = document.createElement('div'); ov.id = 'wd-mv-ov'; ov.className = 'ov';
+  ov.onclick = function(e){ if (e.target === ov) ov.remove(); };
+  var md = document.createElement('div'); md.className = 'md'; md.style.maxWidth = '380px';
+  var def = cur || clNextWorkday(ds) || getNextDs(ds);
+  md.innerHTML = '<h3>' + ico('calendar', 14) + ' 振替</h3>'
+    + '<div style="font-size:13px;margin-bottom:8px">「' + escH(t) + '」を ' + fmtMDW(ds) + ' から移します</div>'
+    + '<div class="md-flbl">移す日（前後' + WD_MV_RANGE + '日まで）</div>'
+    + '<input type="date" id="wd-mv-to" class="fi" style="width:100%;box-sizing:border-box" min="' + dsAdd(ds, -WD_MV_RANGE) + '" max="' + dsAdd(ds, WD_MV_RANGE) + '" value="' + escH(def) + '">'
+    + '<div class="pn" style="font-size:11px;margin-top:6px;line-height:1.6">この日の連絡表には「振替」と残り、移した日の連絡表のチェックリストに出ます（連絡表がまだ無い日は、作ったときに出ます）。</div>'
+    + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-g" onclick="document.getElementById(\'wd-mv-ov\').remove()">キャンセル</button><button class="btn btn-p" id="wd-mv-save">移す</button></div>';
+  ov.appendChild(md); document.body.appendChild(ov);
+  document.getElementById('wd-mv-save').onclick = function(){
+    var to = document.getElementById('wd-mv-to').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) { toast('移す日を選んでください', 'warn'); return; }
+    if (to === ds) { toast('別の日を選んでください', 'warn'); return; }
+    if (to < dsAdd(ds, -WD_MV_RANGE) || to > dsAdd(ds, WD_MV_RANGE)) { toast('前後' + WD_MV_RANGE + '日の中で選んでください', 'warn'); return; }
+    var ns = _clNsOf(isHd), pg = D.pages[ds]; if (!pg || !can('cl')) { ov.remove(); return; }
+    if (!pg[ns.mv]) pg[ns.mv] = {};
+    pg[ns.mv][wdMvKey(t)] = { to: to, t: t, by: taskSelfName() || (currentUser && currentUser.displayName) || '', ts: Date.now() };
+    saveDPage(ds);
+    writeLog(isHd ? 'HD曜日別業務の振替' : '曜日別業務の振替', fmtJ(ds) + ' ' + t + ' → ' + fmtJ(to));
+    ov.remove(); safeRenderPage(); renderCal();
+    toast(fmtMDW(to) + 'へ振替しました' + (D.pages[to] ? '' : '（その日の連絡表を作ると出ます）'), 'ok');
+  };
+}
+function wdMoveUndo(isHd, ds, t){
+  if (!can('cl') || _offlineMode) return;
+  var ns = _clNsOf(isHd), pg = D.pages[ds], m = pg && pg[ns.mv], k = wdMvKey(t);
+  if (!m || !m[k]) return;
+  var to = m[k].to;
+  delete m[k]; if (!Object.keys(m).length) delete pg[ns.mv];
+  saveDPage(ds);
+  writeLog(isHd ? 'HD曜日別業務の振替を戻す' : '曜日別業務の振替を戻す', fmtJ(ds) + ' ' + t + '（' + fmtJ(to) + 'から戻す）');
+  safeRenderPage(); renderCal();
+  toast(fmtMDW(ds) + 'に戻しました', 'ok');
+}
+/* マスタ：祝日に当たったら次の平日へ移す（CE・HD共通） */
+function togWdHm(isHd, i){
+  if (!can('wm')) return;
+  var arr = isHd ? D.hdWd[_hdSelWd] : D.wd[selWd]; if (!arr || arr[i] === undefined) return;
+  var on = !wdHm(arr[i]);
+  arr[i] = itemRebuild(arr[i], on ? { hm: true, hmFrom: toDS(new Date()) } : { hm: null, hmFrom: null });
+  if (isHd) renderHdWdlyList(); else renderWdlyList();
+  saveD(); if (curDs) safeRenderPage(); renderCal();
+  toast(on ? '今日以降の祝日に当たった日は、次の平日の連絡表に出します' : '祝日の振替をやめました', 'ok');
+}
+function wdHmLabelHTML(isHd, i, it){
+  return '<label style="display:flex;align-items:center;gap:5px;font-size:10px;padding-left:2px;color:var(--txt2);cursor:pointer">'
+    + '<input type="checkbox" onchange="togWdHm(' + (isHd ? 'true' : 'false') + ',' + i + ')" ' + (wdHm(it) ? 'checked' : '') + '> 祝日に当たったら次の平日へ移す'
+    + (wdHm(it) && it.hmFrom ? '（' + fmtMD(it.hmFrom) + '以降の祝日）' : '') + '</label>';
+}
 /* once 指定の項目が、同じ月の「自分より前」の該当日で既に実施済みならその日付を返す。
    未来方向は見ない — 見てしまうと過去の点検記録が後の操作で塗り替わって見える事故になる
    （第2月曜のページが、後で第4月曜をチェックした瞬間に緑へ変わるのは点検記録として事故）。
@@ -13562,10 +13715,17 @@ function _clStatusNs(ns, ds) {
   }
   var ents = _clWdEntries(ns, ds);
   for (var j = 0; j < ents.length; j++) {
+    if (_clWdMovedTo(ns, ds, ents[j])) continue; /* 別の日へ振替した項目は数えない（その日の行は残す） */
     out.total++; out.wd.total++;
     if ((dat[ns.checks] && dat[ns.checks][D[ns.dly].length + j]) || _clWdOnceDoneOn(ns, ds, ents[j])) { out.done++; out.wd.done++; }
     else out.undone.push({ label: ents[j].t, roles: itemRoles(ents[j].it) });
   }
+  var mck = dat[ns.mvChecks] || {};
+  _clWdMovedIn(ns, ds).forEach(function(mi){
+    out.total++; out.wd.total++;
+    if (mck[mi.key]) { out.done++; out.wd.done++; }
+    else out.undone.push({ label: mi.t + '（振替）', roles: itemRoles(mi.it) });
+  });
   return out;
 }
 function clStatus(ds) { return _clStatusNs(CL_CE, ds); }
@@ -14688,7 +14848,7 @@ function renderWdlyList() {
     for (var i = 0; i < ts.length; i++) {
       var it = ts[i], text = wdText(it), weeks = wdWeeks(it), once = wdOnce(it), subs = wdSubs(it);
       var wkLabels = weeks ? weeks.map(function(w){ return w===0?'最終':'第'+w; }) : null;
-      var summary = (wkLabels ? wkLabels.join('・')+'週' : '毎週') + (once ? '・月内1回' : '');
+      var summary = (wkLabels ? wkLabels.join('・')+'週' : '毎週') + (once ? '・月内1回' : '') + (wdHm(it) ? '・祝日は次の平日へ' : '');
       var el = document.createElement('div');
       el.className = 'ri';
       el.style.flexDirection = 'column'; el.style.alignItems = 'stretch'; el.style.gap = '6px';
@@ -14725,6 +14885,7 @@ function renderWdlyList() {
           + '<input type="checkbox" onchange="togWdOnce('+i+')" '+(once?'checked':'')+(weeks?'':' disabled')+'> 月内どれか1回でよい'
           + (weeks ? '（'+wkLabels.join('・')+'週のどれかで済ませればOK）' : '（毎週以外の頻度にすると設定できます）')
           + '</label>';
+        freq += wdHmLabelHTML(false, i, it);
       } else {
         freq += '<div style="font-size:10px;color:var(--txt3);padding-left:2px">頻度: ' + summary + '</div>';
       }
@@ -14865,7 +15026,7 @@ function renderHdWdlyList() {
     for (var i = 0; i < ts.length; i++) {
       var it = ts[i], text = wdText(it), weeks = wdWeeks(it), once = wdOnce(it), subs = wdSubs(it);
       var wkLabels = weeks ? weeks.map(function(w){ return w===0?'最終':'第'+w; }) : null;
-      var summary = (wkLabels ? wkLabels.join('・')+'週' : '毎週') + (once ? '・月内1回' : '');
+      var summary = (wkLabels ? wkLabels.join('・')+'週' : '毎週') + (once ? '・月内1回' : '') + (wdHm(it) ? '・祝日は次の平日へ' : '');
       var el = document.createElement('div');
       el.className = 'ri';
       el.style.flexDirection = 'column'; el.style.alignItems = 'stretch'; el.style.gap = '6px';
@@ -14898,6 +15059,7 @@ function renderHdWdlyList() {
           + '<input type="checkbox" onchange="togHdWdOnce('+i+')" '+(once?'checked':'')+(weeks?'':' disabled')+'> 月内どれか1回でよい'
           + (weeks ? '（'+wkLabels.join('・')+'週のどれかで済ませればOK）' : '（毎週以外の頻度にすると設定できます）')
           + '</label>';
+        freq += wdHmLabelHTML(true, i, it);
       } else {
         freq += '<div style="font-size:10px;color:var(--txt3);padding-left:2px">頻度: ' + summary + '</div>';
       }
@@ -15285,13 +15447,17 @@ function srqCodeColor(code) {
    種類ごとの設定 D.shiftReqCfg.codeOpt = [{n:種類名, cnt?:休の回数に数える, adm?:管理者だけ, off?:'blk'|'free'}]
    （marks と同じく名前をキーにしない配列）。off は「その日は勤務しない」種類で、'blk' は最低人数に
    達した日に本人が入れられない休、'free' は人数に関係なく入れられる休（産休・病休・出張など）。
-   無い種類は SRQ_OPT_DEF を読むときに補う。休の上限は D.shiftReqCfg.restMax（既定3、管理者だけが超えて入れられる）、
-   最低勤務人数は D.shiftReqCfg.minStaff = {d0..d6:日〜土, h:祝日}（数字のキーにすると Firebase が配列に
-   変えるので d を付ける）。勤務できる人＝名簿（非表示を除く）のうち off の種類を入れていない人。
-   準夜の翌日：準夜（名前に「準夜」を含み「×」を含まない種類）が2日以上続き、翌日が平日（祝日を除く）なら、
-   翌日に休み（srqRestCode）を自動で入れて回数に数える。土曜の準夜の翌日曜は平日でないので入らない。
-   自動で入れた日は D.shiftReq[ym][氏名].auto[日] = true で覚え、準夜を外したら一緒に外す。本人が別の種類を
-   入れた日は自動で入れない（上書きしない）。月をまたぐ並び（月末の準夜→翌月1日）は見ない。
+   無い種類は SRQ_OPT_DEF を読むときに補う。休の上限は D.shiftReqCfg.restMax（既定3、管理者だけが超えて入れられる）。
+   土曜に準夜・宿直を入れた回数だけ上限が1ずつ増える（srqRestMaxFor、2026-12-11 本人）。
+   休める人数の上限は D.shiftReqCfg.restCap = {d0..d6:日〜土, h:祝日}（数字のキーにすると Firebase が配列に
+   変えるので d を付ける。2026-12-11 に「最低勤務人数 minStaff」から置き換えた。本番では minStaff は未設定だった）。
+   休む人＝名簿（非表示を除く）のうち off の種類（blk・free とも）を入れている人。パートも数える。
+   パート職員（D.shiftReqCfg.part＝氏名の配列）は休の上限も休める人数も止めない（srqIsPart）。
+   準夜の翌日：準夜（名前に「準夜」を含み「×」を含まない種類）を入れたら、翌日が月〜土（祝日を除く）のとき
+   翌日に休み（srqRestCode）を自動で入れて回数に数える（2026-12-11 本人：以前は2日続いたときだけ・平日だけ）。
+   日曜・祝日には入れない。自動の休みは休める人数の上限では止めない（準夜明けは休む決まりのため）。
+   自動で入れた日は D.shiftReq[ym][氏名].auto[日] = true で覚え、準夜を外したら一緒に外す。本人が別の種類
+   （準夜を続けるなど）を入れた日は自動で入れない（上書きしない）。月をまたぐ並び（月末の準夜→翌月1日）は見ない。
    宿直の翌日（宿直＝名前に「宿直」を含み「×」を含まない種類）は曜日を問わず「職免」（SRQ_DUTY_OFF）を自動で入れる。
    職免は休の回数に数えず、最低人数でも止めない（off:'free'）。覚え方・外し方は準夜の休みと同じ。 */
 var SRQ_REST_MAX_DEF = 3;
@@ -15330,20 +15496,39 @@ function srqRestMax() {
   var v = D.shiftReqCfg && D.shiftReqCfg.restMax;
   return (v === 0 || v > 0) ? +v : SRQ_REST_MAX_DEF;
 }
-function srqMinStaff(ym, d) {
+/* その日に休める人数の上限（null＝見ない） */
+function srqRestCap(ym, d) {
   var ds = ym + '-' + pad(d), p = ym.split('-');
   var k = jpHolidayName(ds) ? 'h' : 'd' + new Date(+p[0], +p[1] - 1, d).getDay();
-  var m = D.shiftReqCfg && D.shiftReqCfg.minStaff, v = m && m[k];
+  var m = D.shiftReqCfg && D.shiftReqCfg.restCap, v = m && m[k];
   return (v === 0 || v > 0) ? +v : null;
 }
+/* パート職員（休の上限・休める人数で止めない） */
+function srqPartList() { return normArr(D.shiftReqCfg && D.shiftReqCfg.part).filter(Boolean); }
+function srqIsPart(name) { return !!name && srqPartList().indexOf(name) !== -1; }
+/* その月の休の上限：既定の回数＋土曜に準夜・宿直を入れた回数。m は {日:種類}。パートは上限なし（Infinity） */
+function srqRestMaxFor(ym, m, name) {
+  if (srqIsPart(name)) return Infinity;
+  return srqRestMax() + srqSatBonus(ym, m);
+}
+function srqSatBonus(ym, m) {
+  var n = 0, days = srqDays(ym), p = ym.split('-');
+  for (var d = 1; d <= days; d++) {
+    var c = m[d] || m[String(d)];
+    if (c && (srqIsNight(c) || srqIsDuty(c)) && new Date(+p[0], +p[1] - 1, d).getDay() === 6) n++;
+  }
+  return n;
+}
+function srqMaxLabel(max) { return max === Infinity ? '上限なし' : max + '回'; }
 function srqNames() { return D.stf.filter(function (n) { return !(D.stfHidden && D.stfHidden[n]); }); }
 function srqDays(ym) { var p = ym.split('-'); return new Date(+p[0], +p[1], 0).getDate(); }
 function srqIsNight(code) { return !!code && /準夜/.test(code) && !/×/.test(code); }
 function srqIsDuty(code) { return !!code && /宿直/.test(code) && !/×/.test(code); }
 var SRQ_DUTY_OFF = '職免'; /* 宿直の翌日に自動で入れる種類 */
-function srqWeekday(ym, d) {
+/* 準夜明けの休みを入れる日：月〜土（祝日を除く） */
+function srqNightRestDay(ym, d) {
   var p = ym.split('-'), w = new Date(+p[0], +p[1] - 1, d).getDay();
-  return w >= 1 && w <= 5 && !jpHolidayName(ym + '-' + pad(d));
+  return w >= 1 && w <= 6 && !jpHolidayName(ym + '-' + pad(d));
 }
 function srqRestCode() {
   var codes = shiftReqCodes();
@@ -15357,11 +15542,11 @@ function srqSim(ym, recs, day, code) {
   var days = srqDays(ym), m = {}, auto = {}, a0 = srqAutoOf(recs), d;
   for (d = 1; d <= days; d++) { var c = recs[String(d)]; if (c) { m[d] = c; if (a0[String(d)]) auto[d] = 1; } }
   if (day) { if (code) m[day] = code; else delete m[day]; delete auto[day]; }
-  /* want[日] = 自動で入れる種類。宿直の翌日は毎日（曜日を問わず）職免、準夜の翌日は平日だけ休み */
+  /* want[日] = 自動で入れる種類。宿直の翌日は毎日（曜日を問わず）職免、準夜の翌日は月〜土（祝日を除く）に休み */
   var rest = srqRestCode(), want = {};
   for (d = 2; d <= days; d++) {
     if (srqIsDuty(m[d - 1])) want[d] = SRQ_DUTY_OFF;
-    else if (d >= 3 && srqIsNight(m[d - 1]) && srqIsNight(m[d - 2]) && !srqIsNight(m[d]) && srqWeekday(ym, d)) want[d] = rest;
+    else if (srqIsNight(m[d - 1]) && srqNightRestDay(ym, d)) want[d] = rest;
   }
   for (d = 1; d <= days; d++) {
     if (want[d]) { if (!m[d] || auto[d]) { m[d] = want[d]; auto[d] = 1; } }
@@ -15375,23 +15560,25 @@ function srqRestCount(ym, recs) {
   return n;
 }
 function srqRecsPlain(ym, recs) { var o = {}, days = srqDays(ym); for (var d = 1; d <= days; d++) if (recs[String(d)]) o[d] = recs[String(d)]; return o; }
-/* その日に勤務できる人の数（名簿のうち off の種類を入れていない人） */
-function srqAvail(ym, d) {
+/* その日に休む人の数（名簿のうち off の種類を入れている人。パートも数える） */
+function srqOffCount(ym, d) {
   var n = 0;
-  srqNames().forEach(function (nm) { if (!srqOpt(shiftReqOf(ym, nm)[String(d)]).off) n++; });
+  srqNames().forEach(function (nm) { if (srqOpt(shiftReqOf(ym, nm)[String(d)]).off) n++; });
   return n;
 }
-/* その日の人数の状態：'' / 'warn'（あと1人で最低人数）/ 'full'（最低人数に達した＝本人は休を入れられない） */
+/* その日の人数の状態：'' / 'warn'（あと1人で上限）/ 'full'（上限に達した＝本人は休を入れられない） */
 function srqDayState(ym, d) {
-  var min = srqMinStaff(ym, d); if (min === null) return { st: '', avail: srqAvail(ym, d), min: null };
-  var av = srqAvail(ym, d);
-  return { st: av <= min ? 'full' : av === min + 1 ? 'warn' : '', avail: av, min: min };
+  var cap = srqRestCap(ym, d), off = srqOffCount(ym, d);
+  if (cap === null) return { st: '', off: off, cap: null };
+  return { st: off >= cap ? 'full' : off === cap - 1 ? 'warn' : '', off: off, cap: cap };
 }
+function srqDayStateLabel(dst) { return '休む人 ' + dst.off + '人（上限' + dst.cap + '人）'; }
 /* 入れてよいか。{ok, msg} か {ok:true, confirm:文} を返す。管理者（adminLike）は止めずに確認だけ */
 function srqCheck(ym, name, day, code, recs, sim, opts) {
   var adm = adminLike(), warns = []; opts = opts || {};
   if (code && srqOpt(code).adm && !adm) return { ok: false, msg: '「' + code + '」は管理者だけが入れられます' };
-  var max = srqRestMax(), oldN = srqRestCount(ym, srqRecsPlain(ym, recs)), newN = srqRestCount(ym, sim.m);
+  if (srqIsPart(name)) return { ok: true }; /* パートは休の上限も休める人数も止めない（2026-12-11 本人） */
+  var max = srqRestMaxFor(ym, sim.m, name), oldN = srqRestCount(ym, srqRecsPlain(ym, recs)), newN = srqRestCount(ym, sim.m);
   if (newN > max && newN > oldN && !opts.approve) {
     var byAuto = !(code && srqOpt(code).cnt);
     var msg = (byAuto ? '準夜の翌日に休みが自動で入るため、' : '') + '休の回数が上限（' + max + '回）を超えます';
@@ -15402,12 +15589,12 @@ function srqCheck(ym, name, day, code, recs, sim, opts) {
   var days = srqDays(ym), full = [];
   for (var d = 1; d <= days; d++) {
     var was = srqOpt(recs[String(d)]).off, now = srqOpt(sim.m[d]).off;
-    if (now !== 'blk' || was) continue;
-    var min = srqMinStaff(ym, d); if (min === null) continue;
-    if (srqAvail(ym, d) - 1 < min) full.push(d);
+    if (now !== 'blk' || was || sim.auto[d]) continue; /* 準夜明けの自動の休みは止めない */
+    var cap = srqRestCap(ym, d); if (cap === null) continue;
+    if (srqOffCount(ym, d) + 1 > cap) full.push(d);
   }
   if (full.length) {
-    var msg2 = full.map(function (x) { return x + '日'; }).join('・') + 'は勤務できる人が最低人数に達しています';
+    var msg2 = full.map(function (x) { return x + '日'; }).join('・') + 'は休める人数の上限に達しています';
     if (!adm) return { ok: false, msg: msg2 + '。休みは入れられません' };
     warns.push(msg2);
   }
@@ -15446,11 +15633,11 @@ function srqEnsureMoreCodes() {
 function srqReqOf(recs) { return (recs && recs.req) || {}; }
 function srqOpenReq(ym, name, day, code) {
   var old = document.getElementById('srq-req-ov'); if (old) old.remove();
-  var p = ym.split('-'), max = srqRestMax();
+  var p = ym.split('-'), max = srqRestMaxFor(ym, srqRecsPlain(ym, shiftReqOf(ym, name)), name);
   var ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'srq-req-ov';
   var md = document.createElement('div'); md.className = 'md'; md.style.maxWidth = '380px';
   md.innerHTML = '<div class="srq-pk-h">休の申請</div>'
-    + '<div class="srq-pk-sub">' + (+p[1]) + '月' + day + '日に「' + escH(code) + '」を入れると、休の上限（' + max + '回）を超えます。管理者に申請し、確認されたら入ります。</div>'
+    + '<div class="srq-pk-sub">' + (+p[1]) + '月' + day + '日に「' + escH(code) + '」を入れると、休の上限（' + srqMaxLabel(max) + '）を超えます。管理者に申請し、確認されたら入ります。</div>'
     + '<label class="srq-fld-l" for="srq-req-note">理由（任意・患者さんの情報は書かない）</label>'
     + '<textarea id="srq-req-note" class="srq-in" maxlength="100" rows="3" style="width:100%;box-sizing:border-box;margin:4px 0 12px" placeholder="例：家族の用事のため"></textarea>'
     + '<div class="srq-pk-f"><button type="button" class="btn btn-g" id="srq-req-x" style="min-height:44px">やめる</button>'
@@ -15560,12 +15747,12 @@ function openShiftReqPicker(ym, name, day) {
     + '<div class="srq-pk-sub">' + (hol ? escH(hol) + '・' : '') + '勤務希望を1つ選ぶ</div>';
   if (name !== taskSelfName()) h += '<div class="srq-proxy" style="display:inline-block;margin-bottom:10px">' + ico('user', 14) + ' ' + escH(name) + ' さんの代理で入力中</div>';
   var recs0 = shiftReqOf(ym, name), adm = adminLike(), dst = srqDayState(ym, day);
-  var restN = srqRestCount(ym, srqRecsPlain(ym, recs0)), restMax = srqRestMax();
+  var plain0 = srqRecsPlain(ym, recs0), restN = srqRestCount(ym, plain0), restMax = srqRestMaxFor(ym, plain0, name), part = srqIsPart(name);
   h += '<div class="srq-pk-info">'
-    + '<span class="srq-pk-chip' + (restN >= restMax ? ' full' : '') + '">休 ' + restN + '／' + restMax + '回</span>'
-    + (dst.min !== null ? '<span class="srq-pk-chip ' + dst.st + '">勤務できる人 ' + dst.avail + '人（最低' + dst.min + '人）</span>' : '')
+    + '<span class="srq-pk-chip' + (restN >= restMax ? ' full' : '') + '">休 ' + restN + '／' + srqMaxLabel(restMax) + (part ? '（パート）' : '') + '</span>'
+    + (dst.cap !== null ? '<span class="srq-pk-chip ' + dst.st + '">' + srqDayStateLabel(dst) + '</span>' : '')
     + '</div>';
-  if (srqAutoOf(recs0)[String(day)]) h += '<div class="srq-pk-auto">' + (cur === SRQ_DUTY_OFF ? '宿直の翌日なので、職免が自動で入っています（宿直を外すと一緒に外れます）' : '準夜が続いた翌日なので、休みが自動で入っています（準夜を外すと一緒に外れます）') + '</div>';
+  if (srqAutoOf(recs0)[String(day)]) h += '<div class="srq-pk-auto">' + (cur === SRQ_DUTY_OFF ? '宿直の翌日なので、職免が自動で入っています（宿直を外すと一緒に外れます）' : '準夜の翌日なので、休みが自動で入っています（準夜を外すと一緒に外れます。準夜を続けるときは、そのまま準夜を選んでください）') + '</div>';
   var rq = srqReqOf(recs0)[String(day)];
   if (rq) h += '<div class="srq-pk-req"><b>申請中：' + escH(rq.c) + '</b>（管理者の確認待ち）' + (rq.note ? '<div class="srq-pk-req-n">' + escH(rq.note) + '</div>' : '')
     + '<button type="button" class="btn btn-g btn-sm" id="srq-req-cancel">申請を取り下げる</button></div>';
@@ -15575,7 +15762,8 @@ function openShiftReqPicker(ym, name, day) {
     var col = srqCodeColor(code), on = code === cur, op = srqOpt(code), why = '', req = false;
     if (!on && !adm) {
       if (op.adm) why = '管理者だけ';
-      else if (op.off === 'blk' && !curOff && dst.st === 'full') why = '人数が足りないため選べません';
+      else if (part) why = '';
+      else if (op.off === 'blk' && !curOff && dst.st === 'full') why = '休める人数に達したため選べません';
       else if (op.cnt && !srqOpt(cur).cnt && restN >= restMax) { why = '上限のため管理者に申請'; req = true; }
     }
     h += '<button type="button" class="srq-pk-b' + (why && !req ? ' off' : '') + (req ? ' req' : '') + '" data-code="' + escH(code) + '"' + (why && !req ? ' disabled' : '')
@@ -15654,9 +15842,10 @@ function srqDeadlineBadgeHTML(ym) {
 }
 /* カレンダーの上：休の回数と色の見方 */
 function srqSummaryHTML(ym, name) {
-  var n = srqRestCount(ym, srqRecsPlain(ym, shiftReqOf(ym, name))), max = srqRestMax();
+  var plain = srqRecsPlain(ym, shiftReqOf(ym, name)), n = srqRestCount(ym, plain), max = srqRestMaxFor(ym, plain, name), bonus = srqIsPart(name) ? 0 : srqSatBonus(ym, plain);
   var rqn = Object.keys(srqReqOf(shiftReqOf(ym, name))).length;
-  return '<div class="srq-sum"><span class="srq-pk-chip' + (n >= max ? ' full' : '') + '">休 ' + n + '／' + max + '回</span>'
+  return '<div class="srq-sum"><span class="srq-pk-chip' + (n >= max ? ' full' : '') + '">休 ' + n + '／' + srqMaxLabel(max) + (srqIsPart(name) ? '（パート）' : '') + '</span>'
+    + (bonus ? '<span class="srq-pk-chip" title="土曜に準夜・宿直を入れた回数だけ休の上限が増えます">土曜の準夜・宿直 ＋' + bonus + '回</span>' : '')
     + (rqn ? '<span class="srq-pk-chip warn">申請中 ' + rqn + '件</span>' : '')
     + '</div>';
 }
@@ -15681,7 +15870,7 @@ function renderShiftReqCal(ym, name) {
     var dst = srqDayState(ym, d);
     el.className = 'cd' + (w === 0 ? ' sun' : w === 6 ? ' sat' : '') + (holName ? ' hol' : '') + (ds === today ? ' tod' : '') + (dst.st ? ' srq-' + dst.st : '');
     if (holName) el.title = holName;
-    if (dst.st) el.title = (holName ? holName + '／' : '') + '勤務できる人 ' + dst.avail + '人（最低' + dst.min + '人）';
+    if (dst.st) el.title = (holName ? holName + '／' : '') + srqDayStateLabel(dst);
     var html = ds === today ? '<span class="dn">' + d + '</span>' : '<span class="dnp">' + d + '</span>';
     if (dst.st) html += '<span class="srq-st">' + (dst.st === 'full' ? '満' : '残1') + '</span>';
     if (code) { var col = srqCodeColor(code); html += '<span class="srq-lbl" style="background:' + col.bg + ';color:' + col.fg + '">' + escH(code) + (srqAutoOf(recs)[String(d)] ? '<small>自動</small>' : '') + '</span>'; }
@@ -15714,7 +15903,7 @@ function srqCellExtraHTML(ym, day, excludeName, vis) {
   return '<span class="srq-extra">' + shown + (more ? '　' + more : '') + '</span>';
 }
 
-/* ===== 管理者：締切日（月ごと）。見え方・休の上限・最低人数はマスタの「勤務希望の決まり」 ===== */
+/* ===== 管理者：締切日（月ごと）。見え方・休の上限・休める人数・パートはマスタの「勤務希望の決まり」 ===== */
 function renderShiftReqSettings(ym) {
   var el = document.getElementById('srq-settings'); if (!el) return;
   var dl = shiftReqDeadline(ym);
@@ -15724,7 +15913,7 @@ function renderShiftReqSettings(ym) {
     + '<input type="date" class="srq-in" id="srq-deadline-input" value="' + escH(dl) + '" oninput="srqDlNote()">'
     + '<button type="button" class="btn btn-g btn-sm" onclick="srqDlClear()">なし</button>'
     + '<span class="srq-dl-note" id="srq-dl-note"></span></div></div>';
-  h += '<div class="srq-card-f"><span class="srq-hint">見え方・休の上限・最低人数はマスタの「勤務希望の決まり」です</span>'
+  h += '<div class="srq-card-f"><span class="srq-hint">見え方・休の上限・休める人数・パート職員はマスタの「勤務希望の決まり」です</span>'
     + '<button class="btn btn-p btn-sm" onclick="saveShiftReqCfg()">保存</button></div>';
   h += '</div>';
   el.innerHTML = h;
@@ -15758,7 +15947,7 @@ function saveShiftReqCfg() {
   renderShiftReq();
 }
 
-/* ===== マスタ：勤務希望の決まり（見え方・休の上限・最低人数、全体共通） ===== */
+/* ===== マスタ：勤務希望の決まり（見え方・休の上限・休める人数・パート職員、全体共通） ===== */
 function renderShiftReqRules() {
   var el = document.getElementById('srq-rules'); if (!el) return;
   var ok = adminLike(), vis = shiftReqVisibility(); /* 以前の勤務希望タブと同じく管理者とデベロッパだけ（見え方は他人の希望の公開範囲のため） */
@@ -15767,15 +15956,21 @@ function renderShiftReqRules() {
     + [['self', '自分だけ'], ['count', '人数だけ'], ['all', '全員']].map(function (o) {
       return '<button type="button" data-v="' + o[0] + '" class="' + (vis === o[0] ? 'on' : '') + '" onclick="srqVisPick(this)"'+(ok?'':' disabled')+'>' + o[1] + '</button>';
     }).join('') + '</div></div>';
-  var ms = (D.shiftReqCfg && D.shiftReqCfg.minStaff) || {};
+  var ms = (D.shiftReqCfg && D.shiftReqCfg.restCap) || {};
   h += '<div class="srq-fld"><span class="srq-fld-l">休の上限（1人・1か月、全体共通）</span><div class="srq-fld-row">'
     + '<input type="number" min="0" max="31" class="srq-in" id="srq-restmax-input" style="width:70px" value="' + srqRestMax() + '"> 回'
-    + '<span class="srq-hint">「勤務希望の種類」で「休の回数に数える」にした種類を数えます。超える分は管理者だけが入れられます</span></div></div>';
-  h += '<div class="srq-fld"><span class="srq-fld-l">最低勤務人数（曜日ごと、全体共通）</span><div class="srq-min">'
+    + '<span class="srq-hint">「勤務希望の種類」で「休の回数に数える」にした種類を数えます（準夜明けの自動の休みも数えます）。土曜に準夜・宿直を入れた回数だけ上限が1ずつ増えます。超える分は管理者だけが入れられます</span></div></div>';
+  h += '<div class="srq-fld"><span class="srq-fld-l">休める人数の上限（曜日ごと、全体共通）</span><div class="srq-min">'
     + SRQ_MIN_KEYS.map(function (k) {
       var v = ms[k[0]];
       return '<label><span>' + k[1] + '</span><input type="number" min="0" max="99" class="srq-in" data-mk="' + k[0] + '" value="' + ((v === 0 || v > 0) ? v : '') + '" placeholder="—"></label>';
-    }).join('') + '</div><span class="srq-hint">空欄の曜日は人数を見ません。あと1人で黄色、達したら赤になり、本人は休みを入れられません（産休・病休・出張など「止めない」種類は入れられます）</span></div>';
+    }).join('') + '</div><span class="srq-hint">その日に休む人（パートを含む）がこの人数に達したら、本人はその日に休みを入れられません。あと1人で黄色、達したら赤。空欄の曜日は人数を見ません（準夜明けの自動の休み・産休・病休・出張など「止めない」種類は入れられます）</span></div>';
+  var parts = srqPartList(), pnames = srqNames().concat(parts.filter(function (n) { return srqNames().indexOf(n) === -1; }));
+  h += '<div class="srq-fld"><span class="srq-fld-l">パート職員（休の上限も休める人数も止めない）</span><div class="srq-part" id="srq-part-pick">'
+    + (pnames.length ? pnames.map(function (n, i) {
+      return '<button type="button" class="evt-stf-btn' + (parts.indexOf(n) !== -1 ? ' on' : '') + '" data-pn="' + escH(n) + '" onclick="this.classList.toggle(\'on\')"' + (ok ? '' : ' disabled') + '>' + escH(n) + '</button>';
+    }).join('') : '<span class="srq-hint">スタッフが登録されていません</span>')
+    + '</div><span class="srq-hint">押して選ぶ（青＝パート）。パートの休みも「休める人数」には数えます</span></div>';
   h += '<div class="srq-card-f"><span></span>'
     + (ok ? '<button class="btn btn-p btn-sm" onclick="saveShiftReqRules()">保存</button>' : '') + '</div></div>';
   el.innerHTML = h;
@@ -15793,10 +15988,15 @@ function saveShiftReqRules() {
   Array.prototype.forEach.call(document.querySelectorAll('#srq-rules [data-mk]'), function (inp) {
     var v = parseInt(inp.value, 10); if (v >= 0 && v <= 99) ms[inp.getAttribute('data-mk')] = v;
   });
-  if (Object.keys(ms).length) D.shiftReqCfg.minStaff = ms; else delete D.shiftReqCfg.minStaff;
+  if (Object.keys(ms).length) D.shiftReqCfg.restCap = ms; else delete D.shiftReqCfg.restCap;
+  delete D.shiftReqCfg.minStaff; /* 以前の「最低勤務人数」は休める人数に置き換えた */
+  var parts = [];
+  Array.prototype.forEach.call(document.querySelectorAll('#srq-part-pick [data-pn].on'), function (b) { parts.push(b.getAttribute('data-pn')); });
+  if (parts.length) D.shiftReqCfg.part = parts; else delete D.shiftReqCfg.part;
   saveD();
   writeLog('勤務希望の決まり', '見え方:' + D.shiftReqCfg.visibility + ' 休の上限:' + srqRestMax()
-    + ' 最低人数:' + SRQ_MIN_KEYS.map(function (k) { return k[1] + (ms[k[0]] != null ? ms[k[0]] : '—'); }).join(''));
+    + ' 休める人数:' + SRQ_MIN_KEYS.map(function (k) { return k[1] + (ms[k[0]] != null ? ms[k[0]] : '—'); }).join('')
+    + ' パート:' + parts.length + '名');
   toast('✅ 勤務希望の決まりを保存しました', 'ok');
   renderShiftReqRules();
 }
@@ -15819,7 +16019,7 @@ function renderShiftReqMatrix(ym) {
   h += '</tr></thead><tbody>';
   names.forEach(function (n) {
     var recs = shiftReqOf(ym, n);
-    h += '<tr><td style="text-align:left;font-weight:700;white-space:nowrap">' + escH(n) + '</td>';
+    h += '<tr><td style="text-align:left;font-weight:700;white-space:nowrap">' + escH(n) + (srqIsPart(n) ? ' <span class="srq-part-mk">パート</span>' : '') + '</td>';
     for (var d = 1; d <= days; d++) {
       var code = recs[String(d)] || '';
       if (code) {
@@ -15831,11 +16031,11 @@ function renderShiftReqMatrix(ym) {
     }
     h += '</tr>';
   });
-  h += '<tr><td style="text-align:left;font-weight:700;white-space:nowrap">勤務できる人</td>';
+  h += '<tr><td style="text-align:left;font-weight:700;white-space:nowrap">休む人</td>';
   for (var d2 = 1; d2 <= days; d2++) {
     var st = srqDayState(ym, d2);
-    h += '<td class="num" title="' + (st.min !== null ? '最低' + st.min + '人' : '最低人数の設定なし') + '" style="font-weight:700;'
-      + (st.st === 'full' ? 'background:var(--rd-bg);color:var(--rd)' : st.st === 'warn' ? 'background:var(--or-bg);color:var(--or)' : '') + '">' + st.avail + '</td>';
+    h += '<td class="num" title="' + (st.cap !== null ? '上限' + st.cap + '人' : '休める人数の設定なし') + '" style="font-weight:700;'
+      + (st.st === 'full' ? 'background:var(--rd-bg);color:var(--rd)' : st.st === 'warn' ? 'background:var(--or-bg);color:var(--or)' : '') + '">' + st.off + '</td>';
   }
   h += '</tr></tbody></table></div>';
   el.innerHTML = h;
@@ -24137,7 +24337,7 @@ function offlineEnd() {
    すでに同じ値なら何もしない、別の値に変わっていれば「食い違い」として管理者に回す。
    経路の1段は文字（オブジェクトのキー）か {k:'…'}（配列の中の1件。申し送り・タブレット貸出・症例行を
    中身で特定する——位置で特定すると、ほかの人の追加や削除で別の件を指してしまう）。 */
-var OF_REC_FIELDS = { checks:1, hdChecks:1, subChecks:1, devChecks:1, memos:1, hdMemos:1,
+var OF_REC_FIELDS = { checks:1, hdChecks:1, wdMvChecks:1, hdWdMvChecks:1, subChecks:1, devChecks:1, memos:1, hdMemos:1,
   duties:1, dutyAbsent:1, hdAbsent:1, offFrom:1, placement:1, extra_free:1, dutyNotes:1, hdNotes:1,
   ops:1, ops_cards:1, ocData:1, tabletLogs:1, hdTabletLogs:1 };
 /* チェック欄は「項目の位置」がそのまま意味を持つので、位置ごとに比べる（全体を1つの値にすると別の項目のチェックと食い違う） */
@@ -24499,9 +24699,14 @@ function _paperChecklistRows(ns, ds, dat) {
     rows.push({ t: dlyText(it), done: !!chk[i], roles: itemRoles(it) });
   });
   _clWdEntries(ns, ds).forEach(function(ent, j) {
+    if (_clWdMovedTo(ns, ds, ent)) return; /* 別の日へ振替した項目は刷らない */
     var subs = wdSubs(ent.it), sid = wdSid(ent.it), prog = (subs && sid) ? wdSubProgress(ds, sid) : {};
     rows.push({ t: ent.t, done: !!(chk[D[ns.dly].length + j] || _clWdOnceDoneOn(ns, ds, ent)), roles: itemRoles(ent.it),
       subs: subs ? subs.map(function(s){ return { n: s, done: !!prog[s] }; }) : null });
+  });
+  var mck = dat[ns.mvChecks] || {};
+  _clWdMovedIn(ns, ds).forEach(function(mi) {
+    rows.push({ t: mi.t + '（' + fmtMD(mi.from) + 'から振替）', done: !!mck[mi.key], roles: itemRoles(mi.it), subs: null });
   });
   return rows;
 }
@@ -30474,6 +30679,7 @@ function checkTimeNotifs() {
     var wit = wdArr[j];
     if (!wdApplies(ds, wit)) continue;
     if (wdOnceDoneOn(ds, {t:wdText(wit), it:wit})) continue; /* 月内1回でよい項目が既に実施済みなら通知しない */
+    if (_clWdMovedTo(CL_CE, ds, {t:wdText(wit), it:wit})) continue; /* 別の日へ振替した項目は通知しない */
     var wn = (wit && typeof wit === 'object' && wit.notif) ? wit.notif : null;
     if (!wn || !wn.enabled || !wn.time) continue;
     if (wn.time !== hhmm) continue;
@@ -31006,16 +31212,23 @@ function buildCL(ds,dat,wtl,all,locked) {
   var dclEl=document.getElementById('dcl');
   if(dclEl && !dclEl.children.length && D.dly.length) dclEl.innerHTML='<p class="cle">今日は対象の項目はありません（曜日の設定でお休み）</p>';
   var we=document.getElementById('wcl');
-  if(!wtl.length){we.innerHTML='<p class="cle">この曜日の追加業務はありません</p>';return;}
-  var ents = wdEntriesForDate(ds);
-  for(var j=0;j<ents.length;j++) we.appendChild(mkCk(ds,D.dly.length+j,ents[j].t,dat,locked,ents[j].it));
+  var ents = wdEntriesForDate(ds), mvIn = _clWdMovedIn(CL_CE, ds);
+  if(!ents.length && !mvIn.length){we.innerHTML='<p class="cle">この曜日の追加業務はありません</p>';return;}
+  for(var j=0;j<ents.length;j++){
+    var mv=_clWdMovedTo(CL_CE, ds, ents[j]);
+    we.appendChild(mv ? _clMvAwayRow(CL_CE, ds, ents[j], mv, locked) : mkCk(ds,D.dly.length+j,ents[j].t,dat,locked,ents[j].it));
+  }
+  mvIn.forEach(function(mi){ we.appendChild(_clMkCk(CL_CE, ds, 'mv:'+mi.key, mi.t, dat, locked, mi.it, null, mi)); });
 }
 /* it は曜日別業務のマスタ項目（once判定に使う）。共通業務からの呼び出しはnull。
    mkCk/mkHdCkの共通実装。読みに行くdat上のキー・onceDoneOn判定・updProg呼び出し・
    writeLogのアクション名だけがCE/HDで違うため、記述子nsで吸収する。 */
-function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt) {
-  var own=!!(dat[ns.checks]&&dat[ns.checks][idx]);
-  var onceDs = own ? null : _clWdOnceDoneOn(ns, ds, {t:task, it:it});
+function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt,mvIn) {
+  /* 振替で移ってきた行は idx が 'mv:キー'。チェックは位置ではなく dat[ns.mvChecks][キー] に持つ */
+  var mvKey = (typeof idx === 'string' && idx.indexOf('mv:') === 0) ? idx.slice(3) : null;
+  var ckF = mvKey ? ns.mvChecks : ns.checks, ckK = mvKey || idx;
+  var own=!!(dat[ckF]&&dat[ckF][ckK]);
+  var onceDs = (own || mvKey) ? null : _clWdOnceDoneOn(ns, ds, {t:task, it:it});
   var ck=own||!!onceDs;
   var div=document.createElement('div'); div.className='cli'+(ck?' dn':'')+(locked?' lki':'')+(onceDs?' onced':'');
   var cb=document.createElement('input'); cb.type='checkbox'; cb.checked=ck; cb.disabled=locked||!!onceDs;
@@ -31039,26 +31252,32 @@ function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt) {
   if (devCfg && !wdSid(devIt)) devCfg = null;
   var devBtn = null;
   if (devCfg) { devBtn=document.createElement('button'); devBtn.type='button'; devBtn.className='cli-subbtn cli-devbtn'; }
+  /* 曜日別の項目は別の日へ振替できる（移ってきた行と災害モードは除く） */
+  var mvBtn = null;
+  if (it && !mvKey && !locked && !_offlineMode) {
+    mvBtn=document.createElement('button'); mvBtn.type='button'; mvBtn.className='cli-mvbtn'; mvBtn.textContent='振替'; mvBtn.title='別の日へ移す';
+    mvBtn.onclick=function(e){ e.stopPropagation(); openWdMoveModal(ns === CL_HD, ds, task); };
+  }
 
   if(!locked && !onceDs){
     (function(ds,idx,div,cb){
       function toggle(){
         cb.checked=!cb.checked;
-        if(!D.pages[ds][ns.checks])D.pages[ds][ns.checks]={};
-        D.pages[ds][ns.checks][idx]=cb.checked;
+        if(!D.pages[ds][ckF])D.pages[ds][ckF]={};
+        D.pages[ds][ckF][ckK]=cb.checked;
         div.classList.toggle('dn',cb.checked);
         saveDPage(ds); _clUpdProg(ns, ds);
         writeLog(cb.checked?ns.logDone:ns.logUndo, fmtJ(ds)+' '+task);
       }
       cb.onchange=function(){
-        if(!D.pages[ds][ns.checks])D.pages[ds][ns.checks]={};
-        D.pages[ds][ns.checks][idx]=cb.checked;
+        if(!D.pages[ds][ckF])D.pages[ds][ckF]={};
+        D.pages[ds][ckF][ckK]=cb.checked;
         div.classList.toggle('dn',cb.checked);
         saveDPage(ds); _clUpdProg(ns, ds);
         writeLog(cb.checked?ns.logDone:ns.logUndo, fmtJ(ds)+' '+task);
       };
       div.onclick=function(e){
-        if(e.target===cb||e.target===peekBtn||e.target===subBtn||e.target===devBtn) return;
+        if(e.target===cb||e.target===peekBtn||e.target===subBtn||e.target===devBtn||e.target===mvBtn) return;
         toggle();
       };
     })(ds,idx,div,cb);
@@ -31084,11 +31303,22 @@ function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt) {
     note.textContent='✓ '+fmtMD(onceDs)+'に実施済み（月内1回）';
     div.appendChild(note);
   }
+  if (mvIn) {
+    var mvNote=document.createElement('span'); mvNote.className='cli-note mv'; div.style.flexWrap='wrap';
+    mvNote.textContent='↪ '+fmtMDW(mvIn.from)+'から振替'+(mvIn.manual?'':'（祝日のため）');
+    div.appendChild(mvNote);
+    if (mvIn.manual && !locked && !_offlineMode) {
+      var mvU=document.createElement('button'); mvU.type='button'; mvU.className='cli-mvbtn'; mvU.textContent='戻す'; mvU.title=fmtMDW(mvIn.from)+'に戻す';
+      mvU.onclick=function(e){ e.stopPropagation(); wdMoveUndo(ns === CL_HD, mvIn.from, mvIn.t); };
+      div.appendChild(mvU); mvBtn = mvU;
+    }
+  }
   /* 設置部署の消し込み（曜日別業務のみ、subsを持つ項目だけ）。
      onceによる無効化はcb/div.onclickにしか効かせない——第3週側で部署を消し込んでいる
      途中に親がonceで満たされても、部署パネルはそのまま操作できる必要があるため。 */
   if (subs) div.appendChild(subBtn);
   if (devBtn) div.appendChild(devBtn);
+  if (mvBtn && !mvIn) div.appendChild(mvBtn);
   div.appendChild(peekBtn);
 
   /* 隠すのは画面だけ（印刷では全項目を出す。紙の記録から項目が消えないように） */
@@ -31161,9 +31391,13 @@ function buildHdCL(ds,dat,locked) {
   if(!dc.children.length && D.hdDly.length) dc.innerHTML='<p class="cle">今日は対象の項目はありません（曜日の設定でお休み）</p>';
   var we=document.getElementById('hdwcl'); if(!we) return;
   we.innerHTML='';
-  var ents = hdWdEntriesForDate(ds);
-  if(!ents.length){we.innerHTML='<p class="cle">この曜日の追加業務はありません</p>';return;}
-  for(var j=0;j<ents.length;j++) we.appendChild(mkHdCk(ds,D.hdDly.length+j,ents[j].t,dat,locked,ents[j].it));
+  var ents = hdWdEntriesForDate(ds), mvIn = _clWdMovedIn(CL_HD, ds);
+  if(!ents.length && !mvIn.length){we.innerHTML='<p class="cle">この曜日の追加業務はありません</p>';return;}
+  for(var j=0;j<ents.length;j++){
+    var mv=_clWdMovedTo(CL_HD, ds, ents[j]);
+    we.appendChild(mv ? _clMvAwayRow(CL_HD, ds, ents[j], mv, locked) : mkHdCk(ds,D.hdDly.length+j,ents[j].t,dat,locked,ents[j].it));
+  }
+  mvIn.forEach(function(mi){ we.appendChild(_clMkCk(CL_HD, ds, 'mv:'+mi.key, mi.t, dat, locked, mi.it, null, mi)); });
 }
 /* mkCkの共通実装（_clMkCk）をHD名前空間で呼ぶだけの薄いラッパー。writeLogのアクション名は
    先頭にHDを付け、ログ画面でCE側のチェックと区別できるようにする（ns.logDone/logUndoで解決）。 */
@@ -32802,7 +33036,7 @@ function timelineEvents(ds){
   });
   wdEntriesForDate(ds).forEach(function(ent, j){
     var n = ent.it && typeof ent.it === 'object' ? ent.it.notif : null;
-    if (!n || !n.enabled || !n.time) return;
+    if (!n || !n.enabled || !n.time || _clWdMovedTo(CL_CE, ds, ent)) return;
     out.push({kind:'chk', kl:'チェック', title:ent.t, staff:[], start:tabletHMToMin(n.time), end:null,
       done:!!(chk[D.dly.length + j] || wdOnceDoneOn(ds, ent))});
   });
