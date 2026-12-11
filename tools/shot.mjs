@@ -84,11 +84,12 @@ try {
   }
   let clip = { x: 0, y: 0, width: W, height: H, scale: 1 };
   if (C.clip && C.clip.sel) {
-    const b = await ev(`(function(){var e=document.querySelector(${JSON.stringify(C.clip.sel)});if(!e)return null;var b=e.getBoundingClientRect();return [b.left,b.top,b.width,b.height]})()`);
+    const b = await ev(`(function(){var e=document.querySelector(${JSON.stringify(C.clip.sel)});if(!e)return null;var b=e.getBoundingClientRect();return [b.left+scrollX,b.top+scrollY,b.width,b.height]})()`);
     if (!b) throw new Error('切り取る範囲が見つかりません: ' + C.clip.sel);
     const p = C.clip.pad == null ? 12 : C.clip.pad;
+    /* 切り取りはページ全体の座標（スクロールした分を足す） */
     const x = Math.max(0, b[0] - p), y = Math.max(0, b[1] - p);
-    clip = { x, y, width: Math.min(W - x, b[2] + p * 2), height: Math.min(H - y, b[3] + p * 2), scale: 1 };
+    clip = { x, y, width: Math.min(W - x, b[2] + p * 2), height: b[3] + p * 2, scale: 1 };
   } else if (C.clip && C.clip.w) clip = { x: C.clip.x || 0, y: C.clip.y || 0, width: C.clip.w, height: C.clip.h, scale: 1 };
   const jpg = /\.jpg$/.test(C.out);
   const r = await send('Page.captureScreenshot', { format: jpg ? 'jpeg' : 'png', quality: jpg ? 80 : undefined, clip });
