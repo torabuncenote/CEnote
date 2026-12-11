@@ -1,15 +1,15 @@
 /* CENOTE ナレッジの中継役（Cloudflare Workers）
-   入口：/ask（答えをまとめる）・/expand（質問を検索語に言い換える）・/ocr（写真の書き起こし）
+   入口：/agent（道具を使って考える。1回の呼び出し＝AIの1手）・/ask（答えをまとめる）・/expand（質問を検索語に言い換える）・/ocr（写真の書き起こし）
    役目：①CENOTE のログイン証明（Firebase の IDトークン）を確かめる ②承認済みの職員か確かめる
         ③1人1日の回数を数える（KV が要る） ④Gemini を呼ぶ。Gemini の APIキーはここ（シークレット GEMINI_KEY）にだけ置く。
    送られてくる文は端末で伏せ字済み。質問文や答えは記録しない。 */
-import { validateAsk, validateOcr, validateExpand, buildAskRequest, buildOcrRequest, buildExpandRequest, parseAsk, parseExpand, geminiText } from './ask.js';
+import { validateAsk, validateOcr, validateExpand, validateAgent, buildAskRequest, buildOcrRequest, buildExpandRequest, buildAgentRequest, parseAsk, parseExpand, parseAgent, geminiText } from './ask.js';
 
 const PROJECT = 'torabunce-ce814';
 const DB_URL = 'https://torabunce-ce814-default-rtdb.asia-southeast1.firebasedatabase.app';
 const JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const DEF_ORIGINS = 'https://torabuncenote.github.io';
-const LIMIT = { ask: 30, expand: 40, ocr: 20 };   /* 1人1日の上限（日本時間で数える） */
+const LIMIT = { ask: 30, expand: 40, ocr: 20, agent: 120 };   /* 1人1日の上限（日本時間で数える）。agent は手の数（1問で3〜5手） */
 
 let jwkCache = { keys: null, exp: 0 };
 const accessCache = new Map();        /* uid → {ok, exp} */
@@ -91,13 +91,22 @@ async function countUp(env, uid, kind) {
   await env.KB.put(k, String(n + 1), { expirationTtl: 172800 });
   return true;
 }
-async function callGemini(env, body, fetcher) {
+async function callGemini(env, body, fetcher, retry) {
   const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const r = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
     body: JSON.stringify(body)
   });
+  /* 考える量の指定（thinkingConfig）が使えないモデルだと 400 になるので、外して1回だけやり直す */
+  if (r.status === 400 && body.generationConfig && body.generationConfig.thinkingConfig) {
+    const b2 = Object.assign({}, body, { generationConfig: Object.assign({}, body.generationConfig) });
+    delete b2.generationConfig.thinkingConfig;
+    return callGemini(env, b2, fetcher, retry);
+  }
+  /* 混み合い（503）・一時的な不調（500）は少し待って1回だけやり直す（上限は1回。失敗した呼び出しは無料枠を使わないので、回数の数え直しはしない） */
+  if ((r.status === 503 || r.status === 500) && !retry) { await new Promise(res => setTimeout(res, 1500)); return callGemini(env, body, fetcher, true); }
+  if (r.status === 503) { const e = new Error('busy'); e.code = 'busy'; throw e; }
   if (r.status === 429) { const e = new Error('quota'); e.code = 'quota'; throw e; }
   if (!r.ok) { const e = new Error('gemini_' + r.status); e.code = 'upstream'; throw e; }
   return r.json();
@@ -109,7 +118,7 @@ export async function handle(req, env, fetcher) {
   const cors = corsHeaders(env, origin);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const path = new URL(req.url).pathname;
-  if (req.method !== 'POST' || ['/ask', '/expand', '/ocr'].indexOf(path) === -1) return json({ error: 'not_found' }, 404, cors);
+  if (req.method !== 'POST' || ['/ask', '/expand', '/ocr', '/agent'].indexOf(path) === -1) return json({ error: 'not_found' }, 404, cors);
   if (!env.GEMINI_KEY) return json({ error: 'not_ready' }, 503, cors);
   const len = parseInt(req.headers.get('content-length') || '0', 10);
   if (len > 2500000) return json({ error: 'too_large' }, 413, cors);
@@ -125,13 +134,18 @@ export async function handle(req, env, fetcher) {
   let body;
   try { body = await req.json(); } catch (e) { return json({ error: 'bad_body' }, 400, cors); }
   const kind = path.slice(1);
-  const bad = kind === 'ask' ? validateAsk(body) : kind === 'expand' ? validateExpand(body) : validateOcr(body);
+  const bad = kind === 'ask' ? validateAsk(body) : kind === 'expand' ? validateExpand(body) : kind === 'agent' ? validateAgent(body) : validateOcr(body);
   if (bad) return json({ error: bad }, 400, cors);
   const cnt = await countUp(env, uid, kind);
   if (cnt === null) return json({ error: 'not_ready' }, 503, cors);
   if (!cnt) return json({ error: 'limit' }, 429, cors);
 
   try {
+    if (kind === 'agent') {
+      const out = parseAgent(await callGemini(env, buildAgentRequest(body), fetcher));
+      if (!out) return json({ error: 'bad_answer' }, 502, cors);
+      return json(out, 200, cors);
+    }
     if (kind === 'ask') {
       const j = await callGemini(env, buildAskRequest(body), fetcher);
       const out = parseAsk(j, body.docs.length);
@@ -142,7 +156,7 @@ export async function handle(req, env, fetcher) {
     const j = await callGemini(env, buildOcrRequest(body), fetcher);
     return json({ text: geminiText(j).slice(0, 4000) }, 200, cors);
   } catch (e) {
-    return json({ error: e.code || 'upstream' }, e.code === 'quota' ? 429 : 502, cors);
+    return json({ error: e.code || 'upstream' }, e.code === 'quota' ? 429 : e.code === 'busy' ? 503 : 502, cors);
   }
 }
 

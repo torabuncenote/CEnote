@@ -432,6 +432,444 @@ function kbCheckAnswer(res, n) {
 }
 
 /* =====================================================================
+   道具（AIが「何を調べるか」を決め、端末がここで調べる。/agent）
+   名前は worker/src/ask.js の AGENT_TOOLS と同じ（試験で照合する）。
+   D と index.html の関数（opsItemsOf など）を読むだけで書き換えない。
+   結果は「画面に出す元の値（raw）」のまま返し、AIへ送る前に kbAgMask で伏せ字にする。
+   ===================================================================== */
+var KB_AGENT_STEPS = 6;      /* AIの手の数の上限（最後の1手は答えだけ許す） */
+var KB_AGENT_DOCS = 5;       /* 探す道具が返す記録の数 */
+var KB_WD = '日月火水木金土';
+function kbPad(n) { return ('0' + n).slice(-2); }
+function kbYmdOf(d) { return d.getFullYear() + '-' + kbPad(d.getMonth() + 1) + '-' + kbPad(d.getDate()); }
+function kbIsYmd(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(Date.parse(s)); }
+function kbWdOf(ds) { return KB_WD[new Date(ds + 'T00:00:00').getDay()]; }
+/* 期間を確かめる：無ければ今月、逆なら入れ替え、長すぎれば終わりから3年に縮める */
+function kbRange(a, now) {
+  now = now || new Date();
+  var f = kbIsYmd(a && a.from) ? a.from : '', t = kbIsYmd(a && a.to) ? a.to : '';
+  if (!f && !t) { f = now.getFullYear() + '-' + kbPad(now.getMonth() + 1) + '-01'; t = kbYmdOf(new Date(now.getFullYear(), now.getMonth() + 1, 0)); }
+  if (!f) f = t; if (!t) t = f;
+  if (f > t) { var x = f; f = t; t = x; }
+  var min = kbYmdOf(new Date(Date.parse(t + 'T00:00:00') - 1100 * 864e5));
+  if (f < min) f = min;
+  return { from: f, to: t };
+}
+function kbPagesIn(Dx, r) {
+  return Object.keys((Dx && Dx.pages) || {}).filter(function(ds) { return kbIsYmd(ds) && ds >= r.from && ds <= r.to; }).sort();
+}
+function kbHas(hay, needle) { return !needle || kbNorm(hay).indexOf(kbNorm(needle)) !== -1; }
+function kbGroupKey(ds, by) {
+  if (by === 'month') return ds.slice(0, 7);
+  if (by === 'weekday') return kbWdOf(ds) + '曜';
+  if (by === 'day') return ds;
+  return '';
+}
+/* 分けて数える箱：add(キー, 件数, 所要分) → out() で多い順（月・日は日付順） */
+function kbTally(by) {
+  var m = {};
+  return {
+    add: function(k, n, min) {
+      if (!m[k]) m[k] = { key: k, n: 0, ms: 0, mn: 0 };
+      m[k].n += (n == null ? 1 : n);
+      if (min != null) { m[k].ms += min; m[k].mn++; }
+    },
+    out: function(max) {
+      var arr = Object.keys(m).map(function(k) {
+        var g = m[k], o = { key: g.key, n: g.n };
+        if (g.mn) o.avg_min = Math.round(g.ms / g.mn);
+        return o;
+      });
+      if (by === 'month' || by === 'day') arr.sort(function(a, b) { return a.key < b.key ? -1 : 1; });
+      else if (by === 'weekday') arr.sort(function(a, b) { return '月火水木金土日'.indexOf(a.key[0]) - '月火水木金土日'.indexOf(b.key[0]); });
+      else arr.sort(function(a, b) { return b.n - a.n || (a.key < b.key ? -1 : 1); });
+      return arr.slice(0, max || 40);
+    }
+  };
+}
+function kbHmMin(s) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+
+/* オペ・カテを数える */
+function kbToolCountCases(a, Dx) {
+  var r = kbRange(a), by = a.group_by || 'none', kinds = a.kind === 'ope' ? ['ope'] : a.kind === 'cath' ? ['cath'] : ['ope', 'cath'];
+  var T = kbTally(by), total = 0, cx = 0, ms = 0, mn = 0, up = 0, dd = {}, today = kbYmdOf(new Date()), days = kbPagesIn(Dx, r);
+  days.forEach(function(ds) {
+    var pg = Dx.pages[ds];
+    kinds.forEach(function(k) {
+      opsItemsOf(pg, k).forEach(function(it) {
+        if (!opsItemFilled(it)) return;
+        dd[ds] = 1;
+        if (a.robot && !opsItemIsRobot(it)) return;
+        if (a.lap && !opsItemIsLap(it)) return;
+        if (a.emergency && !it.emergency) return;
+        if (a.scope && !opsItemScopeReq(it)) return;
+        if (!kbHas(opsItemDept(it), a.dept)) return;
+        if (!kbHas(opsItemCat(it) + ' ' + opsItemName(it), a.procedure)) return;
+        var staff = opsItemStaff(it);
+        if (a.staff && staff.indexOf(a.staff) === -1) return;
+        if (it.cancelled) { cx++; return; }
+        total++; if (ds > today) up++;
+        var st = opsItemStartMin(it), en = it.endTime != null ? it.endTime : null;
+        var dur = (st != null && en != null && en >= st) ? en - st : null;
+        if (dur != null) { ms += dur; mn++; }
+        if (by === 'none') return;
+        var keys = by === 'dept' ? [opsItemDept(it) || '（科なし）']
+          : by === 'procedure' ? [(opsItemCat(it) ? opsItemCat(it) + ' / ' : '') + (opsItemName(it) || '（術式なし）')]
+          : by === 'staff' ? (staff.length ? staff : ['（担当者なし）'])
+          : [kbGroupKey(ds, by)];
+        keys.forEach(function(x) { T.add(x, 1, dur); });
+      });
+    });
+  });
+  var o = { period: r.from + '〜' + r.to, kind: a.kind === 'ope' ? 'オペ' : a.kind === 'cath' ? 'カテ' : 'オペとカテ', total: total, cancelled: cx, days_with_records: days.length, days_with_data: Object.keys(dd).length };
+  if (mn) o.avg_min = Math.round(ms / mn);
+  if (up) o.upcoming = up;   /* 明日以降の日の分（予定として入っている症例） */
+  if (by !== 'none') { o.group_by = by; o.groups = T.out(); if (by === 'staff') o.note = '担当者別は、1件に複数人いるとそれぞれに数える'; }
+  return o;
+}
+/* オペ・カテ以外を数える */
+function kbToolCountWork(a, Dx) {
+  var r = kbRange(a), by = a.group_by || 'none', T = kbTally(by), total = 0, days = kbPagesIn(Dx, r), o = {};
+  var key = function(ds, typ, who) { return by === 'type' ? typ : by === 'staff' ? who : kbGroupKey(ds, by); };
+  if (a.kind === 'oc') {
+    var ms = 0, mn = 0, onc = 0;
+    days.forEach(function(ds) {
+      var od = Dx.pages[ds].ocData;
+      if (!od || !od.staff) return;
+      if (a.staff && od.staff !== a.staff) return;
+      onc++;
+      if (!od.done) return;
+      total++;
+      var s1 = kbHmMin(od.startTime), e1 = kbHmMin(od.endTime), dur = null;
+      if (s1 != null && e1 != null) { dur = e1 - s1; if (dur < 0) dur += 1440; ms += dur; mn++; }
+      if (by !== 'none') T.add(key(ds, ocKindLabel(ocKind(od)), od.staff), 1, dur);
+    });
+    o = { what: 'オンコール対応（対応済み）', total: total, oncall_days: onc, days_with_data: onc };
+    if (mn) { o.total_min = ms; o.avg_min = Math.round(ms / mn); }
+  } else if (a.kind === 'hd') {
+    var cat = { '日中透析室': 0, '準夜': 0, 'BW': 0, '病棟': 0, '特殊治療': 0, '緊急': 0 }, sp = kbTally('none'), hdDays = 0;
+    if (a.hd_type && !(a.hd_type in cat)) a.hd_type = '';
+    days.forEach(function(ds) {
+      var pg = Dx.pages[ds], c = pg.hdCount; if (!c) return;
+      hdDays++;
+      var spList = hdCountSpFilled(pg);
+      if (a.staff) {
+        spList.forEach(function(x) { if ((x.staff || []).indexOf(a.staff) !== -1) { total++; sp.add(x.n); if (by !== 'none') T.add(key(ds, '特殊治療', a.staff)); } });
+        return;
+      }
+      var v = { '日中透析室': hdCountN(c.day), '準夜': hdCountN(c.night), 'BW': hdCountN(c.bw), '病棟': hdWardN(pg), '特殊治療': spList.length, '緊急': hdEmCount(pg) };
+      Object.keys(v).forEach(function(k) {
+        if (!v[k] || (a.hd_type && k !== a.hd_type)) return;
+        cat[k] += v[k]; total += v[k];
+        if (by !== 'none' && by !== 'staff') T.add(key(ds, k, ''), v[k]);
+      });
+      spList.forEach(function(x) { sp.add(x.n); });
+    });
+    o = { what: a.staff ? '特殊治療の実施（担当者で絞った）' : '血液浄化の実施件数' + (a.hd_type ? '（' + a.hd_type + '）' : ''), total: total, days_with_data: hdDays };
+    if (!a.staff && !a.hd_type) o.by_type = cat;
+    var sps = sp.out(20); if (sps.length) o.special_treatments = sps;
+  } else if (a.kind === 'mw') {
+    days.forEach(function(ds) {
+      var pg = Dx.pages[ds];
+      if (a.staff || by === 'staff') {
+        mwItems(pg).filter(mwItemFilled).forEach(function(b) {
+          var st = kbArr(b.staff);
+          if (a.staff && st.indexOf(a.staff) === -1) return;
+          total++;
+          if (by !== 'none') (by === 'staff' ? (st.length ? st : ['（実施者なし）']) : [key(ds, '6MW', '')]).forEach(function(x) { T.add(x); });
+        });
+        return;
+      }
+      var n = mwCount(pg); if (!n) return;
+      total += n; if (by !== 'none') T.add(key(ds, '6MW', ''), n);
+    });
+    o = { what: '6分間歩行', total: total };
+  } else if (a.kind === 'psg') {
+    days.forEach(function(ds) {
+      var pg = Dx.pages[ds];
+      if (!(pg.ops && String(pg.ops.psg_on || '').trim())) return;
+      total++; if (by !== 'none' && by !== 'staff') T.add(key(ds, 'PSG', ''));
+    });
+    o = { what: 'PSG装着', total: total };
+  } else if (a.kind === 'duty') {
+    days.forEach(function(ds) {
+      var pg = Dx.pages[ds], du = pg.duties || {};
+      kbArr(getDutyCfg(pg)).forEach(function(sl) {
+        if (!sl || !sl.id || !kbHas(sl.label, a.duty)) return;
+        var who = du[sl.id]; if (!who) return;
+        if (a.staff && who !== a.staff) return;
+        total++; if (ds > kbYmdOf(new Date())) o.upcoming = (o.upcoming || 0) + 1;
+        if (by !== 'none') T.add(key(ds, sl.label || '', who));
+      });
+    });
+    o = { what: '担当枠に入った回数' + (a.duty ? '（' + a.duty + '）' : ''), total: total, upcoming: o.upcoming };
+  } else return { error: 'kind が分かりません' };
+  o.period = r.from + '〜' + r.to;
+  o.days_with_records = days.length;
+  if (by !== 'none') { o.group_by = by; o.groups = T.out(); }
+  return o;
+}
+/* 1日の連絡表 */
+function kbToolGetDay(a, Dx, safe) {
+  var ds = kbIsYmd(a.date) ? a.date : '';
+  if (!ds) return { error: '日付の形が違います（YYYY-MM-DD）' };
+  var pg = Dx.pages && Dx.pages[ds];
+  if (!pg) return { date: ds, exists: false, note: 'この日の連絡表はありません' };
+  var o = { date: ds + '（' + kbWdOf(ds) + '）', exists: true };
+  o.duties = kbArr(getDutyCfg(pg)).filter(function(sl) { return sl && sl.id; }).map(function(sl) { return { slot: sl.label || '', staff: (pg.duties || {})[sl.id] || '' }; });
+  o.cases = [];
+  [['ope', 'オペ'], ['cath', 'カテ']].forEach(function(k) {
+    opsItemsOf(pg, k[0]).forEach(function(it) {
+      if (!opsItemFilled(it)) return;
+      var c = { kind: k[1], title: opsItemTitle(it, k[0]), time: opsItemTimeLabel(it), staff: opsItemStaff(it) };
+      if (it.done) c.done = true; if (it.cancelled) c.cancelled = true; if (it.emergency) c.emergency = true;
+      if (opsItemIsRobot(it)) c.robot = true;
+      o.cases.push(c);
+    });
+  });
+  var od = pg.ocData;
+  if (od && od.staff) o.oncall = { staff: od.staff, done: !!od.done, type: od.done ? ocKindLabel(ocKind(od)) : '', start: od.startTime || '', end: od.endTime || '' };
+  var ev = kbArr(pg.events).concat(kbArr(((Dx.evts || {})[ds.slice(0, 7)] || {})[parseInt(ds.slice(8), 10)])).filter(function(x) { return typeof x === 'string' && x; });
+  o.events = ev.map(function(x) { return safe(x, 60); }).filter(Boolean);
+  if (pg.hdCount) o.blood_purification_total = hdCountTotal(pg);
+  var memos = [];
+  [['memos', 'CE'], ['hdMemos', 'HD']].forEach(function(th) {
+    kbArr(pg[th[0]]).forEach(function(m) { if (m && m.text && memos.length < 10) memos.push({ side: th[1], done: !!m.done, text: safe(m.text, 160) }); });
+  });
+  o.handover_memos = memos;
+  return o;
+}
+/* 勤務表 */
+function kbToolGetShift(a, Dx) {
+  var r = kbRange(a), out = [], d = new Date(r.from + 'T00:00:00'), end = r.to, n = 0;
+  while (n < 31) {
+    var ds = kbYmdOf(d); if (ds > end) break;
+    var si = getShiftForDay(ds), row = { date: ds + '（' + kbWdOf(ds) + '）' };
+    if (a.staff) {
+      var codes = [];
+      si.ce.forEach(function(x) { if (x.name === a.staff) codes.push('CE'); });
+      si.hd.forEach(function(x) { if (x.name === a.staff) codes.push('HD ' + (x.shift || '')); });
+      si.oc.forEach(function(x) { if (x.name === a.staff) codes.push('OC'); });
+      si.nd.forEach(function(x) { if (x.name === a.staff) codes.push('宿直'); });
+      si.hn.forEach(function(x) { if (x.name === a.staff) codes.push('本院 ' + (x.code || '')); });
+      row.work = codes.length ? codes.join('・') : '（勤務表に記載なし・休みなど）';
+    } else {
+      row.ce = si.ce.map(function(x) { return x.name; });
+      row.hd = si.hd.map(function(x) { return { staff: x.name, role: x.shift || '' }; });
+      if (si.oc.length) row.oc = si.oc.map(function(x) { return x.name; });
+      if (si.nd.length) row.night_duty = si.nd.map(function(x) { return x.name; });
+      if (si.hn.length) row.to_main_hospital = si.hn.map(function(x) { return x.name; });
+      if (si.help.length) row.help_from_other = si.help.map(function(x) { return x.name; });
+    }
+    out.push(row); d.setDate(d.getDate() + 1); n++;
+  }
+  return { period: r.from + '〜' + (out.length ? out[out.length - 1].date.slice(0, 10) : r.to), days: out, note: n >= 31 ? '31日までしか見ません' : undefined };
+}
+/* 休み：勤務表に載っている人ごとに、勤務の無い日と、連絡表の「休」の印（hdAbsent・dutyAbsent・休み枠）を数える */
+/* canReq(氏名)：その人の勤務希望の種類を見てよいか（勤務希望の「見え方」の設定に従う。無ければ見せない） */
+function kbToolAbsences(a, Dx, canReq) {
+  var r = kbRange(a), people = {}, months = {}, d = new Date(r.from + 'T00:00:00'), n = 0;
+  var hol = (typeof jpHolidayName === 'function') ? jpHolidayName : function() { return ''; };
+  var rec = function(nm) { return people[nm] || (people[nm] = { staff: nm, off_days: 0, weekday_off: 0, off_dates: [], sudden_off_dates: [] }); };
+  while (n < 400) {
+    var ds = kbYmdOf(d); if (ds > r.to) break;
+    var ym = ds.slice(0, 7), day = parseInt(ds.slice(8), 10), md = (Dx.shift || {})[ym];
+    if (md) {
+      months[ym] = 1;
+      Object.keys(md).forEach(function(nm) {
+        var row = md[nm]; if (!row) return;
+        var info = row[day];
+        if (info && info.help) return;            /* 他部署からのヘルプは数えない */
+        if (Object.keys(row).every(function(k) { var x = row[k]; return !x || x.help; })) return;
+        if (info && (info.shift || info.hd || info.oc || info.nd || info.hn)) return;   /* 勤務あり（OC・宿直・本院を含む） */
+        var p = rec(nm); p.off_days++; p.off_dates.push(ds);
+        /* 勤務希望に出していた種類（有休・計画年休・夏休みなど）があれば添える */
+        var rq = (canReq && canReq(nm)) ? (((Dx.shiftReq || {})[ym] || {})[nm] || {})[String(day)] : '';
+        if (typeof rq === 'string' && rq) { p.requested = p.requested || {}; p.requested[rq] = (p.requested[rq] || 0) + 1; }
+        var wd = d.getDay(); if (wd !== 0 && wd !== 6 && !hol(ds)) p.weekday_off++;
+      });
+    }
+    var pg = (Dx.pages || {})[ds];
+    if (pg) {
+      var marks = {};
+      Object.keys(pg.hdAbsent || {}).forEach(function(nm) { if (pg.hdAbsent[nm]) marks[nm] = 1; });
+      Object.keys(pg.dutyAbsent || {}).forEach(function(k) { var nm = pg.dutyAbsent[k]; if (typeof nm === 'string' && nm) marks[nm] = 1; });
+      var ppl = (pg.placement && pg.placement.people) || {};
+      Object.keys(ppl).forEach(function(nm) { if (ppl[nm] && ppl[nm].spot === 'off') marks[nm] = 1; });
+      Object.keys(marks).forEach(function(nm) { rec(nm).sudden_off_dates.push(ds); });
+    }
+    d.setDate(d.getDate() + 1); n++;
+  }
+  var list = Object.keys(people).map(function(k) { return people[k]; });
+  if (a.staff) list = list.filter(function(p) { return p.staff === a.staff; });
+  list.sort(function(x, y) { return y.weekday_off - x.weekday_off || y.sudden_off_dates.length - x.sudden_off_dates.length; });
+  list.forEach(function(p) { if (p.off_dates.length > 12) { p.off_dates = p.off_dates.slice(0, 12); p.off_dates_more = true; } });
+  var o = { period: r.from + '〜' + r.to, people: list.slice(0, 40), months_with_shift: Object.keys(months),
+    note: '休み＝勤務表で CE・HD・OC・宿直・本院のどれも入っていない日（土日祝を含む。weekday_off は平日だけ。出張・研修など勤務表に残らない勤務も含まれうる）。requested＝その日に勤務希望で出していた種類。sudden_off_dates＝連絡表で当日に付けた「休」' };
+  if (!o.months_with_shift.length) o.note = 'この期間の勤務表が取り込まれていない';
+  return o;
+}
+/* 一覧（マスタ） */
+function kbToolGetMaster(a, Dx) {
+  var k = a.kind, items = [];
+  if (k === 'ope' || k === 'cath') items = eduCatItems(k).map(function(x) { return (x.dept ? x.dept + '｜' : '') + x.label; });
+  else if (k === 'duties') items = kbArr(getDutyMaster()).map(function(x) { return x && x.label; });
+  else if (k === 'supplies') supMasterOf().forEach(function(g) { kbArr(g.items).forEach(function(it) { items.push((g.kind ? g.kind + '｜' : '') + it.n); }); });
+  else if (k === 'hd_treatments') items = kbArr(Dx.hdTreatments).map(function(x) { return typeof x === 'string' ? x : (x && x.n); });
+  else if (k === 'devices') items = devMasterOf().map(function(g) { return g.n + '（' + g.items.length + '台）'; });
+  else if (k === 'staff') items = kbArr(Dx.stf).filter(function(n) { return typeof n === 'string' && !(Dx.stfHidden && Dx.stfHidden[n]); });
+  else return { error: 'kind が分かりません' };
+  items = items.filter(Boolean);
+  return { kind: k, count: items.length, items: items.slice(0, 200) };
+}
+
+/* アプリの使い方（index.html の GD_CARDS・GD_FAQ＝使い方タブの中身）。言葉の重なりで近いものを返す */
+function kbToolAppHelp(a, cards, faq) {
+  cards = kbArr(cards); faq = kbArr(faq);
+  var qw = kbQueryTokens(String(a.query || ''));
+  var score = function(txt) { var tk = kbTokens(txt), s = 0; Object.keys(qw).forEach(function(w) { if (tk.indexOf(w) !== -1) s += qw[w]; }); return s; };
+  var cs = cards.map(function(c) {
+    var steps = kbArr(c.steps).filter(function(x) { return typeof x === 'string' && x.charAt(0) !== '@'; });
+    return { title: c.t, summary: c.s, steps: steps, sc: score(c.t + ' ' + c.s) * 2 + score(steps.join(' ')) };
+  });
+  var fs = faq.map(function(f) { return { q: f[0], a: f[1], sc: score(f[0]) * 2 + score(f[1]) }; });
+  var top = cs.filter(function(c) { return c.sc > 0; }).sort(function(x, y) { return y.sc - x.sc; }).slice(0, 3);
+  var topf = fs.filter(function(f) { return f.sc > 0; }).sort(function(x, y) { return y.sc - x.sc; }).slice(0, 3);
+  var o = { where: '使い方はトップの「ヘルプ」→「使い方」で見られる' };
+  if (!top.length && !topf.length) {
+    o.note = 'ぴったりの項目が無いので、使い方の一覧を返す';
+    o.sections = cs.map(function(c) { return { title: c.title, summary: c.summary }; });
+  } else {
+    o.sections = top.map(function(c) { return { title: c.title, summary: c.summary, steps: c.steps }; });
+    if (topf.length) o.faq = topf.map(function(f) { return { q: f.q, a: f.a }; });
+  }
+  return o;
+}
+
+/* ---------- 伏せ字（道具の結果用） ---------- */
+var KB_AG_NAME_KEYS = { staff: 1, ce: 1, oc: 1, night_duty: 1, to_main_hospital: 1, help_from_other: 1 };
+/* 人の名前が入る欄は値そのものを伏せ字に（名簿に無いヘルプの人も漏らさない）。ほかの文字は kbMask を通す */
+function kbAgMask(ctx, v, key, staffKind) {
+  if (v == null) return v;
+  if (Array.isArray(v)) return v.map(function(x) { return kbAgMask(ctx, x, key, staffKind); });
+  if (typeof v === 'object') {
+    var o = {}, sk = staffKind || (v.group_by === 'staff');
+    Object.keys(v).forEach(function(k) {
+      if (k === 'groups' && v.group_by === 'staff') o[k] = v[k].map(function(g) { return Object.assign({}, g, { key: kbAgName(ctx, g.key) }); });
+      else o[k] = kbAgMask(ctx, v[k], k, sk);
+    });
+    return o;
+  }
+  if (typeof v !== 'string') return v;
+  if (KB_AG_NAME_KEYS[key]) return kbAgName(ctx, v);
+  if (key === 'items' && staffKind === 'staffList') return kbAgName(ctx, v);
+  return kbMask(ctx, v);
+}
+function kbAgName(ctx, v) {
+  v = String(v || '').trim();
+  if (!v || /^（/.test(v)) return v;
+  return kbPh(ctx, v, 'p');
+}
+function kbAgUnmaskArgs(ctx, a) {
+  var o = {};
+  Object.keys(a || {}).forEach(function(k) { var v = a[k]; o[k] = typeof v === 'string' ? kbUnmask(ctx, v).trim().slice(0, 200) : v; });
+  return o;
+}
+/* AIの答えを確かめる：本文の番号が渡した根拠の範囲にあるか */
+function kbAgCheck(args, n) {
+  if (!args || typeof args.text !== 'string' || !args.text.trim()) return null;
+  var inText = kbCiteNums(args.text);
+  if (inText.some(function(x) { return x < 1 || x > n; })) return null;
+  var cites = kbArr(args.cites).map(function(x) { return parseInt(x, 10); }).filter(function(x) { return x >= 1 && x <= n; });
+  inText.forEach(function(x) { if (cites.indexOf(x) === -1) cites.push(x); });
+  return { answer: args.text.slice(0, 3000), cites: cites, none: !!args.none };
+}
+/* 本文の根拠の番号（[1] も [1, 4] も [1、4] も） */
+var KB_CITE_RE = /\[(\d+(?:\s*[,、，]\s*\d+)*)\]/g;
+function kbCiteNums(t) {
+  var out = [];
+  String(t || '').replace(KB_CITE_RE, function(m, g) { g.split(/[,、，]/).forEach(function(x) { var v = parseInt(x, 10); if (out.indexOf(v) === -1) out.push(v); }); return m; });
+  return out;
+}
+function kbCiteChips(html) {
+  return html.replace(KB_CITE_RE, function(m, g) {
+    return g.split(/[,、，]/).map(function(x) { var v = parseInt(x, 10); return '<span class="kb-cite" onclick="kbCite(' + v + ')">' + v + '</span>'; }).join('');
+  });
+}
+/* 画面に出す「何をしたか」の一言 */
+function kbMd(ds) { if (!kbIsYmd(ds)) return ds || ''; var p = ds.split('-'); return (+p[1]) + '/' + (+p[2]); }
+function kbPeriodLabel(a) {
+  var r = kbRange(a);
+  return r.from === r.to ? kbMd(r.from) : kbMd(r.from) + '〜' + kbMd(r.to) + (r.from.slice(0, 4) !== String(new Date().getFullYear()) ? '（' + r.from.slice(0, 4) + '年）' : '');
+}
+var KB_GROUP_LABEL = { dept: '科別', procedure: '術式別', staff: '担当者別', month: '月別', weekday: '曜日別', day: '日別', type: '種類別' };
+function kbToolLabel(name, a) {
+  a = a || {};
+  var g = a.group_by && a.group_by !== 'none' ? '・' + (KB_GROUP_LABEL[a.group_by] || a.group_by) : '';
+  if (name === 'search_records') return '記録を探す「' + (a.query || '') + '」';
+  if (name === 'count_cases') {
+    var f = [a.robot && 'ロボット', a.lap && '腹腔鏡', a.emergency && '急患', a.scope && 'スコープ依頼', a.dept, a.procedure, a.staff].filter(Boolean);
+    return '数える：' + (a.kind === 'ope' ? 'オペ' : a.kind === 'cath' ? 'カテ' : 'オペ・カテ') + (f.length ? '（' + f.join('・') + '）' : '') + ' ' + kbPeriodLabel(a) + g;
+  }
+  if (name === 'count_work') {
+    var w = { oc: 'オンコール', hd: '血液浄化' + (a.hd_type ? '（' + a.hd_type + '）' : ''), mw: '6MW', psg: 'PSG', duty: '担当' + (a.duty ? '「' + a.duty + '」' : '') }[a.kind] || a.kind;
+    return '数える：' + w + (a.staff ? '（' + a.staff + '）' : '') + ' ' + kbPeriodLabel(a) + g;
+  }
+  if (name === 'get_day') return '連絡表を見る：' + kbMd(a.date);
+  if (name === 'get_absences') return '休みを数える：' + kbPeriodLabel(a) + (a.staff ? '（' + a.staff + '）' : '');
+  if (name === 'get_shift') return '勤務表を見る：' + kbPeriodLabel(a) + (a.staff ? '（' + a.staff + '）' : '');
+  if (name === 'app_help') return 'アプリの使い方を調べる' + (a.query ? '「' + a.query + '」' : '');
+  if (name === 'get_master') return '一覧を見る：' + ({ ope: 'オペの術式', cath: 'カテの種別', duties: '担当枠', supplies: '使用物品', hd_treatments: 'HD特殊治療', devices: '機器', staff: '職員' }[a.kind] || a.kind);
+  return name;
+}
+/* 道具を動かす。ag = {ctx, ev:[null, …]}。根拠を ev に足し、AIへ返す（伏せ字済みの）結果を返す */
+var KB_TOOLS = {
+  count_cases: function(a) { return kbToolCountCases(a, D); },
+  count_work: function(a) { return kbToolCountWork(a, D); },
+  get_day: function(a, ag) { return kbToolGetDay(a, D, function(t, max) { var m = kbMask(ag.ctx, t); return kbPhiBad(m) ? '（患者情報の疑いがあるため省略）' : t.slice(0, max); }); },
+  get_shift: function(a) { return kbToolGetShift(a, D); },
+  get_absences: function(a) {
+    /* 勤務希望は画面と同じ範囲だけ：管理者・デベロッパ、見え方が「全員の種類」、または本人の分 */
+    var me = (typeof taskSelfName === 'function') ? taskSelfName() : '';
+    var all = (typeof adminLike === 'function' && adminLike()) || (typeof shiftReqVisibility === 'function' && shiftReqVisibility() === 'all');
+    return kbToolAbsences(a, D, function(nm) { return all || (!!me && nm === me); });
+  },
+  get_master: function(a) { return kbToolGetMaster(a, D); },
+  app_help: function(a) { return kbToolAppHelp(a, typeof GD_CARDS !== 'undefined' ? GD_CARDS : [], typeof GD_FAQ !== 'undefined' ? GD_FAQ : []); },
+  search_records: null   /* 画面側（kbAgSearch）。意味の検索が非同期のため */
+};
+function kbRunTool(ag, name, a) {
+  var label = kbToolLabel(name, a);
+  if (name === 'search_records') return kbAgSearch(ag, a, label);
+  var fn = KB_TOOLS[name];
+  var raw;
+  try { raw = fn ? fn(a, ag) : { error: '使えない道具です' }; } catch (e) { raw = { error: '調べられませんでした（' + (e && e.message || e) + '）' }; }
+  var n = ag.ev.length;
+  ag.ev.push({ n: n, tool: name, label: label, args: a, raw: raw });
+  var masked = kbAgMask(ag.ctx, raw, '', name === 'get_master' && a.kind === 'staff' ? 'staffList' : '');
+  masked.n = n;
+  return Promise.resolve({ label: label, masked: masked, ns: [n] });
+}
+function kbAgSearch(ag, a, label) {
+  var q = String(a.query || '').slice(0, 200);
+  var run = function(qv) {
+    var r = kbRank(KB.ix, q, qv, KB.vecs), hits = r.hits.slice(0, KB_AGENT_DOCS), ns = [];
+    var results = hits.map(function(h) {
+      var d = h.doc, n = ag.ev.length, body = (d.title ? '見出し：' + d.title + '\n' : '') + d.text + (d.img ? '\n［写真の文字］' + d.img : '');
+      var text = kbMask(ag.ctx, body).slice(0, 1200);
+      if (kbPhiBad(text)) text = '（患者情報の疑いがあるため、この記録の本文は送っていません）';
+      ag.ev.push({ n: n, tool: 'search_records', label: label, args: a, doc: d });
+      ns.push(n);
+      return { n: n, date: d.ds || '', kind: (KB_KIND[d.kind] || {}).n || '', category: d.cat || '', text: text };
+    });
+    return { label: label, masked: { query: kbMask(ag.ctx, q), results: results, note: results.length ? undefined : '見つかりませんでした' }, ns: ns };
+  };
+  kbEnsureIndex();
+  if (KB.sem === 'ready') return kbEmbed(['検索クエリ: ' + q]).then(function(v) { return run(v[0]); }, function() { return run(null); });
+  return Promise.resolve(run(null));
+}
+
+/* =====================================================================
    ここから下は画面（ブラウザでだけ動く）
    ===================================================================== */
 var KB = {
@@ -455,7 +893,7 @@ function kbAiAvail() { return !(typeof _offlineMode !== 'undefined' && _offlineM
 
 /* --- ログアウトしたら（index.html から）：前の人の検索結果・AIの答え・名簿を残さない --- */
 function kbReset() {
-  KB.q = ''; KB.res = null; KB.ai = null; KB.rec = null; KB.ctx = null;
+  KB.q = ''; KB.res = null; KB.ai = null; KB.rec = null; KB.ctx = null; KB.ag = null;
   KB.imgs = {}; KB.imgsLoaded = false; KB.dirty = true; KB.docs = null; KB.ix = null;
   var root = document.getElementById('kb-root');
   if (root) { root._built = false; root.innerHTML = ''; }
@@ -684,11 +1122,25 @@ function kbCss() {
     '.kb-bar{height:4px;border-radius:3px;background:var(--sur2);overflow:hidden;margin-top:4px;max-width:220px}',
     '.kb-bar i{display:block;height:100%;background:var(--pu)}',
     '.kb-ocr textarea{width:100%;min-height:180px;font-size:13px;line-height:1.6;padding:8px;border:1px solid var(--bdr);border-radius:8px;box-sizing:border-box}',
-    '.kb-ocr .kb-ok{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;margin:10px 0}'
+    '.kb-ocr .kb-ok{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;margin:10px 0}',
+    '.kb-steps{list-style:none;margin:4px 0 0;padding:0;font-size:12px;color:var(--txt2)}',
+    '.kb-steps li{display:flex;gap:6px;align-items:baseline;padding:2px 0}',
+    '.kb-steps li b{color:var(--pu);font-weight:700;min-width:16px}',
+    '.kb-steps li.run{color:var(--txt3)}',
+    '.kb-how{margin-top:10px;border-top:1px dashed var(--bdr);padding-top:8px}',
+    '.kb-how>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--txt2)}',
+    '.kb-ev{border:1px solid var(--bdr);border-radius:9px;padding:8px 10px;margin:6px 0;background:var(--sur);font-size:12px}',
+    '.kb-ev.flash{box-shadow:0 0 0 3px color-mix(in srgb,var(--pu) 45%,transparent)}',
+    '.kb-ev-h{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;color:var(--txt3);font-size:11px;margin-bottom:4px}',
+    '.kb-ev table{border-collapse:collapse;width:100%;max-width:420px}',
+    '.kb-ev td{padding:2px 6px;border-bottom:1px solid var(--bdr)}',
+    '.kb-ev td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.kb-ev .tot{font-weight:700;font-size:13px;color:var(--txt1)}',
+    '.kb-ev ul{margin:2px 0 0;padding-left:18px}'
   ].join('\n');
   document.head.appendChild(st);
 }
-var KB_EXAMPLES = ['HUGOのドレープ掛け', 'BI判定ができなかったとき', 'DFPPのアルブミン'];
+var KB_EXAMPLES = ['HUGOのドレープ掛け', 'BI判定ができなかったとき', '今月のロボット手術は何件？', '先月のOCは誰が多かった？'];
 function kbRender() {
   var root = document.getElementById('kb-root'); if (!root) return;
   kbCss();
@@ -699,7 +1151,7 @@ function kbRender() {
       '<form class="kb-qrow" onsubmit="kbSearch();return false"><input id="kb-q" type="search" maxlength="200" enterkeyhint="search" autocomplete="off" placeholder="例：VA回診のルールは？">' +
       '<button class="btn btn-p" type="submit">' + (typeof ico === 'function' ? ico('search', 14) : '') + ' 探す</button></form>' +
       '<div class="kb-opt">' + (kbAiAvail()
-        ? '<label><input type="checkbox" id="kb-ai-on"' + (aiOn ? ' checked' : '') + ' onchange="kbSetAiOn(this.checked)"> AIで答えをまとめる</label>'
+        ? '<label><input type="checkbox" id="kb-ai-on"' + (aiOn ? ' checked' : '') + ' onchange="kbSetAiOn(this.checked)"> AIが調べて答える</label>'
         : '<span>AIのまとめは準備中です（探すことはできます）</span>') +
       '<span class="kb-st" id="kb-st"></span></div>' +
       '<div id="kb-ai"></div><div id="kb-res"></div>';
@@ -712,7 +1164,7 @@ function kbAiOn() { try { return localStorage.getItem('ce2_kb_ai') !== '0'; } ca
 function kbSetAiOn(v) { try { localStorage.setItem('ce2_kb_ai', v ? '1' : '0'); } catch (e) {} }
 function kbRenderEmpty() {
   var el = document.getElementById('kb-res'); if (!el || KB.res) return;
-  el.innerHTML = '<div class="kb-note">掲示板・申し送り・業務マニュアル・OCフローから探します。言い回しが違っても近い記録を出します。名前や術式を入れると、連絡表の記録（担当・術式・OC）も出します。' +
+  el.innerHTML = '<div class="kb-note">掲示板・申し送り・業務マニュアル・OCフローから探します。言い回しが違っても近い記録を出します。名前や術式を入れると、連絡表の記録（担当・術式・OC）も出します。<br>AIを使うと、件数や担当の回数を数えたり、勤務表・連絡表を見比べたりして、筋道を立てて答えます（数字は端末が数えます）。' +
     '<div class="kb-ex">' + KB_EXAMPLES.map(function(x, i) { return '<button type="button" onclick="kbExample(' + i + ')">' + kbEsc(x) + '</button>'; }).join('') + '</div></div>';
 }
 function kbExample(i) { var q = document.getElementById('kb-q'); if (q) { q.value = KB_EXAMPLES[i]; kbSearch(); } }
@@ -733,7 +1185,7 @@ function kbSearch() {
   var inp = document.getElementById('kb-q'); if (!inp) return;
   var q = inp.value.trim(); if (!q) return;
   if (document.activeElement === inp && window.innerWidth <= 768) inp.blur();
-  KB.q = q; KB.ai = null;
+  KB.q = q; KB.ai = null; KB.ag = null;
   if (typeof usageHit === 'function') usageHit('kb_q');
   var resEl = document.getElementById('kb-res'), aiEl = document.getElementById('kb-ai');
   if (aiEl) aiEl.innerHTML = '';
@@ -753,7 +1205,7 @@ function kbSearch() {
     KB.res.weak = kbWeak(KB.res);
     KB.res.q = q;
     kbRenderResults();
-    if (kbAiAvail() && kbAiOn()) kbExpand(q);
+    if (kbAiAvail() && kbAiOn()) kbAgent(q);
   });
 }
 /* AIに質問を検索語へ言い換えてもらい、元の質問と合わせて探し直す（「お腹をふくらませる」→ 気腹 など）。
@@ -887,6 +1339,13 @@ function kbJumpMemo(d) {
   }, 150);
 }
 function kbCite(n) {
+  if (KB.ag && KB.ag.done) {
+    var dt = document.getElementById('kb-ag-how'); if (dt) dt.open = true;
+    var ev = document.getElementById('kb-e-' + n); if (!ev) return;
+    ev.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    ev.classList.add('flash'); setTimeout(function() { ev.classList.remove('flash'); }, 1800);
+    return;
+  }
   var el = document.getElementById('kb-c-' + n); if (!el) return;
   el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   el.classList.add('flash'); setTimeout(function() { el.classList.remove('flash'); }, 1800);
@@ -914,7 +1373,7 @@ function kbPost(path, body) {
 function kbAiErrMsg(e) {
   if (!e) return 'AIのまとめを作れませんでした';
   if (e.code === 'limit') return '今日のAIの回数を使い切りました（明日また使えます）。下の記録で確かめてください';
-  if (e.code === 'quota' || e.status === 429) return 'AIが混み合っています。少し待ってからもう一度探してください';
+  if (e.code === 'quota' || e.code === 'busy' || e.status === 429) return 'AIが混み合っています。少し待ってからもう一度探してください';
   if (e.code === 'denied' || e.status === 401 || e.status === 403) return 'AIを使う許可を確認できませんでした。ログインし直してください';
   if (e.name === 'AbortError') return 'AIの返事が遅いため打ち切りました';
   if (e.code === 'too_large' || e.code === 'bad_image' || e.code === 'bad_images') return '写真が大きすぎるか、使えない形式です（JPEG・PNG・WebP、1枚およそ500KBまで・4枚まで）';
@@ -972,6 +1431,186 @@ function kbRenderAi() {
     '<div class="kb-ai-b">' + body + '</div>' +
     '<div class="kb-ai-f">' + (a.none ? '記録に答えが見つからないときは、無理に答えないようにしています。' : 'AIは間違えることがあります。大事なことは根拠の記録で確かめてください。') +
     (kbIsLocal() ? '（プレビューのため、AIは使わず見本を表示しています）' : '職員名・電話番号などは伏せて Google の Gemini に送っています。') + '</div></div>';
+}
+/* --- AIが道具を使って考える（/agent）。数字は端末の道具が出し、AIは何を調べるかを決めて結論を書く --- */
+function kbAgNames() {
+  var out = kbNamesFrom(D);
+  try { Object.keys(D.shift || {}).forEach(function(ym) { Object.keys(D.shift[ym] || {}).forEach(function(n) { out.push(n); }); }); } catch (e) {}
+  return out;
+}
+function kbAgent(q) {
+  var aiEl = document.getElementById('kb-ai'); if (!aiEl) return;
+  if (kbPhiQ(q)) { aiEl.innerHTML = '<div class="kb-note">質問に患者さんの情報らしき文字があるため、AIには送りませんでした。下の記録をご覧ください。</div>'; return; }
+  var ctx = kbMaskCtx(kbAgNames());
+  var ag = KB.ag = { q: q, ctx: ctx, ev: [null], steps: [], done: false, ans: null, err: '' };
+  if (typeof usageHit === 'function') usageHit('kb_ai');
+  kbEnsureIndex();
+  var now = new Date();
+  var me = (typeof taskSelfName === 'function') ? taskSelfName() : '';
+  var contents = [{ role: 'user', parts: [{ text: '今日は ' + kbYmdOf(now) + '（' + KB_WD[now.getDay()] + '曜）。' + (me ? '質問した人：' + kbAgName(ctx, me) + '。' : '') + '\n【質問】' + kbMask(ctx, q).slice(0, 300) }] }];
+  kbAgRender();
+  var step = function(i) {
+    if (KB.ag !== ag) return;
+    var body = { contents: contents, final: i >= KB_AGENT_STEPS - 1 };
+    var p = kbIsLocal() ? kbAgentLocal(body).catch(function(e) { if (KB.localAi === true) throw e; ag.mock = true; return kbAgentMock(body, ag); }) : kbPost('/agent', body);
+    p.then(function(res) {
+      if (KB.ag !== ag) return;
+      var parts = kbArr(res && res.parts);
+      var calls = parts.filter(function(x) { return x && x.functionCall; }).map(function(x) { return x.functionCall; });
+      if (!calls.length) throw { code: 'bad_answer' };
+      contents.push({ role: 'model', parts: parts });
+      var fin = calls.filter(function(c) { return c.name === 'answer'; })[0];
+      if (fin) return kbAgFinish(ag, fin.args);
+      if (i >= KB_AGENT_STEPS - 1) throw { code: 'bad_answer' };
+      calls.forEach(function(c) { ag.steps.push({ label: kbToolLabel(c.name, kbAgUnmaskArgs(ctx, c.args)), run: true }); });
+      kbAgRender();
+      var base = ag.steps.length - calls.length;
+      return Promise.all(calls.map(function(c, k) {
+        return kbRunTool(ag, c.name, kbAgUnmaskArgs(ctx, c.args)).then(function(r) { ag.steps[base + k].run = false; ag.steps[base + k].ns = r.ns; return r; });
+      })).then(function(rs) {
+        if (KB.ag !== ag) return;
+        contents.push({ role: 'user', parts: rs.map(function(r, k) { return { functionResponse: { name: calls[k].name, response: r.masked } }; }) });
+        kbAgRender();
+        step(i + 1);
+      });
+    }).catch(function(e) {
+      if (KB.ag !== ag) return;
+      /* 受付がまだ古い（/agent が無い）ときは、以前の「言い換え→まとめ」で答える */
+      if (i === 0 && e && (e.status === 404 || e.code === 'not_found')) { KB.ag = null; kbExpand(q); return; }
+      ag.err = (e && e.code === 'bad_answer') ? 'AIが答えをまとめられませんでした。言い方を変えてもう一度聞いてください' : kbAiErrMsg(e);
+      ag.done = true; kbAgRender();
+    });
+  };
+  step(0);
+}
+function kbAgFinish(ag, args) {
+  var ok = kbAgCheck(args, ag.ev.length - 1);
+  ag.done = true;
+  if (!ok) ag.err = 'AIの答えの根拠の番号が合わなかったため表示しません。下の「こう調べました」で確かめてください';
+  else { ok.answer = kbUnmask(ag.ctx, ok.answer); ag.ans = ok; }
+  kbAgRender();
+}
+function kbAgRender() {
+  var aiEl = document.getElementById('kb-ai'), ag = KB.ag; if (!aiEl || !ag) return;
+  var icon = typeof ico === 'function' ? ico('message-circle', 14) : '';
+  var steps = '<ol class="kb-steps">' + ag.steps.map(function(s, i) {
+    return '<li class="' + (s.run ? 'run' : '') + '"><b>' + (i + 1) + '</b><span>' + kbEsc(s.label) + (s.run ? '…' : '') + '</span></li>';
+  }).join('') + '</ol>';
+  var h = '<div class="kb-ai"><div class="kb-ai-h">' + icon + ' AIの答え' + (ag.done && ag.ans ? ' <small>番号を押すと根拠へ</small>' : '') + '</div>';
+  if (!ag.done) {
+    h += '<div class="kb-ai-b" style="color:var(--txt3)">' + (ag.steps.length ? '調べています…' : '何を調べるか考えています…') + '</div>' + steps + '</div>';
+    aiEl.innerHTML = h; return;
+  }
+  if (ag.ans) {
+    h += '<div class="kb-ai-b">' + kbCiteChips(kbEsc(ag.ans.answer)).replace(/\n/g, '<br>') + '</div>';
+  } else {
+    h += '<div class="kb-ai-b" style="color:var(--txt2);font-size:13px">' + kbEsc(ag.err || '答えを作れませんでした') + '</div>';
+  }
+  if (ag.steps.length) {
+    h += '<details class="kb-how" id="kb-ag-how"><summary>こう調べました（' + ag.steps.length + '）</summary>';
+    ag.steps.forEach(function(st, i) {
+      h += '<ol class="kb-steps" start="' + (i + 1) + '"><li><b>' + (i + 1) + '</b><span>' + kbEsc(st.label) + '</span></li></ol>';
+      (st.ns || []).forEach(function(n) { if (ag.ev[n]) h += kbEvHTML(ag.ev[n]); });
+      if (st.ns && !st.ns.length) h += '<div class="kb-ev">見つかりませんでした</div>';
+    });
+    h += '</details>';
+  }
+  h += '<div class="kb-ai-f">' + (ag.ans && ag.ans.none ? '記録から答えが出せないときは、無理に答えないようにしています。' : '数字は端末が記録から数えたものです。AIの読み違いもあるので、大事なことは根拠で確かめてください。') +
+    (kbIsLocal() ? (ag.mock ? '（プレビューのため、AIは使わず見本の手順で動かしています）' : '（プレビュー：手元の中継役から本物の Gemini で答えています）') : '職員名・電話番号などは伏せて Google の Gemini に送っています。') + '</div></div>';
+  aiEl.innerHTML = h;
+}
+/* 根拠1つ分（画面には伏せ字を戻した元の値を出す） */
+function kbEvHTML(e) {
+  var head = '<div class="kb-ev-h"><span class="kb-no">' + e.n + '</span><span>根拠' + e.n + '</span></div>';
+  var b = '';
+  if (e.doc) {
+    var d = e.doc, k = KB_KIND[d.kind] || {};
+    head = '<div class="kb-ev-h"><span class="kb-no">' + e.n + '</span><span class="kb-kind">' + kbEsc(k.n || '') + '</span>' + (d.cat ? '<span>' + kbEsc(d.cat) + '</span>' : '') + (d.ds ? '<span>' + kbEsc(d.ds.replace(/-/g, '/')) + '</span>' : '') + '</div>' +
+      (d.title ? '<div class="kb-tt" style="font-size:13px">' + kbEsc(d.title) + '</div>' : '') +
+      '<div class="kb-sn" style="font-size:12px">' + kbEsc(d.text.replace(/\s+/g, ' ').slice(0, 140)) + (d.text.length > 140 ? '…' : '') + '</div>' +
+      '<div style="text-align:right;margin-top:4px"><button class="btn btn-g btn-sm" type="button" onclick="kbAgOpenDoc(' + e.n + ')">開く</button></div>';
+    return '<div class="kb-ev" id="kb-e-' + e.n + '">' + head + b + '</div>';
+  }
+  var r = e.raw || {};
+  if (r.error) b = '<div>' + kbEsc(r.error) + '</div>';
+  else if (e.tool === 'count_cases' || e.tool === 'count_work') {
+    b = '<div class="tot">合計 ' + r.total + '件' + (r.upcoming ? '（うち明日以降の予定 ' + r.upcoming + '件）' : '') + (r.cancelled ? '（ほかに中止 ' + r.cancelled + '件）' : '') + (r.avg_min ? '・平均 ' + r.avg_min + '分' : '') + (r.total_min ? '・計 ' + Math.round(r.total_min / 6) / 10 + '時間' : '') + '</div>';
+    if (r.by_type) b += '<div>' + Object.keys(r.by_type).filter(function(k) { return r.by_type[k]; }).map(function(k) { return kbEsc(k) + ' ' + r.by_type[k]; }).join('・') + '</div>';
+    var gs = r.groups || r.special_treatments;
+    if (gs && gs.length) b += '<table>' + gs.map(function(g) { return '<tr><td>' + kbEsc(g.key) + '</td><td class="n">' + g.n + '件' + (g.avg_min ? '・' + g.avg_min + '分' : '') + '</td></tr>'; }).join('') + '</table>';
+    if (r.note) b += '<div style="color:var(--txt3)">' + kbEsc(r.note) + '</div>';
+  } else if (e.tool === 'get_day') {
+    if (!r.exists) b = '<div>' + kbEsc(r.note || 'この日の連絡表はありません') + '</div>';
+    else {
+      b = '<ul>' + (r.duties || []).filter(function(x) { return x.staff; }).slice(0, 12).map(function(x) { return '<li>' + kbEsc(x.slot + '：' + x.staff) + '</li>'; }).join('') +
+        (r.cases || []).map(function(c) { return '<li>' + kbEsc(c.kind + ' ' + c.title + (c.time ? '（' + c.time + '）' : '') + (c.staff.length ? ' ' + c.staff.join('・') : '') + (c.cancelled ? ' 中止' : c.done ? ' 終了' : '')) + '</li>'; }).join('') +
+        (r.oncall ? '<li>' + kbEsc('OC：' + r.oncall.staff + (r.oncall.done ? '（' + r.oncall.type + '）' : '')) + '</li>' : '') + '</ul>' +
+        '<div style="text-align:right;margin-top:4px"><button class="btn btn-g btn-sm" type="button" data-ds="' + kbEsc(e.args.date) + '" onclick="kbOpenDay(this.dataset.ds)">この日の連絡表を開く</button></div>';
+    }
+  } else if (e.tool === 'get_shift') {
+    b = '<ul>' + (r.days || []).slice(0, 31).map(function(d) {
+      var t = d.work != null ? d.work : ['CE ' + (d.ce || []).join('・'), (d.hd || []).length ? 'HD ' + d.hd.map(function(x) { return x.staff + (x.role ? '(' + x.role + ')' : ''); }).join('・') : '', (d.oc || []).length ? 'OC ' + d.oc.join('・') : ''].filter(Boolean).join(' / ');
+      return '<li>' + kbEsc(d.date + '：' + t) + '</li>';
+    }).join('') + '</ul>';
+  } else if (e.tool === 'app_help') {
+    b = (r.sections || []).map(function(c) { return '<div style="font-weight:700;margin-top:4px">' + kbEsc(c.title) + '</div>' + (c.steps ? '<ul>' + c.steps.map(function(x) { return '<li>' + kbEsc(x) + '</li>'; }).join('') + '</ul>' : '<div>' + kbEsc(c.summary || '') + '</div>'); }).join('') +
+      (r.faq || []).map(function(f) { return '<div style="margin-top:4px"><b>Q. ' + kbEsc(f.q) + '</b><br>' + kbEsc(f.a) + '</div>'; }).join('') +
+      '<div style="text-align:right;margin-top:4px"><button class="btn btn-g btn-sm" type="button" onclick="swTab(\'guide\')">使い方を開く</button></div>';
+  } else if (e.tool === 'get_absences') {
+    b = '<table>' + (r.people || []).map(function(p) {
+      var t = '休み ' + p.off_days + '日（平日 ' + p.weekday_off + '）' +
+        (p.requested ? '・希望 ' + Object.keys(p.requested).map(function(k) { return k + p.requested[k]; }).join('・') : '') +
+        (p.sudden_off_dates.length ? '・当日の休 ' + p.sudden_off_dates.map(kbMd).join('、') : '');
+      return '<tr><td>' + kbEsc(p.staff) + '</td><td class="n">' + kbEsc(t) + '</td></tr>';   /* 勤務希望の種類はマスタの文字なので必ず逃がす */
+    }).join('') + '</table>' +
+      '<div style="color:var(--txt3)">' + kbEsc(r.note || '') + '</div>';
+  } else if (e.tool === 'get_master') {
+    b = '<div>' + r.count + '件：' + kbEsc((r.items || []).slice(0, 40).join('、')) + (r.count > 40 ? '…' : '') + '</div>';
+  }
+  return '<div class="kb-ev" id="kb-e-' + e.n + '">' + head + b + '</div>';
+}
+function kbAgOpenDoc(n) {
+  var e = KB.ag && KB.ag.ev[n]; if (!e || !e.doc) return;
+  var d = e.doc;
+  if (d.kind === 'board') return kbJumpBoard(d.id);
+  if (d.kind === 'memo' || d.kind === 'hdmemo') return kbJumpMemo(d);
+  if (d.kind === 'manual') { if (typeof openSP === 'function') openSP(d.task); return; }
+  if (d.kind === 'ocflow' && typeof openOcFlowModal === 'function') openOcFlowModal();
+}
+/* プレビュー用：手元で tools/kb-agent-eval.mjs --serve を動かしていれば、本物の Gemini で試す（localhost のときだけ）。
+   動いていなければ見本の手順（kbAgentMock）に切り替える */
+var KB_LOCAL_AI = 'http://127.0.0.1:8787';
+function kbAgentLocal(body) {
+  if (!(typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return Promise.reject(new Error('not local'));
+  if (KB.localAi === false) return Promise.reject(new Error('no local ai'));
+  /* 横のブラウザは別の番号への問い合わせを止めるので、手元の中継役から開いたとき（8787番）は同じ場所へ送る */
+  var base = (location.port === '8787' || location.port === '8080') ? '' : KB_LOCAL_AI;   /* 8080番は --front の入口が回す */
+  return fetch(base + '/agent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function(r) {
+    return r.json().then(function(j) { if (!r.ok) { var e = new Error(j.error || r.status); e.code = j.error; e.status = r.status; throw e; } KB.localAi = true; return j; });
+  }, function(e) { if (KB.localAi !== true) KB.localAi = false; throw e; });
+}
+/* プレビュー用：AIを呼ばず、決まった手順で道具を動かして見本を作る */
+function kbAgentMock(body, ag) {
+  return new Promise(function(res) {
+    setTimeout(function() {
+      var last = body.contents[body.contents.length - 1], q = ag.q;
+      if (body.contents.length === 1) {
+        var cnt = /何件|件数|いくつ|何回|回数|多い|少ない|誰/.test(q), now = new Date();
+        var r = kbRange({}, now), a;
+        if (/先月/.test(q)) r = kbRange({ from: kbYmdOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to: kbYmdOf(new Date(now.getFullYear(), now.getMonth(), 0)) });
+        if (/使い方|どうやって|どこ|やり方|方法|できない/.test(q)) a = { name: 'app_help', args: { query: q } };
+        else if (cnt && /OC|オンコール/i.test(q)) a = { name: 'count_work', args: { kind: 'oc', from: r.from, to: r.to, group_by: 'staff' } };
+        else if (cnt) a = { name: 'count_cases', args: { kind: /カテ/.test(q) ? 'cath' : /オペ|手術/.test(q) ? 'ope' : 'all', robot: /ロボ/.test(q) || undefined, from: r.from, to: r.to, group_by: /誰/.test(q) ? 'staff' : 'procedure' } };
+        else a = { name: 'search_records', args: { query: q } };
+        return res({ parts: [{ functionCall: a }] });
+      }
+      var fr = last.parts[0].functionResponse, rr = fr.response, txt;
+      if (fr.name === 'app_help') txt = '（見本）使い方の「' + ((rr.sections || [])[0] || {}).title + '」が近い項目です [' + rr.n + ']。';
+      else if (fr.name === 'search_records') txt = rr.results.length ? '（見本）いちばん近い記録はこちらです。' + rr.results[0].text.replace(/\s+/g, ' ').slice(0, 60) + '… [' + rr.results[0].n + ']' : '（見本）記録が見つかりませんでした。';
+      else txt = '（見本）' + rr.period + 'は合計 ' + rr.total + '件でした [' + rr.n + ']。' + (rr.groups && rr.groups[0] ? 'いちばん多いのは「' + rr.groups[0].key + '」の ' + rr.groups[0].n + '件です [' + rr.n + ']。' : '');
+      res({ parts: [{ functionCall: { name: 'answer', args: { text: txt, cites: [], none: false } } }] });
+    }, 500);
+  });
 }
 /* プレビュー用：AIを呼ばず、1件目の抜き出しで見本を作る */
 function kbAiMock(payload) {
