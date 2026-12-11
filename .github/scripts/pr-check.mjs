@@ -12,6 +12,8 @@
 //   - database.rules.json を変えた（本番への反映は手作業。マージしただけでは効かない）
 import { execSync } from 'child_process';
 const base = process.argv[2] || 'origin/main';
+/* 比べる相手はコマンドに入れるので、ブランチ名に使う文字だけを受け付ける */
+if (!/^[A-Za-z0-9._\/-]+$/.test(base)) { console.error('比べる相手の名前が正しくありません: ' + base); process.exit(1); }
 const sh = c => execSync(c, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 let failed = 0;
 const ok = m => console.log('  ✓ ' + m);
