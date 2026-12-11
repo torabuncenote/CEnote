@@ -3349,8 +3349,8 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
               </div>
             </div>
             <div data-perm="mst" data-mode="ce">
-              <div class="pt"><span class="hm-sic" data-ic="star"></span>使用物品のプリセット（術式ごとのいつもの物品）</div>
-              <div class="pn" style="margin-bottom:8px;font-size:11px">オペの症例で術式を選ぶと、ここの物品が使用物品に入り「オーダー未確認」の印が付きます。登録はオペの症例の「この術式のいつもにする」から。</div>
+              <div class="pt"><span class="hm-sic" data-ic="star"></span>使用物品のプリセット（術式ごと）</div>
+              <div class="pn" style="margin-bottom:8px;font-size:11px">オペの症例で術式を選ぶと、ここの物品が使用物品に入り「オーダー未確認」の印が付きます。登録は、オペの症例の物品を選ぶ画面の「この術式のプリセットに登録」から。</div>
               <div id="sup-preset-list"></div>
             </div>
             <div data-perm="mst" data-mode="ce">
@@ -7270,10 +7270,10 @@ var APP_VERSION = 'Ver.2026/12/11-212';
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
-  { ver:'Ver.2026/12/11-212', date:'2026-12-11', title:'使用物品のプリセット（術式ごとのいつもの物品）', items:[
-    {t:'new', d:'オペの使用物品を、術式ごとの「いつもの物品」として登録できるようにしました。症例で物品を選んだあと「この術式のいつもにする」を押すと、次からその術式を選ぶだけで物品が入ります'},
-    {t:'new', d:'いつもの物品で入れた症例には「オーダー未確認」の札が付きます。オーダーと見比べて「確認した」を押すと札が消え、確認した人が残ります。未確認のまま終了を押すと知らせ、消し込みバーにも出ます'},
-    {t:'new', admin:true, d:'マスタの「使用物品のプリセット」で、術式ごとのいつもの物品を選び直す・消すことができます'}
+  { ver:'Ver.2026/12/11-212', date:'2026-12-11', title:'使用物品のプリセット', items:[
+    {t:'new', notify:true, img:'img/whatsnew/sup-preset.jpg', alt:'使用物品のプリセット', cap:'物品を選ぶ画面で物品を選び、①「この術式のプリセットに登録」を押します', d:'オペの使用物品を、術式ごとのプリセットとして登録できるようにしました。物品を選ぶ画面で物品を選んだあと「この術式のプリセットに登録」を押すと、次からその術式を選ぶだけで物品が入ります'},
+    {t:'new', notify:true, img:'img/whatsnew/sup-pre.jpg', alt:'オーダー未確認の札', cap:'オーダーと見比べて①「確認した」を押すと札が消えます', d:'プリセットで物品が入った症例には「オーダー未確認」の札が付きます。オーダーと見比べて「確認した」を押すと札が消え、確認した人が残ります。未確認のまま終了を押すと知らせ、消し込みバーにも出ます'},
+    {t:'new', admin:true, notify:true, d:'マスタの「使用物品のプリセット」で、術式ごとのプリセットの物品を選び直す・消すことができます'}
   ]},
   { ver:'Ver.2026/12/11-211', date:'2026-12-11', title:'勤務希望の決まりを見直し、曜日別業務を振替できるように', items:[
     {t:'imp', admin:true, notify:true, d:'勤務希望：準夜を1回入れたら、翌日（月〜土。日曜・祝日は除く）に休みが自動で入るようになりました。土曜も準夜を続けたいときは、そのまま準夜を選び直せます'},
@@ -21955,10 +21955,10 @@ function supRowSig(it){
   return [opsItemDept(it), opsItemCat(it), opsItemName(it), (it && it.time) || '', (it && it.timeTxt) || ''].join('\u0001');
 }
 
-/* ===== 使用物品のプリセット（術式ごとの「いつもの物品」、2026-12-11） =====
+/* ===== 使用物品のプリセット（術式ごと、2026-12-11） =====
    D.supPresets = [{op:'科|中カテゴリ|術式', items:['品名',…], by, ts}]。術式は roboProcKey と同じ形のキー。
    術式ポップアップで術式を選んだとき、使用物品がまだ空ならプリセットを入れ、症例に supPre:true（オーダー未確認）を付ける。
-   オーダーを見て「確認した」を押すと supPre を外し supOk:{by, ts} を残す。登録は症例の「この術式のいつもにする」
+   オーダーを見て「確認した」を押すと supPre を外し supOk:{by, ts} を残す。登録は物品を選ぶ画面（術式ポップアップの使用物品の欄）の「この術式のプリセットに登録」
    （業務の権限 ops）、直す・消すはマスタ（各種マスタの権限 mst）。書き込みの権限は ops（DATA_WRITE_PERM）。
    名前をキーにすると Firebase の禁止文字に当たりうるので、配列で持つ。 */
 var SUP_PRESET_MAX = 200;
@@ -21997,22 +21997,21 @@ function supPresetPut(key, items) {
   renderSupPresetList();
   return true;
 }
-/* 症例の「この術式のいつもにする」 */
-function supPresetFromRow(it) {
+/* 物品を選ぶ画面の「この術式のプリセットに登録」。key＝いま選んでいる術式、arr＝いま選んでいる物品 */
+function supPresetRegister(key, arr) {
   if (!can('ops')) { toast('業務内容を編集する権限がありません', 'warn'); return false; }
-  var key = supPresetKey(it), arr = opsItemSup(it);
-  if (!key || !arr.length) return false;
+  if (!key || !arr || !arr.length) return false;
   var cur = supPresetFor(key);
-  var msg = '「' + supPresetLabel(key) + '」のいつもの物品を、次の' + arr.length + '品にしますか？\n\n' + arr.join('、')
-    + (cur ? '\n\n（今のいつも：' + cur.items.join('、') + '）' : '')
+  var msg = '「' + supPresetLabel(key) + '」のプリセットを、次の' + arr.length + '品にしますか？\n\n' + arr.join('、')
+    + (cur ? '\n\n（今のプリセット：' + cur.items.join('、') + '）' : '')
     + '\n\n次からこの術式を選ぶと、使用物品にこの品が入ります（オーダー未確認の印付き）。';
   if (!confirm(msg)) return false;
-  if (supPresetPut(key, arr)) toast('この術式のいつもの物品にしました', 'ok');
+  if (supPresetPut(key, arr)) toast('この術式のプリセットに登録しました', 'ok');
   return true;
 }
 /* 「確認した」を押した人と時刻 */
 function supOkRec() { return { by: opsSelfName() || (currentUser && currentUser.displayName) || '', ts: Date.now() }; }
-/* 行に出す「未確認／確認済み」と「いつもにする」。ツリー版の症例行の使用物品の下 */
+/* 行に出す「未確認／確認済み」。ツリー版の症例行の使用物品の下 */
 function supPresetRowHTML(it, locked) {
   var arr = opsItemSup(it), h = '';
   if (!arr.length) return '';
@@ -22022,16 +22021,13 @@ function supPresetRowHTML(it, locked) {
   } else if (it.supOk && it.supOk.by) {
     h += '<span class="ops-sup-ok-chip" title="' + escH(new Date(it.supOk.ts || 0).toLocaleString('ja-JP')) + '">✓ ' + escH(it.supOk.by) + ' が確認</span>';
   }
-  var key = supPresetKey(it), cur = supPresetFor(key);
-  if (!locked && key && can('ops') && !(cur && supSameSet(cur.items, arr)))
-    h += '<button type="button" class="ops-sup-preset-btn" data-sact="preset">' + ico('star', 12) + (cur ? ' いつもを更新' : ' この術式のいつもにする') + '</button>';
   return h ? '<div class="ops-sup-pre-row">' + h + '</div>' : '';
 }
-/* マスタ「術式ごとのいつもの物品」 */
+/* マスタ「使用物品のプリセット」 */
 function renderSupPresetList() {
   var el = document.getElementById('sup-preset-list'); if (!el) return;
   var a = supPresetsOf().sort(function(x, y){ return x.op < y.op ? -1 : x.op > y.op ? 1 : 0; });
-  if (!a.length) { el.innerHTML = '<div class="sup-pick-empty">まだありません。オペの症例で物品を選んだあと「この術式のいつもにする」を押すと、ここに並びます。</div>'; return; }
+  if (!a.length) { el.innerHTML = '<div class="sup-pick-empty">まだありません。オペの症例の物品を選ぶ画面で「この術式のプリセットに登録」を押すと、ここに並びます。</div>'; return; }
   var ok = can('mst') && can('ops');
   el.innerHTML = a.map(function(x){
     var k = encodeURIComponent(x.op);
@@ -22044,13 +22040,13 @@ function renderSupPresetList() {
 function editSupPreset(k) {
   if (!can('mst') || !can('ops')) return;
   var key = decodeURIComponent(k), cur = supPresetFor(key); if (!cur) return;
-  openSupPickerModal({ title: supPresetLabel(key) + '（いつもの物品）', dept: key.split('|')[0] || '', current: cur.items,
+  openSupPickerModal({ title: supPresetLabel(key) + '（プリセット）', dept: key.split('|')[0] || '', current: cur.items,
     onApply: function(arr){ if (!arr.length && !confirm('物品が0件なので、このプリセットを消します。よろしいですか？')) return; supPresetPut(key, arr); } });
 }
 function rmSupPreset(k) {
   if (!can('mst') || !can('ops')) return;
   var key = decodeURIComponent(k);
-  if (!confirm('「' + supPresetLabel(key) + '」のいつもの物品を消しますか？\n記録済みの症例の物品は消えません。')) return;
+  if (!confirm('「' + supPresetLabel(key) + '」のプリセットを消しますか？\n記録済みの症例の物品は消えません。')) return;
   supPresetPut(key, []);
 }
 /* 科・中カテゴリ・術式/種別の表示値。'__free__'（自由入力に切替中）のときは対応する
@@ -23580,7 +23576,7 @@ function renderOpsPickBody() {
     if (c.supOpen) {
       h += '<div class="sup-pick-kind-bd">';
       if ((c.presetFrom || c.supPre) && c.sup.length) {
-        h += '<div class="ops-sup-pre-box">' + (c.presetFrom ? 'この術式の「いつもの物品」を入れました。' : 'プリセットで入れた物品です。')
+        h += '<div class="ops-sup-pre-box">' + (c.presetFrom ? 'この術式のプリセットを入れました。' : 'プリセットで入れた物品です。')
           + 'オーダーと見比べて、合っていたら押してください。'
           + '<button type="button" class="dc-cb-item' + (c.supConfirm ? ' checked' : '') + '" onclick="opsPickSupConfirm()" style="margin-top:6px">' + (c.supConfirm ? '✓ ' : '') + 'オーダーを確認した</button></div>';
       }
@@ -23595,6 +23591,7 @@ function renderOpsPickBody() {
       h += '<div style="display:flex;gap:8px;align-items:center;margin:12px 0 8px">'
         + '<input id="opk-sup-free" class="fi" style="flex:1;margin-bottom:0" placeholder="一覧に無い物品名" autocomplete="off">'
         + '<button type="button" class="btn btn-g" onclick="opsPickSupAddFree()">追加</button></div>';
+      h += opsPickPresetBtnHTML(c);
       h += '</div>';
     }
     h += '</div>';
@@ -23648,6 +23645,15 @@ function opsPickApplyPreset(c) {
   if (p) { c.sup = p.items.slice(); c.presetFrom = key; c.supConfirm = false; c.supOpen = true; }
   else if (c.presetFrom) { c.sup = []; c.presetFrom = ''; }
 }
+/* 物品を選ぶ画面の「この術式のプリセットに登録／プリセットを更新」。術式と物品があり、今のプリセットと違うときだけ */
+function opsPickPresetKey(c) { var e = opsPickEff(c); return e.name ? roboProcKey(opsPickDept(c), e.cat, e.name) : ''; }
+function opsPickPresetBtnHTML(c) {
+  var key = opsPickPresetKey(c), cur = supPresetFor(key);
+  if (!key || !c.sup.length || !can('ops')) return '';
+  if (cur && supSameSet(cur.items, c.sup)) return '<div class="muted" style="font-size:11px;margin:4px 0 8px">' + ico('star', 12) + ' この術式のプリセットと同じ物品です</div>';
+  return '<button type="button" class="ops-sup-preset-btn" onclick="opsPickPresetSave()" style="margin:2px 0 8px">' + ico('star', 12) + (cur ? ' この術式のプリセットを更新' : ' この術式のプリセットに登録') + '</button>';
+}
+function opsPickPresetSave() { var c = _opsPickCtx; if (!c) return; if (supPresetRegister(opsPickPresetKey(c), c.sup.slice())) renderOpsPickBody(); }
 function opsPickSupConfirm() { var c = _opsPickCtx; if (!c) return; c.supConfirm = !c.supConfirm; renderOpsPickBody(); }
 function opsPickToggleFree() { var c = _opsPickCtx; if (!c) return; c.freeOpen = !c.freeOpen; renderOpsPickBody(); }
 function opsPickFreeDept(i) {
@@ -30219,7 +30225,7 @@ function buildOPS(ds,dat,locked) {
                   var sig=supRowSig(items[i2]);
                   opsApplyLiveRow(ds, key, items, i2, sig, wrap, saveItems, renderItems, function(it){ delete it.supPre; it.supOk=supOkRec(); });
                   toast('使用物品のオーダーを確認しました','ok');
-                } else if(supPresetFromRow(items[i2])) renderItems();
+                }
               };})(idx);
               itemWrap.appendChild(preRow);
             }
