@@ -898,6 +898,10 @@ textarea.brd-ed-in{resize:vertical}
 .evt-chip-body:disabled{cursor:default}
 .evt-chip-x{background:none;border:none;cursor:pointer;font-size:14px;padding:0 4px;line-height:1}
 .evt-time{font-family:var(--mo)}
+.evt-trow{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.evt-trow .fi{flex:1;min-width:0}
+.evt-trow-x{display:none;border:none;background:none;color:var(--txt3);font-size:16px;line-height:1;cursor:pointer;padding:4px 6px}
+#evt-add-times.multi .evt-trow-x{display:inline-block}
 .evt-stf-lbl{font-weight:500;font-size:11px;color:var(--txt2)}
 .evt-stf-pick{display:flex;flex-wrap:wrap;gap:5px;max-height:180px;overflow-y:auto}
 .evt-stf-btn{font-size:12px;padding:4px 10px;border-radius:14px;border:1.5px solid var(--bdr2);background:var(--sur2);color:var(--txt2);cursor:pointer;font-family:inherit}
@@ -2798,6 +2802,16 @@ body.has-psgb{--psgb-h:36px}
 .mk-co-n{font-size:10.5px;font-weight:700;color:var(--txt3);background:var(--sur2);border-radius:10px;padding:1px 7px;flex:none}
 .mk-co-arrow{color:var(--txt3);font-size:12px;flex:none}
 .mk-co-tel{padding:5px 10px;font-size:13.5px;flex:none;width:auto}
+.mk-co-tel-l{font-size:11px;font-weight:700;color:var(--txt2);margin-right:2px}
+.mk-rep-ed .mk-rep-lines{margin-top:6px}
+.mk-rep-ed:not([data-mode="manual"]) .mk-rep-lines{display:none}
+.mk-rep-line{display:flex;align-items:flex-start;gap:4px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--bdr)}
+.mk-rep-fields{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 6px}
+.mk-rep-tel{flex:1 1 150px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.mk-rep-tel .ds2{margin:0;max-width:100%}
+.mk-rep-line .mk-rep-lbl{flex:1 1 120px;min-width:0;box-sizing:border-box}
+.mk-rep-line .fi{box-sizing:border-box;width:100%}
+.mk-rep-del{border:none;background:none;color:var(--txt3);font-size:16px;line-height:1;cursor:pointer;padding:6px}
 .mk-co-edit{padding:3px 7px}
 .mk-co-sum{font-size:11.5px;color:var(--txt3);margin:2px 2px 0;overflow-wrap:anywhere}
 .mk-co-body{margin:8px 0 2px}
@@ -7225,11 +7239,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/11-209';
+var APP_VERSION = 'Ver.2026/12/11-210';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/11-210', date:'2026-12-11', title:'メーカーの代表番号を複数に、イベントの時間を複数に', items:[
+    {t:'imp', notify:true, d:'メーカー連絡先の代表番号を、1社に5つまで登録できるようにしました。「修理受付」「夜間」のように番号ごとに名前を付けられます（会社の「会社」ボタンか、上の「代表番号」から）'},
+    {t:'imp', notify:true, d:'イベントの時刻を複数入れられるようにしました。「＋ 時間を足す」で午前と午後のように時間帯を並べられます'}
+  ]},
   { ver:'Ver.2026/12/11-209', date:'2026-12-11', title:'見た目を3つ追加', items:[
     {t:'new', notify:true, d:'⚙ 設定の「見た目」に、液体ガラス・カフェ・計器盤の3つを追加しました。選ぶと連絡表・トップ・ログイン画面の雰囲気が変わります。中身や使い方は今までと同じで、いつでも「今まで」に戻せます。選んだ見た目はその端末にだけ保存されます。', img:'img/whatsnew/looks-new.jpg', alt:'設定の見た目', cap:'左のメニュー（スマホは左上の ☰）の「設定」→「見た目」で①〜③から選べます'},
     {t:'fix', d:'液体ガラスで、スクロールして止まった直後に枠が一瞬透明になってちらつくのを直しました。ガラスを見えている範囲より上下に広く描いておくようにしました', admin:true},
@@ -18284,15 +18302,30 @@ function evtRangesOn(ds) {
 function evtRangeLabel(r) { return fmtMD(r.from) + '〜' + fmtMD(r.to); }
 /* ===== イベントの時刻・スタッフ名（2026-11-16） =====
    ・その日だけのイベントは名前の文字列のまま（dat.events / D.evts）。時刻と名前は別のマップ dat.evtMeta に持つ
-     { fbSafeKey(イベント名): {s:'HH:MM', e:'HH:MM', staff:[氏名]} }。勤務表由来（D.evts）のイベントにも付けられる
+     { fbSafeKey(イベント名): {s:'HH:MM', e:'HH:MM', t?:[{s,e}…], staff:[氏名]} }。勤務表由来（D.evts）のイベントにも付けられる
+   ・時間帯は複数持てる（2026-12-11 本人）。2つ以上のときだけ t に全部を入れ、s・e には1つ目を残す
+     （t を知らない以前の画面でも1つ目の時刻は出る）。読み出しは evtMetaOf の times、表示は evtTimeLabel
    ・期間イベント（D.evtRanges）はスタッフ名だけ（r.staff）。毎日同じ時刻とは限らないので時刻は持たない
    ・終了を入れなければ開始だけを出す。スタッフは名簿（D.stf）から選び、連絡表に名前を出すだけ（マイ担当・通知には使わない） */
+var EVT_TIMES_MAX = 6;
 function evtMetaOf(dat, name) {
   var m = dat && dat.evtMeta && dat.evtMeta[fbSafeKey(name)];
-  if (!m) return { s: '', e: '', staff: [] };
-  return { s: m.s || '', e: m.e || '', staff: normArr(m.staff).filter(Boolean) };
+  if (!m) return { s: '', e: '', staff: [], times: [] };
+  var times = normArr(m.t).filter(function(x){ return x && (x.s || x.e); }).map(function(x){ return { s: x.s || '', e: x.e || '' }; });
+  if (!times.length && (m.s || m.e)) times = [{ s: m.s || '', e: m.e || '' }];
+  return { s: m.s || '', e: m.e || '', staff: normArr(m.staff).filter(Boolean), times: times };
 }
-function evtTimeLabel(m) { return m.s ? (m.s + (m.e ? '〜' + m.e : '')) : (m.e ? '〜' + m.e : ''); }
+function evtSlotLabel(x) { return x.s ? (x.s + (x.e ? '〜' + x.e : '')) : (x.e ? '〜' + x.e : ''); }
+/* 時間帯が複数なら「9:00〜10:00・14:00〜15:00」 */
+function evtTimeLabel(m) {
+  var ts = (m.times && m.times.length) ? m.times : [{ s: m.s || '', e: m.e || '' }];
+  return ts.map(evtSlotLabel).filter(Boolean).join('・');
+}
+/* 時刻の入力1行（開始〜終了・消す） */
+function evtTimeRowHTML(x) {
+  return '<div class="evt-trow"><input type="time" class="fi evt-ts" value="' + escH(x.s || '') + '"><span>〜</span><input type="time" class="fi evt-te" value="' + escH(x.e || '') + '">'
+    + '<button type="button" class="evt-trow-x" aria-label="この時間を消す" title="この時間を消す">×</button></div>';
+}
 function evtChipInnerHTML(name, m, extra) {
   var t = evtTimeLabel(m);
   return (t ? '<span class="evt-time">' + escH(t) + '</span> ' : '') + escH(name) + (extra || '')
@@ -18349,7 +18382,7 @@ function addEvtPrompt(ds, edit) {
   var er = edit && edit.rid ? evtRangesAll().filter(function(x){ return x.id === edit.rid; })[0] : null;
   if (edit && edit.rid && !er) return;
   var isEditRange = !!er, isEditOne = !!(edit && edit.name);
-  var m0 = isEditOne ? evtMetaOf(dat0, edit.name) : { s: '', e: '', staff: er ? normArr(er.staff).filter(Boolean) : [] };
+  var m0 = isEditOne ? evtMetaOf(dat0, edit.name) : { s: '', e: '', staff: er ? normArr(er.staff).filter(Boolean) : [], times: [] };
   var picked = m0.staff.slice();
   var stfList = evtStaffChoices(picked);
   var old = document.getElementById('evt-add-ov'); if (old) old.remove();
@@ -18374,13 +18407,48 @@ function addEvtPrompt(ds, edit) {
       + '<div class="pn" style="font-size:11px;margin-top:4px">までの毎日に出します（連絡表がまだ無い日も、作ったときに出ます）。期間のイベントには時刻は付けられません</div></div>')
     + (isEditRange ? '' :
         '<div id="evt-add-timebox" style="margin-top:10px"><div class="md-flbl">時刻（任意。終了を入れなければ開始だけ出ます）</div>'
-      + '<div style="display:flex;align-items:center;gap:6px"><input type="time" id="evt-add-s" class="fi" value="' + escH(m0.s) + '" style="flex:1"><span>〜</span><input type="time" id="evt-add-e" class="fi" value="' + escH(m0.e) + '" style="flex:1"></div></div>')
+      + '<div id="evt-add-times">' + (m0.times.length ? m0.times : [{ s: '', e: '' }]).map(evtTimeRowHTML).join('') + '</div>'
+      + '<button type="button" id="evt-add-tplus" class="btn btn-g btn-sm" style="margin-top:6px">＋ 時間を足す</button></div>')
     + '<div class="md-flbl" style="margin-top:10px">スタッフ（任意・複数可）</div>'
     + '<div class="evt-stf-pick" id="evt-add-stf">' + (stfList.length ? stfList.map(function(n, i){
         return '<button type="button" class="evt-stf-btn' + (picked.indexOf(n) >= 0 ? ' on' : '') + '" data-i="' + i + '">' + escH(n) + '</button>';
       }).join('') : '<span style="font-size:12px;color:var(--txt3)">スタッフ名簿が空です</span>') + '</div>'
     + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-g" onclick="document.getElementById(\'evt-add-ov\').remove()">キャンセル</button><button class="btn btn-p" id="evt-add-save">' + (isEditOne || isEditRange ? '保存' : '追加') + '</button></div>';
   ov.appendChild(md); document.body.appendChild(ov);
+  /* 時間帯の行：足す・消す（最後の1行は消さずに空にする） */
+  var timesBox = md.querySelector('#evt-add-times'), tPlus = md.querySelector('#evt-add-tplus');
+  function syncTimeRows() {
+    if (!timesBox) return;
+    var n = timesBox.querySelectorAll('.evt-trow').length;
+    timesBox.classList.toggle('multi', n > 1);
+    if (tPlus) tPlus.style.display = n >= EVT_TIMES_MAX ? 'none' : '';
+  }
+  if (timesBox) {
+    timesBox.onclick = function(e){
+      var x = e.target.closest('.evt-trow-x'); if (!x) return;
+      var row = x.closest('.evt-trow');
+      if (timesBox.querySelectorAll('.evt-trow').length > 1) row.remove();
+      else row.querySelectorAll('input').forEach(function(i){ i.value = ''; });
+      syncTimeRows();
+    };
+    tPlus.onclick = function(){
+      if (timesBox.querySelectorAll('.evt-trow').length >= EVT_TIMES_MAX) return;
+      timesBox.insertAdjacentHTML('beforeend', evtTimeRowHTML({ s: '', e: '' }));
+      syncTimeRows();
+      var rows = timesBox.querySelectorAll('.evt-trow'); rows[rows.length - 1].querySelector('.evt-ts').focus();
+    };
+    syncTimeRows();
+  }
+  /* 入力された時間帯（空の行は除き、開始の早い順。開始が空の行は後ろ） */
+  function readTimes() {
+    if (!timesBox) return [];
+    var out = [];
+    timesBox.querySelectorAll('.evt-trow').forEach(function(row){
+      var a = row.querySelector('.evt-ts').value, b = row.querySelector('.evt-te').value;
+      if (a || b) out.push({ s: a, e: b });
+    });
+    return out.sort(function(x, y){ return (x.s || '99') < (y.s || '99') ? -1 : (x.s || '99') > (y.s || '99') ? 1 : 0; });
+  }
   md.querySelector('#evt-add-stf').onclick = function(e){
     var b = e.target.closest('.evt-stf-btn'); if (!b) return;
     var n = stfList[+b.getAttribute('data-i')]; if (n == null) return;
@@ -18403,23 +18471,24 @@ function addEvtPrompt(ds, edit) {
     nameEl.onkeydown = function(e){ if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('evt-add-save').click(); } };
   }
   /* 時刻・スタッフを、その日のイベントのメタに書く（空なら消す） */
-  function putMeta(pg, name, s, e2, staff) {
+  function putMeta(pg, name, times, staff) {
     var k = fbSafeKey(name); if (!k) return;
     pg.evtMeta = pg.evtMeta || {};
     var rec = {};
-    if (s) rec.s = s; if (e2) rec.e = e2; if (staff.length) rec.staff = staff.slice();
+    if (times.length) { if (times[0].s) rec.s = times[0].s; if (times[0].e) rec.e = times[0].e; }
+    if (times.length > 1) rec.t = times.map(function(x){ var o = {}; if (x.s) o.s = x.s; if (x.e) o.e = x.e; return o; });
+    if (staff.length) rec.staff = staff.slice();
     if (Object.keys(rec).length) pg.evtMeta[k] = rec; else delete pg.evtMeta[k];
     if (!Object.keys(pg.evtMeta).length) delete pg.evtMeta;
   }
-  function metaLog(s, e2, staff) {
-    var t = evtTimeLabel({ s: s, e: e2 });
+  function metaLog(times, staff) {
+    var t = evtTimeLabel({ times: times });
     return (t ? ' ' + t : '') + (staff.length ? ' 👤' + staff.join('、') : '');
   }
   document.getElementById('evt-add-save').onclick = function(){
     if (!can('pg')) return;
-    var sEl = document.getElementById('evt-add-s'), eEl = document.getElementById('evt-add-e');
-    var s = sEl ? sEl.value : '', e2 = eEl ? eEl.value : '';
-    if (s && e2 && e2 < s) { toast('終了が開始より前になっています（日付をまたぐ場合は終了を空にしてください）', 'warn'); return; }
+    var times = readTimes();
+    if (times.some(function(x){ return x.s && x.e && x.e < x.s; })) { toast('終了が開始より前の時間があります（日付をまたぐ場合は終了を空にしてください）', 'warn'); return; }
     var staff = picked.slice();
     if (isEditOne || isEditRange) {
       var nv = fbSafeKey((nameEl.value || '').trim());
@@ -18446,13 +18515,13 @@ function addEvtPrompt(ds, edit) {
           }
           if (staff.length) x.staff = staff; else delete x.staff;
           D.evtRanges = a;
-          writeLog('期間イベントを直す', before + ' → ' + x.n + '（' + evtRangeLabel(x) + '）' + metaLog('', '', staff));
+          writeLog('期間イベントを直す', before + ' → ' + x.n + '（' + evtRangeLabel(x) + '）' + metaLog([], staff));
           ov.remove(); saveD(); renderPage(curDs || ds); renderCal(); return;
         }
         var pg0 = D.pages[ds]; if (!pg0) { ov.remove(); return; }
         if (nv !== oldName && !evtRename(ds, oldName, nv)) { ov.remove(); renderPage(ds); return; }
-        putMeta(pg0, nv, s, e2, staff);
-        writeLog('イベントを直す', fmtJ(ds) + ' ' + (nv !== oldName ? oldName + ' → ' : '') + nv + metaLog(s, e2, staff));
+        putMeta(pg0, nv, times, staff);
+        writeLog('イベントを直す', fmtJ(ds) + ' ' + (nv !== oldName ? oldName + ' → ' : '') + nv + metaLog(times, staff));
         ov.remove(); saveD(); renderPage(ds); renderCal();
       };
       if (nv !== oldName) phiGuardText(nv, doSave, function(){ nameEl.focus(); }); else doSave();
@@ -18478,7 +18547,7 @@ function addEvtPrompt(ds, edit) {
         if (_viewMode === 'hd') r.kind = 'hd';
         if (staff.length) r.staff = staff;
         a.push(r); D.evtRanges = a;
-        writeLog('期間イベント追加', v + '（' + evtRangeLabel(r) + '）' + metaLog('', '', staff));
+        writeLog('期間イベント追加', v + '（' + evtRangeLabel(r) + '）' + metaLog([], staff));
       } else {
         var pg = D.pages[ds]; if (!pg) return;
         if (!pg.events) pg.events = [];
@@ -18486,8 +18555,8 @@ function addEvtPrompt(ds, edit) {
         /* 登録した側を記録して色分けに使う。CEは既定なので印を付けない（既存データと同じ扱いになる） */
         if (_viewMode === 'hd') { pg.evtKinds = pg.evtKinds || {}; pg.evtKinds[v] = 'hd'; }
         else if (pg.evtKinds) { delete pg.evtKinds[v]; }
-        putMeta(pg, v, s, e2, staff);
-        writeLog('イベント追加', fmtJ(ds) + ' ' + v + metaLog(s, e2, staff));
+        putMeta(pg, v, times, staff);
+        writeLog('イベント追加', fmtJ(ds) + ' ' + v + metaLog(times, staff));
       }
       ov.remove();
       saveD();
@@ -19895,11 +19964,14 @@ function normMakers(x) {
         .filter(function(t, i, a){ return t && catIds[t] && t !== r.cat && a.indexOf(t) === i; })
     };
   });
-  /* 代表番号を手で選んだ会社 [{cat, name, tel}]（tel が空＝「代表番号なし」を選んだ）。会社は cat＋会社名で特定する */
+  /* 代表番号を手で決めた会社 [{cat, name, tel, tels:[{t, l?}]}]（tels が空＝「代表番号なし」）。会社は会社名で特定する。
+     代表番号は複数持て、それぞれに名前 l（修理受付・夜間など）を付けられる（2026-12-11 本人）。tel は1つ目の写しで、
+     tels を知らない以前の画面のためだけに持つ。以前の形（tel だけ）は tels=[{t:tel}] として読む */
   var reps = (x && x.reps) || [];
   reps = Array.isArray(reps) ? reps : Object.keys(reps).map(function(k){ return reps[k]; });
   reps = reps.filter(function(o){ return o && o.name; }).map(function(o){
-    return { cat: (o.cat && catIds[o.cat]) ? o.cat : '', name: o.name, tel: o.tel || '' };
+    var tels = mkRepTelsNorm(o);
+    return { cat: (o.cat && catIds[o.cat]) ? o.cat : '', name: o.name, tel: tels.length ? tels[0].t : '', tels: tels };
   });
   return { cats: cats, list: list, reps: reps, tree: !!(x && x.tree) };
 }
@@ -19910,6 +19982,21 @@ function mkTreeOn() { return !!(D.makers && D.makers.tree) || adminLike(); }
 /* その人の分野（主のカテゴリ＋ほかの分野） */
 function mkRecCats(r) { return (r.cat ? [r.cat] : []).concat(r.tags || []); }
 function mkReps() { return normMakers(D.makers).reps; }
+var MK_REP_MAX = 5;
+function mkRepTelsNorm(o) {
+  var src = o && o.tels;
+  if (src && !Array.isArray(src)) src = Object.keys(src).map(function(k){ return src[k]; });
+  if (Array.isArray(src)) return src.filter(function(x){ return x && x.t; }).slice(0, MK_REP_MAX).map(function(x){ return { t: String(x.t), l: x.l ? String(x.l) : '' }; });
+  return o && o.tel ? [{ t: String(o.tel), l: '' }] : [];
+}
+/* 手で決めた代表番号を reps の1件にする（Firebase に空の名前を持たせない） */
+function mkRepRec(name, tels) {
+  var ts = tels.map(function(x){ var o = { t: x.t }; if (x.l) o.l = x.l; return o; });
+  var rec = { cat: '', name: name, tel: ts.length ? ts[0].t : '' };
+  if (ts.length) rec.tels = ts;
+  return rec;
+}
+function mkRepTelsLabel(tels) { return tels.map(function(x){ return (x.l ? x.l + ' ' : '') + x.t; }).join('・'); }
 /* 担当交代の履歴（前任）。新しい順、MK_HIST_MAX 件まで。Firebase の配列→オブジェクト化対策込み。
    カードの中に持たせるのは、前任を別カードにすると一覧に同じメーカーが何枚も並び、
    急いで電話したいときに今の担当を探しにくくなるため。 */
@@ -20039,9 +20126,10 @@ function mkHistHTML(r, open) {
   });
   return h + '</div>';
 }
-function mkCardHTML(r, histOpen, rep) {
-  var repD = mkTelDigits(rep);
-  var showTel = function(t){ return t && (!repD || mkTelDigits(t) !== repD); }; /* 代表番号と同じ番号は会社の見出しに出しているので出さない */
+function mkCardHTML(r, histOpen, reps) {
+  /* 代表番号と同じ番号は会社の見出しに出しているので出さない（reps は [{t,l}]。以前の呼び方の文字列も受ける） */
+  var repDs = (Array.isArray(reps) ? reps.map(function(x){ return x.t; }) : (reps ? [reps] : [])).map(mkTelDigits).filter(Boolean);
+  var showTel = function(t){ return t && repDs.indexOf(mkTelDigits(t)) === -1; };
   var acts = can('maker')
     ? ('<div class="mk-acts"><button class="btn btn-g btn-sm" title="担当交代（今の担当を前任として残す）" onclick="openMakerModal(\'' + r.id + '\',true)">' + ico('user', 14) + ' 交代</button><button class="btn btn-g btn-sm" title="編集（誤字・番号の修正）" onclick="mkEdit(\'' + r.id + '\')">' + ico('pencil', 14) + '</button><button class="btn btn-d btn-sm" onclick="mkDel(\'' + r.id + '\')">' + ico('trash', 14) + '</button></div>')
     : '';
@@ -20102,10 +20190,15 @@ function mkRepAuto(members) {
   Object.keys(cnt).forEach(function(d){ if (cnt[d] >= 2 && (!best || cnt[d] > cnt[best] || (cnt[d] === cnt[best] && first[d].o < first[best].o))) best = d; });
   return best ? first[best].t : '';
 }
-function mkCoRep(cat, name, members) {
+/* 会社の代表番号の一覧 [{t, l}]。手で決めたものがあればそれ（空＝なし）、無ければ自動の1つ */
+function mkCoReps(cat, name, members) {
   var o = mkRepOverride(cat, name);
-  return o ? o.tel : mkRepAuto(members);
+  if (o) return o.tels.slice();
+  var a = mkRepAuto(members);
+  return a ? [{ t: a, l: '' }] : [];
 }
+/* 1つ目の代表番号（以前の呼び方。番号の文字列だけ欲しいとき） */
+function mkCoRep(cat, name, members) { var r = mkCoReps(cat, name, members); return r.length ? r[0].t : ''; }
 /* rows（絞り込み前でも後でも）を会社にまとめる。順番は一覧に最初に出てくる順 */
 function mkGroupCos(rows) {
   var map = {}, out = [];
@@ -20136,7 +20229,7 @@ function mkToggleCo(el) {
   renderMakersList();
 }
 function mkCopyCoTel(el) { var t = el.getAttribute('data-tel'); if (t) mkCopyText(t, '代表番号をコピーしました', el); }
-function mkCoHTML(co, rep, open, histHit) {
+function mkCoHTML(co, reps, open, histHit) {
   var c = mkCatColor(co.cat), multi = co.members.length > 1;
   var h = '<div class="mk-co' + (multi ? ' multi' : ' solo') + (open ? ' open' : '') + '" style="--mk-c:' + c.fg + ';--mk-c-bg:' + c.bg + '">';
   h += '<div class="mk-co-hd">';
@@ -20144,46 +20237,86 @@ function mkCoHTML(co, rep, open, histHit) {
     + '<span class="mk-co-name">' + escH(co.name || '（メーカー名未設定）') + '</span>'
     + (multi ? '<span class="mk-co-n">' + co.members.length + '名</span><span class="mk-co-arrow">' + (open ? '▾' : '▸') + '</span>' : '')
     + '</button>';
-  if (rep) h += '<button type="button" class="mk-tel mk-co-tel" data-tel="' + escH(rep) + '" onclick="mkCopyCoTel(this)" title="代表番号（押すとコピー）"><span class="mk-tel-ic" data-ic="🏢">' + ico('building', 14) + '</span><span class="mk-tel-num">' + escH(rep) + '</span></button>';
+  reps.forEach(function(x){
+    h += '<button type="button" class="mk-tel mk-co-tel" data-tel="' + escH(x.t) + '" onclick="mkCopyCoTel(this)" title="代表番号' + (x.l ? '（' + escH(x.l) + '）' : '') + '（押すとコピー）"><span class="mk-tel-ic" data-ic="🏢">' + ico('building', 14) + '</span>'
+      + (x.l ? '<span class="mk-co-tel-l">' + escH(x.l) + '</span>' : '') + '<span class="mk-tel-num">' + escH(x.t) + '</span></button>';
+  });
   if (can('maker') && co.name) h += '<button type="button" class="btn btn-g btn-sm mk-co-edit" data-key="' + escH(co.key) + '" onclick="openMkCoModal(this.getAttribute(\'data-key\'))" title="会社名・代表番号を直す">' + ico('pencil', 14) + ' 会社</button>';
   h += '</div>';
   if (open) {
-    h += '<div class="mk-grid mk-co-body">' + co.members.map(function(r){ return mkCardHTML(r, !!histHit[r.id], rep); }).join('') + '</div>';
+    h += '<div class="mk-grid mk-co-body">' + co.members.map(function(r){ return mkCardHTML(r, !!histHit[r.id], reps); }).join('') + '</div>';
   } else {
     h += '<div class="mk-co-sum">' + co.members.map(function(r){ return escH(r.person || '（担当者名なし）'); }).join('・') + '</div>';
   }
   return h + '</div>';
-}
-/* 代表番号の選択肢。'__auto'＝自動（2人以上の共通の固定電話）、'__none'＝なし、'__manual'＝手入力、ほかは番号そのもの */
-function mkRepChoice(co) {
-  var o = mkRepOverride(co.cat, co.name);
-  if (!o) return { v: '__auto', manual: '' };
-  if (!o.tel) return { v: '__none', manual: '' };
-  var hit = mkRepTels(co).filter(function(t){ return mkTelDigits(t) === mkTelDigits(o.tel); })[0];
-  return hit ? { v: hit, manual: '' } : { v: '__manual', manual: o.tel };
 }
 function mkRepTels(co) {
   var seen = {}, out = [];
   co.members.forEach(function(r){ [r.tel1, r.tel2].forEach(function(t){ var d = mkTelDigits(t); if (d && !seen[d]) { seen[d] = true; out.push(t); } }); });
   return out.sort(function(a, b){ return (mkIsMobile(a) ? 1 : 0) - (mkIsMobile(b) ? 1 : 0); }); /* 固定電話を先に */
 }
-function mkRepSelectHTML(co, attrs) {
-  var ch = mkRepChoice(co), auto = mkRepAuto(co.members);
-  var o = '<option value="__auto"' + (ch.v === '__auto' ? ' selected' : '') + '>自動（' + escH(auto || '候補なし') + '）</option>';
-  mkRepTels(co).forEach(function(t){ o += '<option value="' + escH(t) + '"' + (ch.v === t ? ' selected' : '') + '>' + escH(t) + (mkIsMobile(t) ? '（携帯）' : '') + '</option>'; });
-  o += '<option value="__none"' + (ch.v === '__none' ? ' selected' : '') + '>代表番号なし</option>';
-  o += '<option value="__manual"' + (ch.v === '__manual' ? ' selected' : '') + '>手入力…</option>';
-  return '<select class="ds2 mk-rep-sel" style="margin:0;max-width:100%"' + (attrs || '') + ' onchange="var m=this.parentNode.querySelector(\'.mk-rep-man\');if(m)m.style.display=this.value===\'__manual\'?\'\':\'none\'">' + o + '</select>'
-    + '<input type="text" class="fi mk-rep-man" placeholder="代表番号" value="' + escH(ch.manual) + '" style="margin-top:4px;width:100%;box-sizing:border-box' + (ch.v === '__manual' ? '' : ';display:none') + '">';
+/* 代表番号の入力欄（会社1社ぶん）。決め方＝自動／番号を決める（複数可・名前付き）／なし。
+   番号は担当者の番号から選ぶか手入力。読み取りは mkRepFromEditor */
+function mkRepLineHTML(co, x) {
+  var tels = mkRepTels(co), hit = x.t ? tels.filter(function(t){ return mkTelDigits(t) === mkTelDigits(x.t); })[0] : (tels[0] || '');
+  var manual = !hit;
+  var o = tels.map(function(t){ return '<option value="' + escH(t) + '"' + (t === hit ? ' selected' : '') + '>' + escH(t) + (mkIsMobile(t) ? '（携帯）' : '') + '</option>'; }).join('');
+  o += '<option value="__manual"' + (manual ? ' selected' : '') + '>手入力…</option>';
+  return '<div class="mk-rep-line"><div class="mk-rep-fields">'
+    + '<div class="mk-rep-tel"><select class="ds2 mk-rep-sel" onchange="var m=this.parentNode.querySelector(\'.mk-rep-man\');if(m)m.style.display=this.value===\'__manual\'?\'\':\'none\'">' + o + '</select>'
+    + '<input type="text" class="fi mk-rep-man" placeholder="代表番号" inputmode="tel" value="' + escH(manual ? (x.t || '') : '') + '"' + (manual ? '' : ' style="display:none"') + '></div>'
+    + '<input type="text" class="fi mk-rep-lbl" maxlength="20" placeholder="名前（例：修理受付）" value="' + escH(x.l || '') + '"></div>'
+    + '<button type="button" class="mk-rep-del" onclick="mkRepEdDel(this)" aria-label="この番号を外す" title="この番号を外す">×</button></div>';
 }
-/* 選択欄の値から {tel} を作る。null＝自動（選び直しを持たない） */
-function mkRepFromSel(wrap) {
-  var sel = wrap.querySelector('.mk-rep-sel'); if (!sel) return null;
-  var v = sel.value;
-  if (v === '__auto') return null;
-  if (v === '__none') return { tel: '' };
-  if (v === '__manual') { var m = wrap.querySelector('.mk-rep-man'); var t = m ? m.value.trim() : ''; return t ? { tel: t } : null; }
-  return { tel: v };
+function mkRepEditorHTML(co) {
+  var o = mkRepOverride(co.cat, co.name), auto = mkRepAuto(co.members);
+  var mode = !o ? 'auto' : (o.tels.length ? 'manual' : 'none');
+  var lines = (o && o.tels.length) ? o.tels : [{ t: auto || '', l: '' }];
+  return '<div class="mk-rep-ed" data-key="' + escH(co.key) + '" data-mode="' + mode + '">'
+    + '<select class="ds2 mk-rep-mode" style="margin:0;max-width:100%" onchange="mkRepEdMode(this)">'
+    + '<option value="auto"' + (mode === 'auto' ? ' selected' : '') + '>自動（' + escH(auto || '候補なし') + '）</option>'
+    + '<option value="manual"' + (mode === 'manual' ? ' selected' : '') + '>番号を決める（複数可）</option>'
+    + '<option value="none"' + (mode === 'none' ? ' selected' : '') + '>代表番号なし</option></select>'
+    + '<div class="mk-rep-lines">' + lines.map(function(x){ return mkRepLineHTML(co, x); }).join('')
+    + '<button type="button" class="btn btn-g btn-sm mk-rep-add" onclick="mkRepEdAdd(this)">＋ 番号を足す</button></div></div>';
+}
+function mkRepEdSync(ed) {
+  var n = ed.querySelectorAll('.mk-rep-line').length, add = ed.querySelector('.mk-rep-add');
+  ed.classList.toggle('multi', n > 1);
+  if (add) add.style.display = n >= MK_REP_MAX ? 'none' : '';
+}
+function mkRepEdMode(sel) { var ed = sel.closest('.mk-rep-ed'); ed.setAttribute('data-mode', sel.value); mkRepEdSync(ed); }
+function mkRepEdAdd(btn) {
+  var ed = btn.closest('.mk-rep-ed'); if (ed.querySelectorAll('.mk-rep-line').length >= MK_REP_MAX) return;
+  var co = mkCoAll(ed.getAttribute('data-key')) || { members: [] };
+  btn.insertAdjacentHTML('beforebegin', mkRepLineHTML(co, { t: '', l: '' }));
+  /* 足した行は手入力から始める（担当者の番号は選び直せる） */
+  var lines = ed.querySelectorAll('.mk-rep-line'), ln = lines[lines.length - 1];
+  ln.querySelector('.mk-rep-sel').value = '__manual'; ln.querySelector('.mk-rep-man').style.display = '';
+  ln.querySelector('.mk-rep-man').focus();
+  mkRepEdSync(ed);
+}
+function mkRepEdDel(btn) {
+  var ed = btn.closest('.mk-rep-ed'), ln = btn.closest('.mk-rep-line');
+  if (ed.querySelectorAll('.mk-rep-line').length > 1) ln.remove();
+  else { ln.querySelector('.mk-rep-sel').value = '__manual'; var m = ln.querySelector('.mk-rep-man'); m.value = ''; m.style.display = ''; ln.querySelector('.mk-rep-lbl').value = ''; }
+  mkRepEdSync(ed);
+}
+/* 入力欄から {tels:[{t,l}]} を作る。null＝自動（手で決めたものを持たない）。番号を決めるで1つも無ければ「なし」 */
+function mkRepFromEditor(wrap) {
+  var ed = wrap.querySelector('.mk-rep-ed'); if (!ed) return null;
+  var mode = ed.querySelector('.mk-rep-mode').value;
+  if (mode === 'auto') return null;
+  if (mode === 'none') return { tels: [] };
+  var out = [], seen = {};
+  ed.querySelectorAll('.mk-rep-line').forEach(function(ln){
+    var v = ln.querySelector('.mk-rep-sel').value;
+    var t = (v === '__manual' ? ln.querySelector('.mk-rep-man').value : v).trim();
+    var d = mkTelDigits(t); if (!t || seen[d || t]) return;
+    seen[d || t] = true;
+    out.push({ t: t, l: ln.querySelector('.mk-rep-lbl').value.trim().slice(0, 20) });
+  });
+  return { tels: out.slice(0, MK_REP_MAX) };
 }
 /* 会社1社の会社名・代表番号（会社の見出しの 🏢✏️） */
 function openMkCoModal(key) {
@@ -20197,14 +20330,15 @@ function openMkCoModal(key) {
     + '<div style="font-size:11.5px;color:var(--txt3);margin-bottom:8px">担当者 ' + co.members.length + '名</div>'
     + '<div class="md-flbl">会社名（担当者 ' + co.members.length + '名の会社名をまとめて変えます）</div>'
     + '<input type="text" id="mk-co-name" class="fi" style="width:100%;box-sizing:border-box" value="' + escH(co.name) + '">'
-    + '<div class="md-flbl" style="margin-top:10px">代表番号</div><div id="mk-co-rep">' + mkRepSelectHTML(co) + '</div>'
-    + '<div style="font-size:11px;color:var(--txt3);margin-top:6px;line-height:1.6">自動は、2人以上が共通で持つ固定電話を代表番号にします（携帯は除く）。代表番号と同じ番号は担当者の欄に出しません。</div>'
+    + '<div class="md-flbl" style="margin-top:10px">代表番号</div><div id="mk-co-rep">' + mkRepEditorHTML(co) + '</div>'
+    + '<div style="font-size:11px;color:var(--txt3);margin-top:6px;line-height:1.6">自動は、2人以上が共通で持つ固定電話を代表番号にします（携帯は除く）。「番号を決める」では修理受付・夜間のように番号を' + MK_REP_MAX + 'つまで並べ、名前を付けられます。代表番号と同じ番号は担当者の欄に出しません。</div>'
     + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px"><button class="btn btn-g" onclick="document.getElementById(\'mk-co-ov\').remove()">キャンセル</button><button class="btn btn-p" id="mk-co-save">保存</button></div>';
   ov.appendChild(md); document.body.appendChild(ov);
+  mkRepEdSync(md.querySelector('.mk-rep-ed'));
   document.getElementById('mk-co-save').onclick = function(){
     var newName = document.getElementById('mk-co-name').value.trim();
     if (!newName) { toast('会社名を入力してください', 'warn'); return; }
-    var choice = mkRepFromSel(document.getElementById('mk-co-rep'));
+    var choice = mkRepFromEditor(document.getElementById('mk-co-rep'));
     var cur = mkCoAll(key); if (!cur) { toast('会社が見つかりません（他の人が変えた可能性があります）', 'warn'); return; }
     var renamed = mkNorm(newName) !== mkNorm(cur.name);
     if (renamed && mkGroupCos(mkList()).some(function(c){ return mkNorm(c.name) === mkNorm(newName); })
@@ -20213,10 +20347,10 @@ function openMkCoModal(key) {
     var list = mkList();
     list.forEach(function(r){ if (ids[r.id]) r.maker = newName; });
     var reps = mkReps().filter(function(o){ return !(mkNorm(o.name) === mkNorm(cur.name) || mkNorm(o.name) === mkNorm(newName)); });
-    if (choice) reps.push({ cat: '', name: newName, tel: choice.tel });
+    if (choice) reps.push(mkRepRec(newName, choice.tels));
     mkPut(mkCats(), list, reps);
     saveD();
-    writeLog('メーカー連絡先を編集', '会社 ' + (renamed ? cur.name + ' → ' : '') + newName + '（代表番号 ' + (choice ? (choice.tel || 'なし') : '自動') + '）');
+    writeLog('メーカー連絡先を編集', '会社 ' + (renamed ? cur.name + ' → ' : '') + newName + '（代表番号 ' + (choice ? (mkRepTelsLabel(choice.tels) || 'なし') : '自動') + '）');
     ov.remove(); renderMakers(); toast('保存しました', 'ok');
   };
 }
@@ -20230,21 +20364,22 @@ function openMkRepListModal() {
   var md = document.createElement('div'); md.className = 'md'; md.style.maxWidth = '560px'; md.style.maxHeight = 'calc(85vh / var(--ui-zoom,1))'; md.style.overflowY = 'auto';
   var rows = '';
   cos.sort(function(a, b){ return mkCoSortKey(a.name).localeCompare(mkCoSortKey(b.name), 'ja'); }).forEach(function(co){
-    rows += '<div class="mk-rep-row" data-key="' + escH(co.key) + '"><div class="mk-rep-co"><b>' + escH(co.name) + '</b> <span>' + co.members.length + '名</span></div><div class="mk-rep-pick">' + mkRepSelectHTML(co) + '</div></div>';
+    rows += '<div class="mk-rep-row" data-key="' + escH(co.key) + '"><div class="mk-rep-co"><b>' + escH(co.name) + '</b> <span>' + co.members.length + '名</span></div><div class="mk-rep-pick">' + mkRepEditorHTML(co) + '</div></div>';
   });
   md.innerHTML = '<h3>' + ico('building', 14) + ' 代表番号の確認</h3>'
-    + '<div style="font-size:11.5px;color:var(--txt2);line-height:1.7;margin-bottom:8px">担当者が2人以上の会社の代表番号です。「自動」は、2人以上が共通で持つ固定電話（携帯は除く）です。違っていれば選び直してください。代表番号と同じ番号は担当者の欄に出なくなります。</div>'
+    + '<div style="font-size:11.5px;color:var(--txt2);line-height:1.7;margin-bottom:8px">担当者が2人以上の会社の代表番号です。「自動」は、2人以上が共通で持つ固定電話（携帯は除く）です。違っていれば選び直してください。番号が2つ以上ある会社は「番号を決める」で並べ、名前を付けられます。代表番号と同じ番号は担当者の欄に出なくなります。</div>'
     + (rows || '<div class="pool-empty" style="padding:14px 0">担当者が2人以上の会社はありません</div>')
     + '<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:var(--sur);padding-top:8px"><button class="btn btn-g" onclick="document.getElementById(\'mk-rep-ov\').remove()">キャンセル</button><button class="btn btn-p" id="mk-rep-save">保存</button></div>';
   ov.appendChild(md); document.body.appendChild(ov);
+  md.querySelectorAll('.mk-rep-ed').forEach(mkRepEdSync);
   document.getElementById('mk-rep-save').onclick = function(){
     var all = mkGroupCos(mkList()), reps = mkReps(), changed = 0;
     md.querySelectorAll('.mk-rep-row').forEach(function(row){
       var co = all.filter(function(c){ return c.key === row.getAttribute('data-key'); })[0]; if (!co) return;
-      var before = mkRepOverride(co.cat, co.name), choice = mkRepFromSel(row);
+      var before = mkRepOverride(co.cat, co.name), choice = mkRepFromEditor(row);
       reps = reps.filter(function(o){ return mkNorm(o.name) !== mkNorm(co.name); });
-      if (choice) reps.push({ cat: '', name: co.name, tel: choice.tel });
-      if (JSON.stringify(before ? before.tel : null) !== JSON.stringify(choice ? choice.tel : null)) changed++;
+      if (choice) reps.push(mkRepRec(co.name, choice.tels));
+      if (JSON.stringify(before ? before.tels : null) !== JSON.stringify(choice ? choice.tels : null)) changed++;
     });
     mkPut(mkCats(), mkList(), reps);
     saveD();
@@ -20275,15 +20410,15 @@ function renderMakersListTree() {
   /* 会社ごとにまとめてから絞る：会社名か代表番号に当たれば全員、そうでなければ当たった人だけ */
   var cos = [], shownN = 0;
   mkGroupCos(all.filter(inCat)).forEach(function(co){
-    var rep = mkCoRep(co.cat, co.name, co.members);
+    var reps = mkCoReps(co.cat, co.name, co.members);
     var members = co.members;
     if (q) {
-      var coHit = mkNorm(co.name).indexOf(q) !== -1 || (rep && mkNorm(rep).indexOf(q) !== -1);
+      var coHit = mkNorm(co.name).indexOf(q) !== -1 || reps.some(function(x){ return mkNorm(x.t).indexOf(q) !== -1 || (x.l && mkNorm(x.l).indexOf(q) !== -1); });
       if (!coHit) members = members.filter(memberHit);
     }
     if (!members.length) return;
     shownN += members.length;
-    cos.push({ co: { key: co.key, cat: co.cat, name: co.name, members: members }, rep: rep });
+    cos.push({ co: { key: co.key, cat: co.cat, name: co.name, members: members }, reps: reps });
   });
 
   var cntEl = document.getElementById('mk-count');
@@ -20303,7 +20438,7 @@ function renderMakersListTree() {
   var h = '<div class="mk-colist">' + cos.map(function(x){
     var k = x.co.key;
     var open = x.co.members.length === 1 || (k in _mkCoOpen ? !!_mkCoOpen[k] : !!q);
-    return mkCoHTML(x.co, x.rep, open, histHit);
+    return mkCoHTML(x.co, x.reps, open, histHit);
   }).join('') + '</div>';
   box.innerHTML = h;
 }
