@@ -29,6 +29,9 @@
   var SAMPLE_N = 8;       /* 何回分の平均で判定するか */
   var DPR_MAX = 2;        /* 描く細かさの上限（端末の画素密度がこれより高くても上げない） */
   var PIX_MAX = 3.2e6;    /* 描画面の画素数の上限（大きな画面のPCで重くならないように） */
+  /* 板の描画面は、見えている範囲より上下にこの割合ずつ広く描く。スクロールは描き直しより先に進むので、
+     見えている範囲ちょうどだと、描き直しが追いつくまで端の枠が透明になり、止まった直後は枠が全部消えることがあった（2026-12-11 本人指摘） */
+  var OVER = 0.6;
 
   /* CSS のすりガラスのときの背景（WebGL の模様をグラデーションで近づけたもの） */
   var CSS_BG = {
@@ -208,21 +211,27 @@
   }
   /* 画面に見えている板を、一緒に動く箱ごとに集める。返り値 [{host, list:[[中心x,中心y,半幅,半高,角], …]}]（画面上の位置） */
   function collect() {
-    var groups = [], n = 0;
+    var groups = [], n = 0, cand = [];
     if (st.moving) return groups; /* 板が動く間（開くときの動きなど）は描かない。CSS の半透明の板に任せる */
-    var els = document.querySelectorAll(st.sel), H = innerHeight, W = innerWidth;
-    for (var i = 0; i < els.length && n < MAXN; i++) {
+    var els = document.querySelectorAll(st.sel), H = innerHeight, W = innerWidth, M = Math.round(H * OVER) + 30;
+    for (var i = 0; i < els.length; i++) {
       var el = els[i]; if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
       var b = el.getBoundingClientRect();
-      if (b.bottom < -30 || b.top > H + 30 || b.right < -30 || b.left > W + 30 || b.width < 4 || b.height < 4) continue;
+      /* 見えている範囲の上下 OVER ぶんまで描く（描画面を広く取っているので、スクロールして入ってくる枠も先に描いておく） */
+      if (b.bottom < -M || b.top > H + M || b.right < -30 || b.left > W + 30 || b.width < 4 || b.height < 4) continue;
       /* visibility:hidden の中の板は描かない（スマホでトップを開いている間、裏に隠した連絡表の板が透けて影に見えた） */
       if (el.checkVisibility ? !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) : getComputedStyle(el).visibility === 'hidden') continue;
-      var h = hostOf(el), g = null;
+      cand.push({ el: el, b: b, far: b.bottom < 0 ? -b.bottom : b.top > H ? b.top - H : 0, i: i });
+    }
+    /* 数の上限を超えたら、見えている板から順に描く（上の見えない板で枠を使い切らないように） */
+    if (cand.length > MAXN) cand = cand.sort(function (a, c) { return a.far - c.far || a.i - c.i; }).slice(0, MAXN);
+    cand.forEach(function (x) {
+      var h = hostOf(x.el), g = null, b = x.b;
       for (var j = 0; j < groups.length; j++) if (groups[j].host === h) { g = groups[j]; break; }
       if (!g) { g = { host: h, list: [] }; groups.push(g); }
-      g.list.push([b.left + b.width / 2, b.top + b.height / 2, b.width / 2, b.height / 2, radiusOf(el, b)]);
+      g.list.push([b.left + b.width / 2, b.top + b.height / 2, b.width / 2, b.height / 2, radiusOf(x.el, b)]);
       n++;
-    }
+    });
     st.lastN = n;
     return groups;
   }
@@ -251,18 +260,27 @@
     var sc = host || document.documentElement;
     /* 描画面がページの一番下を決めていそうなら、いったん縮めて中身だけの長さを測る（中身が短くなったのにスクロールできる長さが残らないように） */
     if (L.cv._bot != null && L.cv._bot >= sc.scrollHeight - 1) { L.cv.style.height = '0px'; L.cv._box = ''; }
-    var sh = sc.scrollHeight;
+    var sh = sc.scrollHeight, vh, top, m;
     if (host) {
       var hb = host.getBoundingClientRect();
       z = host.offsetWidth ? hb.width / host.offsetWidth : 1; /* 文字サイズの zoom が箱に掛かっているとき */
-      w = host.clientWidth; h = host.clientHeight;
-      l = host.scrollLeft; t = Math.max(0, Math.min(host.scrollTop, sh - h));
-      ox = hb.left + host.clientLeft * z; oy = hb.top + (host.clientTop + t - host.scrollTop) * z;
+      w = host.clientWidth; vh = host.clientHeight; top = host.scrollTop;
     } else {
-      w = document.documentElement.clientWidth; h = innerHeight;
-      l = window.scrollX || 0; t = Math.max(0, Math.min(window.scrollY || 0, sh - h));
-      ox = 0; oy = (window.scrollY || 0) - t; oy = -oy; /* はみ出して引っぱったとき（iPhone の端の跳ね返り）の分 */
+      w = document.documentElement.clientWidth; vh = innerHeight; top = window.scrollY || 0;
+      l = window.scrollX || 0;
     }
+    /* 見えている範囲の上下に m ずつ広げる。中身の外へははみ出さない（はみ出すとスクロールできる長さが伸びる） */
+    m = Math.round(vh * OVER);
+    t = Math.max(0, Math.min(top - m, sh - vh));
+    h = Math.max(1, Math.min(sh, Math.max(top, 0) + vh + m) - t);
+    if (host) {
+      l = host.scrollLeft;
+      ox = hb.left + host.clientLeft * z; oy = hb.top + (host.clientTop + t - top) * z;
+    } else {
+      ox = 0; oy = t - top; /* はみ出して引っぱったとき（iPhone の端の跳ね返り）も、描画面の上端の画面上の位置 */
+    }
+    /* 広げた分だけ画素が増えるので、上限を超えるときは細かさを下げる */
+    if (w * z * h * z * d * d > PIX_MAX) d = Math.max(0.5, Math.sqrt(PIX_MAX / (w * z * h * z)));
     L.cv._bot = t + h;
     setBox(L.cv, l, t, w, h); /* 縮めて測ったときも、描き直しが要らないときも、必ず元の大きさに戻す */
     var sig = [w, h, l, t, Math.round(ox), Math.round(oy), d, st.q, st.bg + st.dark, Math.round((window.scrollY || 0) * 0.12)].join(',') + '|' + list.map(function (x) { return x.map(function (v) { return Math.round(v); }).join(','); }).join(';');
