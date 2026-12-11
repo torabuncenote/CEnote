@@ -12,11 +12,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # pr-check.mjs が main と比べるため
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
       - name: Run lightweight validation
         run: node .github/scripts/validate.mjs
+      - name: main との比較（版番号・原本ファイル）
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}   # 命令に直接埋め込まない（環境変数で渡す）
+        run: node .github/scripts/pr-check.mjs "origin/$BASE_REF"
       - name: 災害モードの操作ログの試験
         run: node .github/scripts/oplog-test.mjs
       - name: 申し送りの自動繰越の試験
