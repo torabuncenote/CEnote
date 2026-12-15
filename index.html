@@ -4892,6 +4892,7 @@ function fbInit() {
         _saveQueuedCallbacks.forEach(function(cb){ try { cb(false, 'ログアウト'); } catch(e){} }); _saveQueuedCallbacks = [];
         Object.keys(_savePageCallbacks).forEach(function(ds){ (_savePageCallbacks[ds]||[]).forEach(function(cb){ try { cb(false, 'ログアウト'); } catch(e){} }); });
         _savePageCallbacks = {}; _savePageQueue = {}; _savePageWriting = false; _hdTreatMailInFlight = {};
+        _memoSending = {}; _memoReplyMediaBuf = {}; _draftStore = {}; _memoCarryDay = '';
         _fbEverConn = false; _fbConnected = false; /* 接続状態フラグをリセット */
         hideSyncOverlay(false); updateOfflineBanner(); /* 覆い・オフラインの帯を次の人に残さない */
         homeDragAbort(); _homePref = null; _brdChk = null; _brdChkLoading = false; _homeEdit = false; _homeHtml = ''; _homeFailToast = false; /* 次の人にトップの設定を残さない */
@@ -5060,14 +5061,22 @@ function fbInit() {
             }
             /* 開いている連絡表の中身が変わったか（入力中で描き直しを見送ったとき、後で描き直すかの判定に使う） */
             var prevPageSig = (curDs && D.pages && D.pages[curDs]) ? pageSig(D.pages[curDs]) : null;
-            /* saveDPage の待ち行列にある（まだ送っていない）ページは手元の値を残す。受信した d には
+            /* saveDPage の待ち行列にある（まだ送っていない）ページは変更欄だけを残す。受信した d には
                その変更がまだ入っていないので、そのまま差し替えると送る直前に手元の変更が消える（症例行は
                1文字ごとに保存するので、前の書き込みが終わる前に次が積まれることがよくある）。送信中の
                ページは SDK が受信側にも先に反映しているので対象外でよい。 */
             var keepPages = {};
-            Object.keys(_savePageQueue).forEach(function(k){ if (D.pages && D.pages[k]) keepPages[k] = D.pages[k]; });
-            D.pages = d.pages || {};
-            Object.keys(keepPages).forEach(function(k){ D.pages[k] = keepPages[k]; });
+            Object.keys(_savePageQueue).forEach(function(k){
+              if (D.pages && D.pages[k]) keepPages[k] = syncPagePatch(k, D.pages[k]);
+            });
+            D.pages = d.pages ? Object.assign({}, d.pages) : {};
+            Object.keys(keepPages).forEach(function(k){
+              var page = Object.assign({}, D.pages[k] || {});
+              Object.keys(keepPages[k]).forEach(function(f){
+                if (keepPages[k][f] === null) delete page[f]; else page[f] = keepPages[k][f];
+              });
+              D.pages[k] = page;
+            });
             D.stf   = d.stf   || DEF_STF.slice();
             D.phs   = d.phs   || DEF_PHS.slice();
             D.dly   = d.dly   || DEF_DLY.slice();
@@ -5136,11 +5145,7 @@ function fbInit() {
             D._migVer = d._migVer || 0; /* マイグレーションチェック前に復元（未復元だとリロードごとに再実行される） */
             /* 差分保存の基準＝いまサーバーにある状態。既定値で補った項目も含めて今の D から作る（補っただけの値を送り直さない）。
                手元に残した送信待ちのページだけは、受信した側の値を基準にする（次の保存で送られるように） */
-            _syncBase = syncSigMap(D);
-            Object.keys(keepPages).forEach(function(k){
-              var sv = d.pages && d.pages[k];
-              if (sv) _syncBase['pages/' + k] = JSON.stringify(sv); else delete _syncBase['pages/' + k];
-            });
+            _syncBase = syncSigMap(Object.assign({}, D, {pages:d.pages || {}}));
             /* slot_cathsub の freeRole を false に統一（旧データ移行・未完了分のみ） */
             if (!D._migVer || D._migVer < 1) {
               D.dutyCfgMaster.forEach(function(m){ if(m.id==='slot_cathsub') m.freeRole=false; });
@@ -5220,7 +5225,7 @@ function fbInit() {
             var isEditingInPage = mainEditing();
             /* saveD()後2秒以内はリスナーからの再描画を抑制（保存直後に古いデータで上書きされるのを防ぐ） */
             var justSaved = (Date.now() - _savingTs) < 2000;
-            if (wasFirstLoad) carryOverMemos(); /* 未済で繰り越しONの申し送りを今日（以降）へ */
+            if (wasFirstLoad) memoCarryOnDayChange(); /* 未済で繰り越しONの申し送りを今日（以降）へ */
             if (wasFirstLoad) setTimeout(taskDailyCheck, 6000); /* 期限の前日・当日・超過の知らせ（1日1回） */
             if (wasFirstLoad && !curDs) {
               openDefaultPage();
@@ -7297,11 +7302,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/12-214';
+var APP_VERSION = 'Ver.2026/12/15-215';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/15-215', date:'2026-12-15', title:'申し送りの返信と同時操作', items:[
+    {t:'fix', d:'繰り越しと返信が重なると返信が消えることがある問題を修正しました。返信の保存に失敗したときは入力を残してお知らせします'},
+    {t:'fix', d:'一覧が更新される間に、別の申し送りを済にしたり、別の症例に選んだ物品が入ったりする問題を修正しました'}
+  ]},
   { ver:'Ver.2026/12/12-214', date:'2026-12-12', title:'液体ガラスの小窓', items:[
     {t:'fix', d:'見た目「液体ガラス」で小窓を開いた直後、後ろのタイルが一瞬透けて見えていたのを直しました'}
   ]},
@@ -12050,18 +12059,44 @@ var _saveQueued  = null;  /* 書き込み中に溜まった変更 {経路:値}�
    保存1回で約1.5MBを上げ、開いている全員が0.77MBを受け取り直すので、病棟の回線では1回の保存に数秒かかり、
    その間に積まれた保存は待たされ、しかも古い全体の写しが他の人の入力を上書きして消していた。
    いまは「最後にサーバーと一致していた状態」（_syncBase：経路→JSON文字列）と今の D を比べ、
-   違う経路だけを update() で送る。経路は最上位のキー、ただし pages だけは日ごと（pages/YYYY-MM-DD）。
+   違う経路だけを update() で送る。経路は最上位のキー、ただし pages は各日の欄ごと（pages/YYYY-MM-DD/欄名）。
    _syncBase は /data を受信して D を差し替えた直後と、差分を取った直後に更新する。
    null にすると次の保存は全経路を送る（古いセッションの上書きを直すときに使う）。 */
 var _syncBase = null;
 var SYNC_META = { _appSeq:1, _savedAt:1, _sessionId:1, _lastWriter:1 };
+/* 連絡表は日付の下の欄まで分ける。チェックや症例の保存に古い申し送りを含めない。
+   Firebase が残さない空の返信スレッドは、未設定と同じ扱いにする。 */
+function syncPageFields(ds, page, map) {
+  Object.keys(page || {}).forEach(function(k){
+    var v = page[k];
+    if (v == null || (/^(memos|hdMemos|memoCarry|hdMemoCarry)$/.test(k) && !Object.keys(v).length)) return;
+    var t = JSON.stringify(v);
+    if (t !== undefined) map['pages/' + ds + '/' + k] = t;
+  });
+}
+/* 1日分の更新と、受信時に保存待ちの欄だけを戻す処理で共用。 */
+function syncPagePatch(ds, page) {
+  var cur = {}, patch = {}, prefix = 'pages/' + ds + '/';
+  syncPageFields(ds, page, cur);
+  Object.keys(cur).forEach(function(path){
+    if (!_syncBase || cur[path] !== _syncBase[path]) patch[path.slice(prefix.length)] = JSON.parse(cur[path]);
+  });
+  Object.keys(_syncBase || {}).forEach(function(path){
+    if (path.indexOf(prefix) === 0 && !(path in cur)) patch[path.slice(prefix.length)] = null;
+  });
+  return patch;
+}
 function syncSigMap(obj) {
   var m = {};
   Object.keys(obj || {}).forEach(function (k) {
     if (SYNC_META[k]) return;
-    /* pages は日ごと、lendBook は1件ずつの経路にする。lendBook はルールで「1件ずつなら職員も書ける・丸ごとは管理者だけ」
+    /* pages は各日の欄ごと、lendBook は1件ずつの経路にする。lendBook はルールで「1件ずつなら職員も書ける・丸ごとは管理者だけ」
        にしてあるので、丸ごとの経路で送ると一般職員の保存が拒否される */
-    if (k === 'pages' || k === 'lendBook' || k === 'supReq' || k === 'supReqItems') { /* supReq（物品請求）も lendBook と同じ1件ずつ */
+    if (k === 'pages') {
+      Object.keys(obj.pages || {}).forEach(function(ds){ syncPageFields(ds, obj.pages[ds], m); });
+      return;
+    }
+    if (k === 'lendBook' || k === 'supReq' || k === 'supReqItems') { /* supReq（物品請求）も lendBook と同じ1件ずつ */
       var pg = obj[k] || {};
       Object.keys(pg).forEach(function (ds) { var t = JSON.stringify(pg[ds]); if (t !== undefined && t !== 'null') m[k + '/' + ds] = t; });
       return;
@@ -12296,20 +12331,15 @@ function _doFbWrite(data, attempt, callbacks) {
     });
 }
 
-/* ===== ページ単位のFirebase部分書き込み（同時編集の全体上書き対策・限定導入） =====
-   saveD() は毎回 D 全体を /data に set するため、2人が同時に別ページを編集すると
-   後勝ちで一方の変更が丸ごと消える可能性がある。saveDPage(ds) は
-   明確にページ単位の変更だとわかる呼び出し箇所（ops入力・チェックリスト・
-   申し送り・スケジュール）に限定して /data/pages/{ds} だけを set することで
-   この上書きリスクを減らす。saveD本体の書き込みキュー（_saveWriting/_saveQueued等）
-   には一切手を入れず、専用の状態変数（_savePageWriting/_savePageQueue）で
-   直列化する。 */
+/* ===== 1日の変更欄だけを保存する。全体保存とは別に日付ごとに待機する ===== */
 function saveDPage(ds, onComplete) {
   if (_offlineMode) { offlineRecordSoon(); if (onComplete) onComplete(true); return; }
   /* localStorageへの全体書き込みはsaveDと同じ（オフライン/フォールバック対応） */
   sanitizeManualKeys();
   sanitizeEduProgressKeys();
-  try { localStorage.setItem('ce2', JSON.stringify(D)); } catch(e) {}
+  try { localStorage.setItem('ce2', JSON.stringify(D)); } catch(e) {
+    if (!FB_ON || !fbDB) { if (onComplete) onComplete(false, '端末の保存容量不足'); return; }
+  }
   if (!FB_ON || !fbDB) { if (onComplete) onComplete(true, 'local'); return; } /* Firebase OFF → ローカル保存のみ（saveDと同じ） */
   if (!currentUser) { if (onComplete) onComplete(false, '未ログイン'); return; }
   /* _fbDataLoadedガードはsaveDと同様に絶対維持。falseなら書かない（ローカル保存のみ） */
@@ -12369,7 +12399,12 @@ function _doFbPageWrite(ds, attempt, callbacks) {
   }
   _savePageWriting = true;
   _savingTs = Date.now();
-  fbDB.ref('/data/pages/' + ds).set(JSON.parse(JSON.stringify(pageData)))
+  var patch = syncPagePatch(ds, pageData);
+  var write;
+  try {
+    write = Object.keys(patch).length ? fbDB.ref('/data/pages/' + ds).update(patch) : Promise.resolve();
+  } catch (e) { write = Promise.reject(e); } /* 同期例外でも待ち行列を止めない */
+  write
     .then(function() {
       _savingTs = Date.now(); /* サーバーACK後も2秒間エコー抑制を延長（saveDと同様） */
       /* ACKコールバック内から次の saveDPage が呼ばれることがある（特殊治療メールの状態保存など）。
@@ -12449,7 +12484,7 @@ function saveDPaths(paths) {
 
 /* 未保存変更がある状態でタブを閉じようとしたとき警告 */
 window.addEventListener('beforeunload', function(e) {
-  if (_savePending || _saveWriting || _savePageWriting || Object.keys(_savePageQueue).length) { e.preventDefault(); e.returnValue = ''; }
+  if (_savePending || _saveWriting || _savePageWriting || Object.keys(_savePageQueue).length || Object.keys(_memoSending).length) { e.preventDefault(); e.returnValue = ''; }
 });
 
 /* ===== LOCK ===== */
@@ -22231,11 +22266,9 @@ function buildSupRow(ds, key, items, idx, locked, saveItems, renderItems){
   };
   return row;
 }
-/* 症例行を見分ける印。行にはidが無いので、科・中カテゴリ・術式・入室時間で照合する。
-   終了時刻や担当者は含めない——他の人がその行の終了を押しただけで照合に失敗し、
-   物品の選択が無駄になるのを避けるため（書き戻すのは sup だけなので混ざらない）。 */
+/* 同じ術式・時間の行も区別する。編集中に他の人が術式や時間を変えたら反映しない。 */
 function supRowSig(it){
-  return [opsItemDept(it), opsItemCat(it), opsItemName(it), (it && it.time) || '', (it && it.timeTxt) || ''].join('\u0001');
+  return [it && it._rid, opsItemDept(it), opsItemCat(it), opsItemName(it), (it && it.time) || '', (it && it.timeTxt) || ''].join('\u0001');
 }
 
 /* ===== 使用物品のプリセット（術式ごと、2026-12-11） =====
@@ -23528,16 +23561,18 @@ function opsRowLog(ds, kindOrKey, before, after) {
   writeLog(kind === 'cath' ? 'カテ症例の変更' : 'オペ症例の変更', fmtJ(ds) + ' ' + (ta || tb || '（無題）') + '：' + ch.join('／'));
 }
 function opsRowSnap(it) { return it ? JSON.parse(JSON.stringify(it)) : null; }
+/* まだ1件も記録がないときに置く入力欄だけは、保存先に行がなくても新規作成できる。 */
+var _opsEmptyRows = new WeakSet();
 function opsApplyLiveRow(ds, key, items, idx, sig, anchorEl, saveItems, renderItems, mutate) {
   var pg = D.pages[ds];
-  var live = normArr(pg && pg.ops && pg.ops[key]);
-  live = JSON.parse(JSON.stringify(live.length ? live : items));
-  var j = (live[idx] && supRowSig(live[idx]) === sig) ? idx : -1;
-  if (j < 0) {
-    var hits = [];
-    live.forEach(function(it, k){ if (supRowSig(it) === sig) hits.push(k); });
-    if (hits.length === 1) j = hits[0];
-  }
+  var raw = normArr(pg && pg.ops && pg.ops[key]);
+  var live = opsRowsCopy(raw);
+  /* 旧データで行番号から付けた仮の印は、削除・並べ替えをまたぐと別の行を指しうる。 */
+  if (raw.some(function(r){ return r && !r._rid; }) && raw.length !== items.length) live = [];
+  if (pg && !raw.length && items.length === 1 && _opsEmptyRows.has(items[0])) live = opsRowsCopy(items);
+  var hits = [];
+  live.forEach(function(it, k){ if (supRowSig(it) === sig) hits.push(k); });
+  var j = hits.length === 1 ? hits[0] : -1;
   if (j < 0) {
     toast('⚠️ 選んでいる間にこの症例が他の人に変更されたため、反映できませんでした。もう一度選んでください', 'warn');
     safeRenderPage();
@@ -27542,7 +27577,7 @@ function memoReplies(m) {
   if (!m || !m.replies) return [];
   return Object.keys(m.replies).map(function(rid){
     return Object.assign({ _rid: rid }, m.replies[rid]);
-  }).filter(function(r){ return r && (r.text || (r.media && r.media.length)); })
+  }).filter(function(r){ return r && (r.text || memoReplyMediaArr(r).length); })
     .sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
 }
 function memoReplyMediaArr(r) {
@@ -27688,14 +27723,14 @@ function renderMemos(ds, dat, locked) {
     h += '<div class="mp-actions">';
     h += '<label class="memo-done-label" title="既読・完了">'
        + '<input type="checkbox" class="memo-done-cb"'
-       + ' data-idx="' + i + '" data-ds="' + ds + '" data-action="doneMemo"'
+       + ' data-mkey="' + escH(mkey) + '" data-ds="' + ds + '" data-action="doneMemo"'
        + (isDone ? ' checked' : '') + '>'
        + '<span class="memo-done-txt">済</span>'
        + '</label>';
     if (showEdit) h += '<button class="mp-edit" data-mkey="' + escH(mkey) + '" data-action="editMemo" title="編集">' + ico('pencil', 14) + '</button>';
-    if (canMove)  h += '<button class="mp-move" data-idx="' + i + '" data-ds="' + ds + '" data-action="moveMemo" title="別日へ移動">' + ico('calendar-event', 14) + '</button>';
+    if (canMove)  h += '<button class="mp-move" data-mkey="' + escH(mkey) + '" data-ds="' + ds + '" data-action="moveMemo" title="別日へ移動">' + ico('calendar-event', 14) + '</button>';
     if (canMove)  h += '<button class="mp-carry' + (m.carry ? ' on' : '') + '" data-mkey="' + escH(mkey) + '" data-ds="' + ds + '" data-action="toggleMemoCarry" title="' + (m.carry ? '繰り越しON：済でなければ次の日へ移します（タップでOFF）' : '済でなければ次の日へ繰り越す（タップでON）') + '">' + ico('repeat', 14) + '</button>';
-    if (canDel)   h += '<button class="mp-del" data-idx="' + i + '" data-ds="' + ds + '" data-action="delMemo" title="削除">✕</button>';
+    if (canDel)   h += '<button class="mp-del" data-mkey="' + escH(mkey) + '" data-ds="' + ds + '" data-action="delMemo" title="削除">✕</button>';
     h += '</div>';
     h += '<div class="mp-meta">';
     h += '<span class="mp-name">' + escH(m.name || '不明') + '</span>';
@@ -27782,12 +27817,22 @@ function renderMemos(ds, dat, locked) {
   }
   el.innerHTML = h + stubsH;
   draftApply(listDraft);
+  Object.keys(_memoSending).forEach(function(key){ memoReplyBusyUI(_memoSending[key], true); });
   refreshPriorMemoAlert();
 }
 
 /* #memo-list は renderMemos のたびに innerHTML を差し替えるだけの永続DOMなので、
    ここで addEventListener すると呼ぶたびにリスナーが積み増しされる（削除の確認が
    何度も出るなどの原因になる）。フラグで一度きりの登録に固定する。 */
+function memoActionTarget(el) {
+  var ds = el.getAttribute('data-ds');
+  var hit = ds === curDs && findMemoByKey(ds, el.getAttribute('data-mkey'));
+  if (!hit) {
+    toast('この申し送りは移動または削除されました。一覧を更新します', 'warn');
+    if (curDs && D.pages[curDs]) renderMemos(curDs, D.pages[curDs], !can('memo'));
+  }
+  return hit;
+}
 function bindMemoListEvents(el) {
   if (el._memoBound) return;
   el._memoBound = true;
@@ -27798,7 +27843,8 @@ function bindMemoListEvents(el) {
     /* 済チェックボックス */
     var cb = e.target.closest('[data-action="doneMemo"]');
     if (cb) {
-      var idx = parseInt(cb.getAttribute('data-idx'));
+      var target = memoActionTarget(cb); if (!target) return;
+      var idx = target.idx;
       var bds = cb.getAttribute('data-ds');
       if (!D.pages[bds]) return;
       var _bm = memosOf(D.pages[bds]); if (!_bm[idx]) return;
@@ -27829,13 +27875,15 @@ function bindMemoListEvents(el) {
     /* 削除ボタン */
     var btn = e.target.closest('[data-action="delMemo"]');
     if (btn) {
-      delMemo(btn.getAttribute('data-ds'), parseInt(btn.getAttribute('data-idx')));
+      var btnHit = memoActionTarget(btn);
+      if (btnHit) delMemo(btn.getAttribute('data-ds'), btnHit.idx);
       return;
     }
     /* 別日へ移動ボタン */
     var mvBtn = e.target.closest('[data-action="moveMemo"]');
     if (mvBtn) {
-      openMoveMemoModal(mvBtn.getAttribute('data-ds'), parseInt(mvBtn.getAttribute('data-idx')));
+      var mvBtnHit = memoActionTarget(mvBtn);
+      if (mvBtnHit) openMoveMemoModal(mvBtn.getAttribute('data-ds'), mvBtnHit.idx);
       return;
     }
     /* 繰り越しのON/OFF */
@@ -27861,13 +27909,27 @@ function bindMemoListEvents(el) {
 
 /* ===== 申し送りへの返信 =====
    親メモは memoKeyOf(ts+uid) で特定する（memos は配列なのでインデックスは Firebase の
-   エコーでずれうる）。返信自体は m.replies のキー付きオブジェクトに入れ、1ページに
-   閉じた変更なので saveDPage(ds) で保存する。 */
+   エコーでずれうる）。返信自体は m.replies のキー付きオブジェクトに入れ、同期時は当日の
+   スレッドで保存を確定し、プレビュー・災害モードは saveDPage(ds) を使う。 */
 
 /* 返信の一時画像バッファ（親メモキー → バッファ配列） */
 var _memoReplyMediaBuf = {};
+var _memoSending = {}; /* 二重送信を防ぎ、別の日へ移っても完了・失敗を受け取る */
+function memoReplyBusyUI(job, busy) {
+  if (memoKey() !== job.mk) return;
+  var form = document.getElementById('mp-rf-' + job.key);
+  if (!form) return;
+  if (busy) {
+    form.style.display = 'block';
+    form.querySelector('textarea').value = job.text;
+    renderMemoReplyPreview(job.key);
+  }
+  form.querySelectorAll('textarea, input, button').forEach(function(el){ el.disabled = busy; });
+  document.getElementById('mp-rsend-' + job.key).textContent = busy ? '送信中…' : '返信';
+}
 
 function toggleMemoReply(mkey) {
+  if (_memoSending[mkey]) return;
   var f = document.getElementById('mp-rf-' + mkey);
   if (!f) return;
   var open = f.style.display === 'none';
@@ -27893,6 +27955,7 @@ function onMemoReplyMediaAdd(input, mkey) {
     compressImage(file, function(dataUrl, blob) {
       var previewSrc = blob ? URL.createObjectURL(blob) : dataUrl;
       if (!dataUrl && !blob) { pending--; if (pending === 0) renderMemoReplyPreview(mkey); return; }
+      if (!_memoReplyMediaBuf[mkey] || _memoSending[mkey]) return;
       _memoReplyMediaBuf[mkey].push({ type:'image', name:file.name, data:dataUrl, blob:blob, previewSrc:previewSrc });
       pending--;
       if (pending === 0) renderMemoReplyPreview(mkey);
@@ -27907,6 +27970,7 @@ function renderMemoReplyPreview(mkey) {
 }
 
 function postMemoReply(ds, mkey) {
+  if (_memoSending[mkey]) return;
   var ta = document.getElementById('mp-ri-' + mkey);
   if (!ta) return;
   var text = ta.value.trim();
@@ -27935,10 +27999,11 @@ function postMemoReply(ds, mkey) {
 
 function _doPostMemoReply(ds, mkey, text) {
   if (!currentUser) { toast('ログインが必要です', 'warn'); return; }
-  var hit = findMemoByKey(ds, mkey);
-  if (!hit) { toast('返信先の申し送りが見つかりません（再読み込みしてください）', 'warn'); return; }
-  var sendBtn = document.getElementById('mp-rsend-' + mkey);
-  if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '送信中...'; }
+  if (_memoSending[mkey] || !can('memo')) return;
+  var job = { key:mkey, ds:ds, mk:memoKey(), mode:_viewMode, text:text, user:currentUser };
+  if (!memoReplyTarget(job)) { toast('返信先が移動または削除されました。一覧をご確認ください', 'warn'); return; }
+  _memoSending[mkey] = job;
+  memoReplyBusyUI(job, true);
   var buf = (_memoReplyMediaBuf[mkey] || []).slice();
   var ts  = Date.now();
   var reply = {
@@ -27949,48 +28014,123 @@ function _doPostMemoReply(ds, mkey, text) {
     media:   [],
     ts:      ts
   };
-  if (!buf.length) { _finishPostMemoReply(ds, mkey, reply, text, sendBtn); return; }
+  if (!buf.length) { _finishPostMemoReply(job, reply); return; }
   var pending = buf.length;
   buf.forEach(function(mm, idx) {
     var path = 'memo/' + ds + '/reply_' + ts + '_' + idx + '_' + mm.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     uploadToStorage(path, mm.blob || mm.data, function(url, fallback, size, storedPath) {
-      if (!url && !fallback) { /* Storage未接続かつ大きすぎ → この画像はあきらめる */
-        pending--; if (pending === 0) _finishPostMemoReply(ds, mkey, reply, text, sendBtn);
+      if (_memoSending[mkey] !== job) return;
+      if (url || fallback) reply.media.push({
+        type:'image', name:mm.name, url:url || fallback, storagePath:url ? storedPath : null,
+        size:size || null, data:url ? null : fallback
+      });
+      if (--pending) return;
+      if (reply.media.length !== buf.length) {
+        memoReplyFailed(job, '画像を送れませんでした。添付を確認してもう一度返信してください');
         return;
       }
-      reply.media.push({
-        type: 'image', name: mm.name,
-        url: url || fallback,
-        storagePath: url ? storedPath : null,
-        size: size || null,
-        data: url ? null : fallback
-      });
-      pending--;
-      if (pending === 0) _finishPostMemoReply(ds, mkey, reply, text, sendBtn);
+      _finishPostMemoReply(job, reply);
     });
   });
 }
 
-function _finishPostMemoReply(ds, mkey, reply, text, sendBtn) {
-  /* アップロード待ちの間に Firebase のエコーで memos が入れ替わっている可能性があるので
-     ここで改めて親メモを引き直す（閉じ込めた参照は使わない） */
-  var hit = findMemoByKey(ds, mkey);
-  if (!hit) {
-    if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '返信'; }
-    toast('返信先の申し送りが見つかりません（再読み込みしてください）', 'warn');
-    return;
+/* 送信開始時のCE/HDを固定。移動後も同じ投稿が1件だけ見つかれば追いかける。 */
+function memoReplyTarget(job) {
+  var found = [];
+  Object.keys(D.pages).forEach(function(ds){
+    normArr(D.pages[ds] && D.pages[ds][job.mk]).forEach(function(m){
+      if (m && memoKeyOf(m) === job.key) found.push({ds:ds, m:m});
+    });
+  });
+  return found.length === 1 ? found[0] : null;
+}
+function memoReplyFailed(job, msg) {
+  if (_memoSending[job.key] !== job) return;
+  delete _memoSending[job.key];
+  if (currentUser !== job.user) return;
+  memoReplyBusyUI(job, false);
+  var target = memoReplyTarget(job);
+  var k = (target ? target.ds : job.ds) + '|' + job.mode;
+  /* 以前この日を開いたときの、別の欄の下書きは復活させない。 */
+  var retry = draftCapture(null);
+  retry.vals['mp-ri-' + job.key] = job.text;
+  retry.open['mp-rf-' + job.key] = true;
+  if (curDs && mainDraftKey(curDs) === k) draftApply(retry);
+  var draft = _draftStore[k] || (_draftStore[k] = draftCapture(null));
+  Object.assign(draft.vals, retry.vals);
+  Object.assign(draft.open, retry.open);
+  toast(msg || '返信を保存できませんでした。入力を残しています。接続を確認して再送してください', 'warn', 8000);
+}
+function _finishPostMemoReply(job, reply) {
+  var rid = 'r' + reply.ts + '_' + String(reply.uid || '').slice(0,8);
+  function active() {
+    return _memoSending[job.key] === job && currentUser === job.user && can('memo');
   }
-  var m = hit.m;
-  if (!m.replies) m.replies = {};
-  m.replies['r' + reply.ts + '_' + String(reply.uid || '').slice(0, 8)] = reply;
-  saveDPage(ds);
+  function failed(){ memoReplyFailed(job); }
+  function save(retried) {
+    var target = memoReplyTarget(job);
+    if (!target || !active()) { failed(); return; }
+    var ds = target.ds;
+    if (_offlineMode || !FB_ON || !fbDB) {
+      var m = target.m;
+      if (!m.replies) m.replies = {};
+      m.replies[rid] = reply;
+      saveDPage(ds, function(ok){
+        if (!ok) { delete m.replies[rid]; failed(); return; }
+        memoReplySent(job, reply, ds);
+      });
+      return;
+    }
+    if (!_fbDataLoaded || _staleApp || !_fbConnected) { failed(); return; }
+    /* この日のスレッドだけを確定。別端末の書き込みが先なら最新の配列で親を引き直す。
+       /data リスナーが確定値を取り込むので、古い D を書き戻したり追加で saveD しない。 */
+    var ref = fbDB.ref('/data/pages/' + ds + '/' + job.mk);
+    ref.transaction(function(raw){
+      if (!active() || !_fbDataLoaded || _staleApp) return;
+      var hits = normArr(raw).filter(function(m){ return m && memoKeyOf(m) === job.key; });
+      if (hits.length !== 1) return;
+      var m = hits[0];
+      if (!m.replies) m.replies = {};
+      if (m.replies[rid]) return;
+      m.replies[rid] = reply;
+      return raw;
+    }, undefined, false).then(function(result){
+      if (!result.committed) {
+        var next = memoReplyTarget(job);
+        if (!retried && next && next.ds !== ds) { save(true); return; }
+        failed(); return;
+      }
+      memoReplySent(job, reply, ds);
+    }).catch(failed);
+  }
+  try { save(false); } catch (e) { failed(); }
+}
+/* 共有側で確定した後の控えだけを更新する。災害モードでは平文で保存しない。 */
+function memoCacheConfirmed() {
+  if (FB_ON && fbDB && !_offlineMode && _fbDataLoaded) {
+    try { localStorage.setItem('ce2', JSON.stringify(D)); } catch(e) {}
+  }
+}
+function memoReplySent(job, reply, ds) {
+  var mkey = job.key, text = job.text;
+  if (_memoSending[mkey] !== job) return;
+  delete _memoSending[mkey];
+  if (currentUser !== job.user) return;
+  memoCacheConfirmed();
+  Object.keys(_draftStore).forEach(function(k){
+    if (!k.endsWith('|' + job.mode)) return;
+    var draft = _draftStore[k];
+    delete draft.vals['mp-ri-' + mkey]; delete draft.open['mp-rf-' + mkey];
+    if (draft.focus && draft.focus.id === 'mp-ri-' + mkey) draft.focus = null;
+  });
+  _memoReplyMediaBuf[mkey] = [];
+  if (memoKey() === job.mk) {
+    var ta = document.getElementById('mp-ri-' + mkey); if (ta) ta.value = '';
+    var rf = document.getElementById('mp-rf-' + mkey); if (rf) rf.style.display = 'none';
+    if ((curDs === ds || curDs === job.ds) && D.pages[curDs]) renderMemos(curDs, D.pages[curDs], !can('memo'));
+  }
   writeLog('申し送り返信', fmtJ(ds) + ' 「' + (text || '[画像]').slice(0, 30) + (text.length > 30 ? '...' : '') + '」');
   usageAct('memo_reply');
-  var ta = document.getElementById('mp-ri-' + mkey); if (ta) ta.value = '';
-  var rf = document.getElementById('mp-rf-' + mkey); if (rf) rf.style.display = 'none'; /* 送った返信欄は閉じる（下書きとして戻さない） */
-  _memoReplyMediaBuf[mkey] = [];
-  if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '返信'; }
-  renderMemos(ds, D.pages[ds], !can('memo'));
   /* @メンション通知は返信でも飛ばす。ただし消し込みバー（closeItems の mention）には
      入れない — あちらは「未完了の申し送り」を数えており、返信には個別の「済」が無いため */
   var mentioned = extractMentions(text, reply.name);
@@ -29258,8 +29398,8 @@ function memoCarryDays(fromDs, toDs) {
   return Math.round((db - da) / 86400000) + 1;
 }
 /* 記録の作成・更新。patch の null はそのキーを消す */
-function memoCarryStubUpdate(origDs, ck, key, patch) {
-  var pg = D.pages[origDs]; if (!pg) return false;
+function memoCarryStubUpdate(origDs, ck, key, patch, pages) {
+  var pg = (pages || D.pages)[origDs]; if (!pg) return false;
   if (!pg[ck] || typeof pg[ck] !== 'object') pg[ck] = {};
   var st = pg[ck][key] || {};
   for (var p in patch) { if (patch[p] == null) delete st[p]; else st[p] = patch[p]; }
@@ -29310,28 +29450,32 @@ function toggleMemoCarry(ds, mkey) {
   renderMemos(ds, D.pages[ds], !can('memo'));
   toast(m.carry ? '🔁 済でなければ次の日へ繰り越します' : '繰り越しをやめました', 'ok');
 }
-/* 起動時（初回同期の後）と、開いたまま日付が変わったときに呼ぶ。何度走っても結果は同じ
-   （移した後は対象が残らない）ので、複数の端末でほぼ同時に走っても重複しない */
-function carryOverMemos() {
-  /* 保存のガードと揃える。プレビュー（fbDB 未接続）はローカルだけで動くので通す */
-  if (FB_ON && fbDB && !_fbDataLoaded) return 0;
-  var today = toDS(new Date());
-  _memoCarryDay = today;
-  var keys = Object.keys(D.pages || {}).sort();
-  var target = null;
-  for (var i = 0; i < keys.length; i++) { if (keys[i] >= today) { target = keys[i]; break; } }
-  if (!target) return 0; /* 先に連絡表が1枚も無ければ、作らずにそのまま残す */
+/* 端末の写しは処理の要否だけに使う。実際の対象と行き先は確定のたびに再計算する。 */
+function memoCarryPlan(pages, today) {
+  var keys = Object.keys(pages || {}).sort();
+  var target = keys.find(function(k){ return k >= today && pages[k]; });
+  var pending = keys.some(function(ds){
+    return ds < today && MEMO_THREADS.some(function(th){
+      return normArr(pages[ds] && pages[ds][th[0]]).some(function(m){ return m && m.carry && !m.done; });
+    });
+  });
+  return {keys:keys, target:target, pending:pending};
+}
+/* 複数回呼ばれるので、渡された連絡表だけを変更する。画面・ログは確定後に更新。 */
+function memoCarryApply(pages, today, plan) {
+  var keys = plan.keys, target = plan.target;
+  if (!target || !plan.pending) return 0;
   var moved = 0, now = Date.now();
   keys.forEach(function(ds){
     if (ds >= today) return;
-    var pg = D.pages[ds]; if (!pg) return;
+    var pg = pages[ds]; if (!pg) return;
     MEMO_THREADS.forEach(function(th){
       var mk = th[0], ck = th[1];
       if (!pg[mk]) return;
       var arr = normArr(pg[mk]);
       if (!arr.some(function(m){ return m && m.carry && !m.done; })) return;
       pg[mk] = arr; /* 実体の配列にしてから抜き取る */
-      var tp = D.pages[target];
+      var tp = pages[target];
       if (!Array.isArray(tp[mk])) tp[mk] = normArr(tp[mk]);
       for (var j = 0; j < arr.length; ) {
         var m = arr[j];
@@ -29342,61 +29486,57 @@ function carryOverMemos() {
         tp[mk].push(m);
         memoCarryStubUpdate(m.origDs, ck, memoKeyOf(m), {
           to: target, name: m.name || '', head: (m.text || '[画像/動画]').slice(0, 30), ts: now, doneDs: null, delDs: null
-        });
+        }, pages);
         moved++;
       }
     });
   });
-  if (!moved) return 0;
-  saveD(); /* 複数の日を書き換えるので saveDPage は使わない */
+  return moved;
+}
+function memoCarryComplete(target, moved) {
   writeLog('申し送り繰越', fmtJ(target) + ' へ ' + moved + '件');
   renderCal();
   if (curDs) { safeRenderPage(); updateCloseBar(curDs); }
+}
+function carryOverMemos() {
+  if (FB_ON && fbDB) return memoCarryOnDayChange();
+  var today = toDS(new Date()), plan = memoCarryPlan(D.pages, today);
+  var moved = memoCarryApply(D.pages, today, plan);
+  if (plan.target || !plan.pending) _memoCarryDay = today;
+  if (moved) { saveD(); memoCarryComplete(plan.target, moved); }
   return moved;
 }
-
-/* 開いたまま日付をまたいだときの入口（checkTimeNotifs から毎分呼ばれる）。
-   carryOverMemos は元の日と繰越先のページを丸ごと保存するので、手元のデータが古いまま走ると
-   受信できていなかった他の人の返事・編集をサーバーから消してしまう（2026-11-24 現場報告：
-   繰越先で返事が消えた。スマホを閉じていた・受信が遅れていた端末が深夜に繰り越していた）。
-   そこで、つながっているときだけ、関係するページをサーバーから読み直してから繰り越す。
-   つながっていない・保存待ちがあるときは何もせず、次の1分で試し直す（_memoCarryDay を進めない）。
-   起動時（初回受信の直後）は受信したばかりなので、従来どおり carryOverMemos を直接呼ぶ。 */
 var _memoCarryBusy = false;
-var MEMO_CARRY_TIMEOUT_MS = 15000; /* 読み直しが返ってこないときに入口が止まったままにならないように */
 function memoCarryOnDayChange() {
   if (!FB_ON || !fbDB) { carryOverMemos(); return Promise.resolve(); }
-  if (_memoCarryBusy || !_fbDataLoaded || !_fbConnected) return Promise.resolve();
-  var today = toDS(new Date());
-  var keys = Object.keys(D.pages || {}).sort();
-  var want = [];
-  keys.forEach(function(ds){
-    var pg = D.pages[ds];
-    if (ds >= today) { if (!want.some(function(k){ return k >= today; })) want.push(ds); return; }
-    MEMO_THREADS.forEach(function(th){
-      normArr(pg && pg[th[0]]).forEach(function(m){
-        if (!(m && m.carry && !m.done)) return;
-        /* 「→繰越」の記録は最初に書かれた日（memoOrigDs）に書くので、そのページも読み直す */
-        [ds, memoOrigDs(m, ds)].forEach(function(k){ if (k && D.pages[k] && want.indexOf(k) < 0) want.push(k); });
-      });
-    });
-  });
-  if (!want.some(function(k){ return k < today; })) { _memoCarryDay = today; return Promise.resolve(); }
+  var user = currentUser, today = toDS(new Date());
+  function ready() {
+    return user && currentUser === user && !_staleApp && _fbDataLoaded && _fbConnected &&
+      !_saveWriting && !_savePending && !_savePageWriting && !Object.keys(_savePageQueue).length;
+  }
+  if (_memoCarryBusy || !ready()) return Promise.resolve();
+  var plan = memoCarryPlan(D.pages, today);
+  if (!plan.pending) { _memoCarryDay = today; return Promise.resolve(); }
+  if (!plan.target) return Promise.resolve();
   _memoCarryBusy = true;
-  /* 読んでいる間に手元でそのページを書き換えたら、読んだ値で上書きしない（印で比べる） */
-  var sig = function(){ return want.map(function(ds){ return JSON.stringify(D.pages[ds] || null); }).join('\n'); };
-  var before = sig();
-  var busy = function(){ return _saveWriting || _savePending || _savePageWriting || Object.keys(_savePageQueue || {}).length > 0; };
-  /* 時間切れのタイマーは読み終えたら止める（止めないと15秒後に誰も受け取らない reject が出て、errCapture が毎日エラーとして記録する） */
-  var tmr = null;
-  var timeout = new Promise(function(_, rej){ tmr = setTimeout(function(){ rej(new Error('timeout')); }, MEMO_CARRY_TIMEOUT_MS); });
-  return Promise.race([Promise.all(want.map(function(ds){ return fbDB.ref('/data/pages/' + ds).get(); })), timeout]).then(function(snaps){
-    clearTimeout(tmr);
-    /* 手元に送っていない変更がある・読む間に変わった・切れたときは何もしない（次の1分で試し直す） */
-    if (busy() || !_fbConnected || sig() !== before) return;
-    snaps.forEach(function(s, i){ var v = s.val(); if (v) D.pages[want[i]] = v; });
-    carryOverMemos();
-  }).catch(function(){ /* 読めない・時間切れなら次の1分で試し直す */ }).then(function(){ clearTimeout(tmr); _memoCarryBusy = false; });
+  /* 元の日・行き先・最初の日を一度に確定できる最小の共通の場所。競合したら最新の
+     pages で再実行する。仮の結果は /data の受信側に流さず、確定した結果だけを受け取る。 */
+  var moved = 0;
+  return Promise.resolve().then(function(){
+    return fbDB.ref('/data/pages').transaction(function(pages){
+      if (!pages || !ready() || today !== toDS(new Date())) return;
+      plan = memoCarryPlan(pages, today);
+      moved = memoCarryApply(pages, today, plan);
+      if (moved) return pages;
+    }, undefined, false);
+  }).then(function(result){
+    if (!result.committed || currentUser !== user) return; /* 未確定なら次の1分で再試行 */
+    _memoCarryDay = today;
+    memoCacheConfirmed();
+    memoCarryComplete(plan.target, moved);
+  }).catch(function(){
+    if (currentUser === user && _fbConnected) toast('申し送りの繰り越しを保留しました。自動で再試行します', 'warn');
+  }).finally(function(){ _memoCarryBusy = false; });
 }
 
 function fmtTS(ts) {
@@ -30330,6 +30470,7 @@ function buildOPS(ds,dat,locked) {
   function buildItemListTree(cardEl, key, masterTree, labelName, itemId, withTime, withOrder, withSup) {
     var items = (ops[key] && ops[key].length) ? ops[key] : [{dept:'',cat:'',sel:'',txt:'',time:'',timeTxt:'',order:'',sup:[],_rid:opsNewRid()}];
     /* 行ごとの印を付け、描画時点の写しを持つ（opsSaveRows が他の人の変更と合流させるため） */
+    if (items !== ops[key]) _opsEmptyRows.add(items[0]);
     var rowSt = { base: items === ops[key] ? opsRowsCopy(opsEnsureRids(items)) : [] };
 
     function makeDeptOpts(sel2) {
@@ -30597,6 +30738,7 @@ function buildOPS(ds,dat,locked) {
     /* showQuickBtns: 省略またはtrueのときクイック追加ボタンを表示 */
     if (showQuickBtns === undefined) showQuickBtns = true;
     var items = (ops[key] && ops[key].length) ? ops[key] : [{sel:'',txt:'',time:'',timeTxt:'',sup:[],_rid:opsNewRid()}];
+    if (items !== ops[key]) _opsEmptyRows.add(items[0]);
     var rowSt = { base: items === ops[key] ? opsRowsCopy(opsEnsureRids(items)) : [] }; /* ツリー版と同じ */
 
     /* ===== クイック追加ボタン行（cardElに直接追加 → renderItemsで消えない） ===== */
