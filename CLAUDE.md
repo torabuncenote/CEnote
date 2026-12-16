@@ -212,7 +212,7 @@ function can(id) {
 **Always use `can(id)` for permission checks — not `lk(id)&&!isAdmin`.** The latter ignores per-user grants.
 
 **デベロッパ（`/devs/{uid}: true`、`isDev` / `devOn()` / `adminLike()`、2026-10-29）**：管理者とは別の権限。海斗の開発用アカウント向け。
-- **読むのは管理者と同じ全部、変えられるのは業務とマスタ全部、「人と安全」は変えられない。** 人と安全＝職員名簿・紐付け・非表示・職員番号・教育枠（`stf`/`stfLinks`/`stfHidden`/`stfNo`/`stfEdu`）、ロック設定（`lk`）、自動削除、災害PIN・災害対応中、通知設定（`emailjsCfg`/`fcmCfg`）、ユーザー管理・権限・利用許可・`/devs` の付け外し、バックアップの作成以外（復元・削除・間引き）、改善要望と担当の希望の状態・返信・メモ。**この線はルール（`DEV` の条件）とアプリの両方で引いている。**
+- **読むのは管理者と同じ全部、変えられるのは業務とマスタ全部、「人と安全」は変えられない。** 人と安全＝職員名簿・紐付け・非表示・職員番号・教育枠（`stf`/`stfLinks`/`stfHidden`/`stfNo`/`stfEdu`）、ロック設定（`lk`）、自動削除、災害PIN・災害対応中、通知設定（`emailjsCfg`/`fcmCfg`）、ユーザー管理・権限・利用許可・`/devs` の付け外し、バックアップの作成以外（復元・削除・間引き）、改善要望の削除と管理者メモの変更、担当の希望の状態・返信・メモ。**この線はルール（`DEV` の条件）とアプリの両方で引いている。**
 - アプリ側：`adminLike()`（管理者かデベロッパ）は「管理者の画面を見る・業務とマスタを変える」判定、`isAdmin` は「人と安全」の判定のまま。**新しく管理者限定の処理を足すときは、どちらに当たるかを決めてから書くこと**（迷ったら `isAdmin`）。`can(id)`・`canEdu()`・`dataWritable(key)` はデベロッパに真を返す。`DATA_WRITE_PERM` の `'dev'` は「管理者とデベロッパだけ」（`phs`・`shift`）。人と安全の `D` の項目は表に載せない（＝管理者だけ）。
 - ルール側：`/data` の各項目に `DEV` を足し（validate.mjs が `DATA_WRITE_PERM` と照合）、管理者だけが読める場所（`/logs`・`/backups`・`/backup_meta`・`/recent_backup*`・`/feedback`・`/feedbackMemo`・`/dutyReq`・`/userPerms`・`/access`・`/fcmTokens`）の読み取りに `DEV` を足した。他人の掲示板投稿・タスク・ロボット配置図・勤務希望テンプレの書き込みも `DEV` 可。`/devs` の書き込みは管理者だけ。
 - 付け外しは管理者のユーザー管理の「🛠 デベロッパにする／外す」（`toggleDevPriv`）。退職処理（`retireStaff`）と利用停止（`setUserAccess(uid, false)`）は `/devs` も消す。管理者には付けない。**ルールの `DEV` は「`/devs` が true かつ `/access` が true」**——`/devs` だけを見ると、利用停止にした人がデベロッパの権限を持ち続ける（2026-10-29 のセキュリティレビューで指摘）。アプリの `isDev` も同じ条件で決める。
@@ -223,7 +223,7 @@ function can(id) {
 - **エラーの日本語の説明（`errExplain(msg)` / `ERR_JA` / `errWhereJa`）**：開発パネルのエラーに、何が起きたかの日本語と目安（影響小／要注意／不具合）を付け、元の英語の文は下に残す。`ERR_JA` は上から順に最初に当たった式を使う。説明の無いエラーが出たら `ERR_JA` に足すこと。
 - **エラーの自動記録（`errCapture`）**：`window` の `error`／`unhandledrejection` を `/errLogs/{id} = {ts, ver, msg, src, line, col, stack?, where, mode, dev}` に残す。**職員名・uid は入れない**。患者情報の赤が出る文字列は伏せる。同じエラーは1画面1回、1画面 `ERR_SEND_MAX`（10）件まで、プレビュー・初回受信前・災害モード・古い画面では送らない。作成は承認済みの職員なら誰でも、読む・消すは管理者とデベロッパ（ルール）。`ERR_KEEP_DAYS`（30日）より古いものは管理者かデベロッパのログイン時に `cleanOldErrLogs` が消す。
 - **Claude 用の確認コマンド `tools/peek.mjs`**（`node tools/peek.mjs feedback [--all]` / `errors`）：Firebase CLI で本番の改善要望（管理者メモ付き）とエラー記録を読むだけ。名前は出さず記名／匿名だけ、写真は「写真あり」だけ。
-- ロックタブ（ロック設定・ユーザー管理・自動削除）はデベロッパに出さない。改善要望の受信箱と担当の希望の一覧は読むだけ（状態・返信・メモ・見送りのボタンを出さない）。勤務表の取り込みで職員番号（`stfNo`）は送られない（人の項目なので `regularDataUpdate` が落とす）。
+- ロックタブ（ロック設定・ユーザー管理・自動削除）はデベロッパに出さない。改善要望は返信・自分の返信の修正・進捗変更ができる。担当の希望の一覧は読むだけ。勤務表の取り込みで職員番号（`stfNo`）は送られない（人の項目なので `regularDataUpdate` が落とす）。
 
 **職員とアカウント（マスタの「職員・勤務表」の組、`renderStfList`。2026-11-30 に👥スタッフタブから移した）**：名簿（`D.stf`）とログイン用アカウント（`/users`・`/admins`・`/userPerms`）を1人1行にまとめた画面。アカウント情報は `loadStfAcct()` が開いたときに読んで `_stfAcct` に持つ（60秒で読み直し）。プレビューでは Firebase に触れず `stfAcctDemo()` の見本で描く（`stfAcctReal()` が偽）。
 - 追加は `openStfAddModal()` → `doRegister()`：氏名だけなら名簿へ、メールもあれば別アプリ枠（secondApp）でアカウントを作り `D.stfLinks[氏名]=uid` まで一度に行う。既存の職員にアカウントを足すときは `openRegModal(氏名)`（氏名欄は読み取り専用）
@@ -332,7 +332,8 @@ On logout also reset: `_saveWriting`, `_savePending`, `_saveQueued`, `_fbEverCon
 /data/                      — full D object (saveD())
 /board/                     — 掲示板 posts (independent of /data)
 /tasks/                     — タスク管理 (independent of /data; see Task Management section)
-/feedback/{id}              — 改善要望 {kind, area, level, text, img?, anon, uid?, name?, ts, ver, dev, status, stTs?, comments?, adminSeen?}（/data の外。全件は管理者、本人は uid で絞った自分の分だけ読める。作成は全員・変更削除は管理者、comments は本人も追加可＝ルールで強制）
+/feedback/{id}              — 改善要望 {kind, area, level, text, img?, anon, uid?, name?, ts, ver, dev, status, stTs?, comments?, adminSeen?}（受信箱は管理者・開発、本人は自分の分。削除は管理者）
+/feedbackSeen/{uid}/{id}    — 管理者・開発の本人だけが読み書きできる改善要望の既読時刻
 /userPrefs/{uid}           — 自分のトップページの設定 {home?:[機能id…], start?:'home'|'today', style?:'circle'|'tint', ts}（/data の外。本人だけが読み書き＝ルールで強制。/users は login のたびに set() で上書きされるので使えない）
 /dutyReq/{uid}/{id}         — 担当の希望 {name, kind:'day'|'range'|'open', ds?, from?, to?, slots?[], strength, note?, ts, status?:'consider'|'plan'|'skip', reply?, replyTs?}（/data の外。本人は自分の uid 配下、管理者は全体を読む。status/reply は管理者だけが変えられる＝ルールで強制）
 /usage/{YYYY-MM}/{機能id}    — 職員が画面を開いた回数（数字だけ。名前・uidなし、管理者とデベロッパは数えない）。usageHit(id) が swTab・swSubTab（assign_…）・swSumTab（sum_…）・openPage（page）・掲示板・タイムライン・タブレットから +1 の transaction で書く（ルールも前の値＋1だけ許す。transaction は今の値を読むので、1件の数 `/usage/{ym}/{id}` だけは承認済みの職員も読める——読めないと毎回失敗する。2026-12-06 まで1件も記録されていなかった。失敗はエラー記録に1画面1回）。ルール上は管理者とデベロッパが月の一覧を読めるが、**表示はデベロッパの開発パネルだけ**（アナリティクスの一番下の「月の合計」、表は `usageTableHTML`、名前は `USAGE_LABELS`。2026-12-06 本人：ログ画面から移した）。同じ画面を10秒以内に開き直した分は数えない
@@ -340,7 +341,7 @@ On logout also reset: `_saveWriting`, `_savePending`, `_saveQueued`, `_fbEverCon
 /usageM/{YYYY-MM}/{u|au|t}/{id} — その月に使った人数（t/mau＝その月の利用人数）。書き方・読める人は /usageD と同じ。**本番で数えるには `database.rules.json` の `usageD`・`usageM` の反映が必要**
 /errLogs/{id}               — 画面で起きたエラー {ts, ver, msg, src, line, col, stack?, where, mode, dev}（名前・uidなし。作成は承認済みの職員、読む・消すは管理者とデベロッパ。30日で消す）
 /devs/{uid}                 — デベロッパの印（true。付け外しは管理者だけ）
-/feedbackMemo/{id}          — 改善要望の管理者メモ（文字列。管理者だけ。本人が要望を読めるので本体から分けた）
+/feedbackMemo/{id}          — 改善要望の管理者メモ（開発は閲覧のみ、管理者が編集）
 /robotImg/{id}              — ロボット配置図 {data, ts, by, size}（/data の外。D.roboLayouts[i].img が登録時刻）
 /kb/vec/{記録キー}           — ナレッジの意味の数値 {h, s, v, ts}（承認済みの職員が作る。kb.js）
 /kb/img/{投稿id}             — 掲示板の写真の書き起こし {t, ts, uid}（書いた本人と管理者・デベロッパ）
@@ -1329,7 +1330,7 @@ Incomplete memo posts show a 📅 button (`.mp-move`) next to the 済 checkbox i
 ### 返事を書いた本人が直す（2026-11-29 本人）
 
 返事・コメントは**書いた本人だけ**が直せる（管理者でも他人の返事は直さない。消すのは従来どおり）。小窓は `openTextEditModal({title, text, max, phi, onSave})` の1つを共用し、空にはできない。直したものには `editedAt` を持たせ、`editedMarkHTML(x)` が「（編集済み）」を出す。
-- 申し送りの返信 `editMemoReply(ds, mkey, rid)`（`bindMemoListEvents` の `data-action="editMemoReply"`、`saveDPage`）、掲示板の返信 `editBoardReply(postId, rid)`（`/board/{id}/replies/{rid}` に text・editedAt だけ update）、タスクのコメント `taskEditComment(id, cid)`（同じく update。知らせは送り直さない）、改善要望のやり取り `fbEditComment(id, cid, role)`（本人は by:'user'、管理者は by:'admin' の分）、担当の希望 `dreqEdit(el)`（入力欄に戻して同じ id に書き直す。`_dreqEditId`。出した時刻・status・reply は元のまま）。
+- 申し送りの返信 `editMemoReply(ds, mkey, rid)`（`bindMemoListEvents` の `data-action="editMemoReply"`、`saveDPage`）、掲示板の返信 `editBoardReply(postId, rid)`（`/board/{id}/replies/{rid}` に text・editedAt だけ update）、タスクのコメント `taskEditComment(id, cid)`（同じく update。知らせは送り直さない）、改善要望のやり取り `fbEditComment(id, cid, role)`（本人は by:'user'、管理者・開発は by:'admin' のうち自分の分）、担当の希望 `dreqEdit(el)`（入力欄に戻して同じ id に書き直す。`_dreqEditId`。出した時刻・status・reply は元のまま）。
 - 患者情報の確認は投稿と同じ基準（申し送り・掲示板は赤も黄色、タスク・改善要望は赤だけ）。
 - **改善要望の本人の書き換えは `database.rules.json` の `feedback/$id/comments/$cid` の変更（`!data.exists() || data.child('by').val() === 'user'`）の反映が必要**。未反映だと直せず、トーストで知らせる。ほかの4つはルール変更なし。
 
@@ -1359,19 +1360,18 @@ The day page does **not** show an inline tablet section (it would occupy too muc
 
 `openTabletLendModal(ds, mode)` / `openTabletReturnModal(ds, id, mode)` are dynamic `.ov`/`.md` modals with tablet and borrower/returner fields. New lending is allowed only for today's date. Because the modals live **outside `#main`**, `saveTabletLend`/`saveTabletReturn` call `detectPHI` explicitly; the PHI confirmation callback also rechecks date and mode. A return modal remembers its loan ID, source date, mode, and opening date; save re-reads the record by ID and blocks a second return. All operations are gated by `can('tablet')`. **No Firebase rule change needed** — the ledgers live under `/data`.
 
-### 改善要望（`/feedback`、📚 資料 → 💡 改善要望）
+### 改善要望（`/feedback`、ヘルプ → 改善要望）
 
-`pane-feedback`（`renderFeedback()`）。一般職員は「種類 → 画面 → くわしく（種類ごとの書き出しヒント）→ 困り具合 → 写真1枚（任意）→ 匿名」を選んで送り、送信後はお礼画面（「続けて書く」／「終わる＝来た画面へ戻る」）に移る。管理者は同じタブで「📥 届いた要望」（未完了／未確認／支障あり／すべて、状態・管理者メモ・削除）と「✏️ 自分も書く」を切り替える。未確認数は資料サブメニューの `#fb-badge`（管理者のログイン後に1回だけ読む、常時の受信はしない）。
+- `renderFeedback()` は管理者・開発に受信箱と「自分も書く」、一般職員に投稿フォームと「自分の要望」を表示。本人は `fbLoadMine` が uid で絞った自分の記名分だけ読める。管理者メモは `/feedbackMemo` に分離し開発は閲覧のみ。移行は `fbMigrateMemos`。
+- `fbLoadList` は管理者・開発の自分の `/feedbackSeen/{uid}` と最新300件の要望を購読。上部の件数から `fbOpenInbox` で未読一覧へ。初回以外の新着は短く知らせる。ログアウト・一般表示への切替・災害モードでは `fbStopInbox` で解除。プレビューは端末内で役割ごとに分ける。
+- 既読と進捗は独立。本文か本人の最新返信が画面内に入った分だけ `fbMarkAdminSeen` が受信時刻を記録。旧版の処理済みと `adminSeen` は移行時の判定だけに使用。本人側は従来どおり `fbAdminActTs` と端末の既読時刻を比べる。
+- 対応側の返信は `by:'admin'` と `authorUid` を保存し、修正は書いた本人だけ（旧返信で書き手がない場合は従来どおり管理者）。開発には進捗 `status` と `stTs`、自分の返信だけを書き込み許可。要望の削除は管理者だけ。返信の書きかけは画面内で保持し、アカウント切替時に破棄。
 
-- **全件を読めるのは管理者だけ。本人は `orderByChild('uid').equalTo(自分)` の読み取りだけ許される（ルールの `query` 条件で強制）。** 名前を出して送った要望は「📋 自分の要望」（`fbLoadMine`/`fbMineHTML`）で状態を見て、管理者と往復コメント（`comments/{cid} = {by:'admin'|'user', name, text, ts}`、`fbPostComment`）できる。匿名は対象外。
-- **管理者メモは `/feedbackMemo/{id}`（`fbSaveMemo`）。本体に `memo` を置かないこと**——本人が本体を読めるので覚え書きが漏れる。以前の本体の `memo` は管理者が一覧を読み込んだときに `fbMigrateMemos` が移して消す。
-- 未読の目印：本人側は端末内 `ce2_fb_seen_{uid}` の既読時刻と管理者の動き（`stTs`＝状態変更・管理者のコメント、`fbAdminActTs`）を比べる。管理者側は本人の最後のコメントと `adminSeen` を比べる（`fbUserNew`、表示した分だけ `fbMarkAdminSeen` が既読にする）。知らせはアプリ内（`#fb-badge`・📚資料タブの `#lib-badge`）だけでメールは送らない。管理者が返信すると未確認は自動で確認済みになる。
-- コメント欄は描き直しで消えないよう `renderFeedback` が書きかけを拾って戻す。
 - **匿名（`anon`）のときは uid も名前も保存せず、`writeLog` も呼ばない**（writeLog は操作者名を自動で記録するため）。
 - 本文は `#main` の外なので `detectPHI` を明示的に通すが、**止めるのは赤（患者ID・患者の姓名など）だけ**。黄色（氏名らしい文字列）は、要望がアプリの言葉（「どの操作が」「担当表」）だらけで毎回当たるため止めない（使用物品・メーカー担当者名と同じ判断）。
 - 画像は `compressImage` → dataURL で本体に入れる（Storage は使えない）。ルールで1枚40万文字までに制限。
 - 場所の初期値は「どの画面から来たか」（`swTab` が `_fbFrom` に記録）から推測する。プレビューは `localStorage ce2_feedback_pv` に保存して管理者画面まで試せる。
-- **本番で使うには `database.rules.json` の `feedback`・`feedbackMemo` の反映が必要**（未反映だと送信・読み込み時にトーストで知らせる。自分の要望は読み込めない旨を表示する）。
+- **本番で使うには `database.rules.json` の `feedback`・`feedbackSeen`・`feedbackMemo` の反映が必要**（未反映だと送信・読み込み時にトーストで知らせる。自分の要望は読み込めない旨を表示する）。
 
 ### 担当の希望（`/dutyReq`、🙋）
 
