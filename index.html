@@ -1993,51 +1993,86 @@ tr.hdr-absent .hdr-staff-n{color:var(--rd);text-decoration:line-through}
    詳細度が低いので、クラスで色を持っている入力欄には影響しない。
    チェックボックス／ラジオ／色ピッカーは既定の描画に任せる。 */
 input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select{background:var(--sur);color:var(--txt)}
+#print-sheet{display:none}
 @media print{
-  /* 紙は端末ごとの文字サイズ設定に引きずらせない（ダークパレットを @media screen に
-     閉じ込めてあるのと同じ理由）。--ui-zoom は JS が inline style で書くので !important が要る */
-  :root{--ui-zoom:1!important}
-  /* 紙は常に白。ダークのパレットは @media screen 限定なので、印刷では自動的にライトの :root 値に戻る */
-  body{background:#fff!important;font-size:10px}
-  .tb,.atnav .btn,.ov{display:none!important}
-  /* 担当表の印刷（🖨️ボタン）時のみレイアウトを切替。通常のCtrl+Pでは既定のまま。
-     pane-assignはsb内に移動したため、sbは残しつつ担当表paneのみ表示する。
-     position:static で上書きしないとスマホ(position:fixed)では1画面分しか印刷されない */
-  body.printing-at .ab{display:block!important;margin-top:0!important;height:auto!important}
-  body.printing-at .main{display:none!important}
-  body.printing-at .sb{display:block!important;position:static!important;width:auto!important;min-width:0!important;height:auto!important;border:none!important;overflow:visible!important;transform:none!important}
-  body.printing-at .sb>*{display:none!important}
-  body.printing-at #pane-assign{display:block!important;position:static!important;top:auto!important;bottom:auto!important;height:auto!important;flex:none!important;overflow:visible!important}
-  .atw{display:block!important;padding:0!important;overflow:visible!important}
-  .ato{overflow:visible!important;box-shadow:none!important;border:1px solid #ccc!important;border-radius:0!important}
-  #at-zoom-inner{zoom:1!important}
-  .at{font-size:8px!important}
-  .at th,.at td{padding:2px 3px!important;border:1px solid #ccc!important}
-  .dch{font-size:7px!important;padding:1px 3px!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
-  .at td,.at th{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
-  .alg{display:flex!important} /* 凡例は担当表印刷でも見せる */
-  .ph{display:block!important;font-size:12px;font-weight:700;margin-bottom:4px}
-  body.printing-sub .ab{display:block!important;margin-top:0!important;height:auto!important}
-  body.printing-sub .main{display:none!important}
-  body.printing-sub .sb{display:block!important;position:static!important;width:auto!important;min-width:0!important;height:auto!important;border:none!important;overflow:visible!important;transform:none!important}
-  body.printing-sub .stabs{display:none!important}
-  body.printing-sub .atnav{display:none!important}
-  body.printing-sub .sb>:not(#pane-assign):not(#pane-sum){display:none!important}
-  body.printing-sub #pane-assign,body.printing-sub #pane-sum{display:block!important;position:static!important;top:auto!important;bottom:auto!important;height:auto!important;flex:none!important;overflow:visible!important}
-  body.printing-sub [id^="subpane-"]{display:none!important}
-  body[data-print-sub="at"] #subpane-at{display:block!important}
-  body[data-print-sub="my"] #subpane-my{display:block!important}
-  body[data-print-sub="fair"] #subpane-fair{display:block!important}
-  body[data-print-sub="hdfair"] #subpane-hdfair{display:block!important}
-  body[data-print-sub="honin"] #subpane-honin{display:block!important}
-  .hn-tools{display:none!important}
-  .hn-wrap{max-height:none!important;overflow:visible!important}
-  body[data-print-sub="perf"] #subpane-perf{display:block!important}
-  body[data-print-sub="ops"] #subpane-ops{display:block!important}
-  body[data-print-sub="oc"] #subpane-oc{display:block!important}
-  body[data-print-sub="hd"] #subpane-hd{display:block!important}
-  .ops-det-tbl tr{page-break-inside:avoid}
   @page{margin:10mm;size:A4 landscape}
+  @page daily{margin:10mm;size:A4 portrait}
+  body[data-print-sub="day"] #print-sheet,body[data-print-sub="my"] #print-sheet,
+  body[data-print-sub="perf"] #print-sheet:not(.wide){page:daily}
+  :root{--ui-zoom:1!important;color-scheme:light}
+  html,body{height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;background:white!important}
+  body[data-print-sub]>:not(#print-sheet){display:none!important}
+  body[data-print-sub="at"] #print-sheet,body[data-print-sub="my"] #print-sheet,
+  body[data-print-sub="fair"] #print-sheet,body[data-print-sub="hdfair"] #print-sheet,
+  body[data-print-sub="honin"] #print-sheet,body[data-print-sub="perf"] #print-sheet,
+  body[data-print-sub="ops"] #print-sheet,body[data-print-sub="oc"] #print-sheet,
+  body[data-print-sub="hd"] #print-sheet,body[data-print-sub="day"] #print-sheet,
+  body[data-print-sub="notice"] #print-sheet,body[data-print-sub="paper"] #print-sheet{
+    display:block!important;overflow:visible;color:#111;print-color-adjust:exact;-webkit-print-color-adjust:exact
+  }
+  body:not([data-print-sub="paper"]) #print-sheet{font-size:11px;overflow-wrap:anywhere}
+  #print-sheet h1{font-size:16px;margin:0 0 10px}
+  #print-sheet :is(h1,h2,h3,.st,.clt,.hn-sec,.sum-card-ttl,summary){break-after:avoid}
+  #print-sheet :is(tr,.dc,.cli,.oc-card,.ops-item-wrap,.memo-post,.mp-reply,.sum-card-row,.edu-item){break-inside:avoid}
+  #print-sheet :is(.ato,.data-wrap,.hn-wrap,.ops-grid,.clg,.mo,.memo-list,.staffz,.pl-board,.hdash,.sum-card){
+    overflow:visible!important;max-height:none!important;height:auto!important;box-shadow:none!important;break-inside:auto!important
+  }
+  #print-sheet :is(.ops-grid,.memo-list){display:block!important}
+  #print-sheet :is(.sum-card-row .lbl,.dch,.edu-map-cell,.print-value){white-space:normal!important;overflow:visible!important;max-width:100%;text-overflow:clip}
+  #print-sheet .print-value{white-space:pre-wrap!important;min-width:1em}
+  #print-sheet .alg{display:flex!important}
+  #print-sheet thead{display:table-header-group}
+  body:not([data-print-sub="paper"]) #print-sheet table{width:100%!important;min-width:0!important;border-collapse:collapse}
+  body:not([data-print-sub="paper"]) #print-sheet :is(th,td){
+    position:static!important;white-space:normal!important;min-width:0!important;max-width:none!important;
+    height:auto!important;overflow-wrap:anywhere;overflow:visible!important;border:1px solid #b8bec7!important;
+    font-size:11px!important;padding:3px 4px!important
+  }
+  #print-sheet :is(.at,.hn-tbl,.edu-map-tbl){table-layout:fixed}
+  #print-sheet :is(.at,.hn-tbl,.edu-map-tbl) :is(td,th):first-child{width:80px}
+  #print-sheet .dch{font-size:10px!important;padding:1px 2px!important}
+  body:not([data-print-sub="paper"]) #print-sheet table+table{break-before:page}
+  #print-sheet :is(.pl2-row,.pl2-tg,.pl2-ch,.cli,.hdash-sp-item){min-height:0;padding:2px 4px;break-inside:avoid}
+  #print-sheet .pl2-tray{flex-direction:row;flex-wrap:wrap}
+  #print-sheet .pl2-col{opacity:1}
+  #print-sheet .pl2-row.emp .pl2-n{font-size:0}
+  #print-sheet .pl2-row.emp .pl2-n::after{content:'空き';font-size:10px}
+  #print-sheet .pl2-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+  #print-sheet :is(.pl2-ch,.pl2-grp){grid-column:1/-1}
+  #print-sheet .pl2-row{flex-wrap:wrap}
+  #print-sheet .pl2-grp:last-child{display:none}
+  #print-sheet :is(.ops-ttl,.staffz-hd,.group-hd,.edu-dept-sep){break-after:avoid}
+  #print-sheet :is(.ops-card,.clg,.dc,.oc-card,.pl-board,.staffz-hd){padding:6px;box-shadow:none}
+  #print-sheet .ops-ttl{margin-bottom:4px;padding-bottom:4px}
+  #print-sheet .ops-end-row:empty{display:none}
+  #print-sheet .ops-item-wrap{overflow:visible}
+  #print-sheet .ops-item-wrap :is(.ops-staff-row,.ops-end-row){margin-top:2px;flex-wrap:wrap}
+  #print-sheet .oc-card .oc-row{margin:2px 0}
+  #print-sheet .data-tbl thead th{word-break:normal}
+  body[data-print-sub="day"] #print-sheet .data-tbl th:first-child{width:20%!important}
+  body[data-print-sub="my"] #print-sheet .my-days{display:grid!important;grid-template-columns:1fr 1fr}
+  #print-sheet .my-days>div{break-inside:avoid}
+  #print-sheet .my-days>div>div{flex-wrap:wrap}
+  #print-sheet :is(.pl2-l,.pl2-n,.ops-pick-btn,.dc-staff-btn,.hdr-staff-btn){white-space:normal;overflow:visible;text-overflow:clip}
+  #print-sheet .ops-card{margin-bottom:6px;overflow:visible;break-inside:avoid}
+  #print-sheet .mp-actions{position:static;float:right}
+  #print-sheet .memo-post{padding:6px}
+  #print-sheet .memo-post-media img{max-height:50mm;max-width:100%;object-fit:contain}
+  #print-sheet .st{margin:8px 0 4px}
+  body[data-print-sub="at"] #print-sheet .at tr :is(td,th){padding:2px!important;line-height:1.1}
+  #print-sheet .at td.sc span{font-size:10px!important}
+  #print-sheet .at .dch{line-height:1.2}
+  #print-sheet .at .dch{margin:0}
+  body[data-print-sub="oc"] #print-sheet .data-tbl tbody td,
+  body[data-print-sub="at"] #print-sheet .at tr td{padding:1px 3px!important}
+  body[data-print-sub="oc"] #print-sheet .data-tbl td:nth-child(3){white-space:pre-wrap!important}
+  #print-sheet .status-pill{padding:0 4px;line-height:1.4;white-space:normal}
+  #print-sheet .ops-pick-edit,#print-sheet .lastasg-btn{display:none!important}
+  #print-sheet .data-tbl td{line-height:1.4}
+  #print-sheet .sum-card-grid{align-items:start}
+  #print-sheet .sum-badges{break-inside:avoid}
+  #print-sheet .hdwt-sum-list{overflow:visible;max-height:none}
+  #print-sheet .hdwt-sum-list summary{list-style:none}
 }
 @media(max-width:768px){
   :root{--sw:100vw}
@@ -2307,6 +2342,8 @@ details.ana-old>summary{cursor:pointer;margin:0}details.ana-old[open]>summary{ma
 .phi-sev{font-size:15px;font-weight:800;margin-bottom:10px;padding:9px 13px;border-radius:8px;text-align:center}
 .phi-sev-red{background:var(--alert-bg);color:var(--rd);border:1.5px solid var(--alert-bdr)}
 .phi-sev-yellow{background:var(--warn-bg);color:var(--warn-fg);border:1.5px solid var(--warn-bdr)}
+.phi-pending{margin:12px 0 0;font-size:13px;font-weight:700;color:var(--txt)}
+#phi-actions .phi-confirm{color:var(--ac);border-color:var(--ac);background:var(--sur)}
 .phi-desc{font-size:12px;color:var(--txt2);margin-bottom:8px;line-height:1.7}
 .phi-list{margin:0 0 10px;padding:8px 12px 8px 28px;font-size:12px;color:var(--txt);background:var(--sur2);border:1px solid var(--bdr);border-radius:6px;line-height:1.7}
 .phi-list li{margin-bottom:2px}
@@ -2976,7 +3013,7 @@ select.srq-in{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:
 .dash-highlight{outline:2px solid var(--ac);outline-offset:2px}
 /* ===== 印刷スタイル ===== */
 @media print{
-  .tb,.sb,.hbg,.pi,.co,.ln,.oc-card .oc-row:last-child,.btn,.btn-p,.btn-g,.btn-d,.btn-logout,.pool-mini-btn,
+  .tb,.sb,.hbg,.pi,.co,.ln,.btn,.btn-p,.btn-g,.btn-d,.btn-logout,.pool-mini-btn,
   .pool-chip-x,.dg .dc-del,.dg .dc-drag,.dg .dc-edit,.oc-sel,.oc-txt,
   #evt-area button,#aa-trigger,.print-btn,.paper-btn,.srch-btn,.stale-banner,
   .db-add-link,.ops-now-btn,.cbar,
@@ -7302,11 +7339,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/15-215';
+var APP_VERSION = 'Ver.2026/12/16-216';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/16-216', date:'2026-12-16', title:'申し送りの確認と印刷範囲', items:[
+    {t:'fix', d:'申し送りの返信で、患者情報の警告を確認したあとに再度送信を押す必要があった問題を修正しました。「確認して送信」で送信まで進みます'},
+    {t:'fix', d:'集計の指定期間や絞り込みを印刷に反映し、担当表や連絡表の見切れを修正しました'}
+  ]},
   { ver:'Ver.2026/12/15-215', date:'2026-12-15', title:'申し送りの返信と同時操作', items:[
     {t:'fix', d:'繰り越しと返信が重なると返信が消えることがある問題を修正しました。返信の保存に失敗したときは入力を残してお知らせします'},
     {t:'fix', d:'一覧が更新される間に、別の申し送りを済にしたり、別の症例に選んだ物品が入ったりする問題を修正しました'}
@@ -10302,9 +10343,7 @@ function swSubTab(id) {
   /* CSVは担当表と、実績のスキルマップビューだけ。マイ担当・公平性・実績の個人ビューは
      出力対象を持たない */
   var csvBtn   = document.getElementById('btn-sub-csv');
-  var printBtn = document.getElementById('btn-sub-print');
   if (csvBtn)   csvBtn.style.display   = (id==='at' || (id==='perf' && _perfView==='map')) ? '' : 'none';
-  if (printBtn) printBtn.style.display = (id!=='perf' || _perfView==='person') ? '' : 'none';
   if (id==='at')   renderAT();
   if (id==='my')   renderMySchedule();
   if (id==='fair')   renderFairness();
@@ -10353,6 +10392,12 @@ function sumRange() {
   var mf = asY+'-'+pad(asM+1)+'-01', mt = asY+'-'+pad(asM+1)+'-'+pad(last);
   return { from: mf, to: mt, label: asY+'年'+(asM+1)+'月', multi: false };
 }
+/* 年をまたぐ指定期間では、同じ月日を見分けられるようにする。 */
+function sumDayLabel(ds, range) {
+  var p = ds.split('-');
+  var year = range.from.slice(0,4) !== range.to.slice(0,4) ? p[0]+'/' : '';
+  return range.multi ? year + Number(p[1]) + '/' + Number(p[2]) : Number(p[2])+'日';
+}
 /* 期間内で実際に連絡表が存在する日付を昇順で返す（存在しない日は最初から見に行かない） */
 function sumDsList() {
   var r = sumRange(), out = [];
@@ -10378,9 +10423,8 @@ function setSumMode(m) {
 }
 function applySumRange(pfx) {
   var f = document.getElementById(pfx+'-sum-from'), t = document.getElementById(pfx+'-sum-to');
-  if (f) _sumFrom = f.value;
-  if (t) _sumTo   = t.value;
-  if (!_sumFrom || !_sumTo) { toast('開始日と終了日を選んでください', 'warn'); return; }
+  if (!f || !t || !f.value || !t.value) { toast('開始日と終了日を選んでください', 'warn'); return; }
+  _sumFrom = f.value; _sumTo = t.value;
   renderOCSummary(); renderOpsSummary(); renderHdSummary();
 }
 /* 期間切替のコントロール。OC集計と業務集計の両方に同じものを出すので id は接頭辞で分ける */
@@ -10665,6 +10709,7 @@ function renderOpsDetailBody(allRows) {
   h += '</div>';
 
   /* 明細テーブル（グルーピングありなら見出し行を挟む） */
+  var range = sumRange();
   var groupOf = function(r){
     if (f.group==='dept') return r.dept;
     if (f.group==='date') return fmtJ(r.ds);
@@ -10673,7 +10718,7 @@ function renderOpsDetailBody(allRows) {
   };
   var rowHTML = function(r){
     return '<tr class="clickable" onclick="openFromAT(\''+r.ds+'\')">'
-      + '<td style="white-space:nowrap">'+fmtJ(r.ds).slice(5)+'</td>'
+      + '<td style="white-space:nowrap">'+(range.from.slice(0,4) === range.to.slice(0,4) ? fmtJ(r.ds).slice(5) : fmtJ(r.ds))+'</td>'
       + '<td style="white-space:nowrap">'+(r.kind==='オペ'?ico('blade', 14):ico('heart', 14))+r.kind+'</td>'
       + '<td>'+escH(r.dept)+'</td>'
       + '<td>'+escH(r.cat)+'</td>'
@@ -10725,7 +10770,7 @@ function renderOpsDetailBody(allRows) {
     });
   }
   h += '</tbody></table></div>';
-  h += '<div style="font-size:11px;color:var(--txt3);margin-top:8px">※ 行をクリックすると連絡表を開きます。件数が多い期間の印刷は日別ビューを推奨します。</div>';
+  h += '<div style="font-size:11px;color:var(--txt3);margin-top:8px"><span class="screen-only">※ 行をクリックすると連絡表を開きます。件数が多い期間の印刷は日別ビューを推奨します。</span></div>';
   return h;
 }
 
@@ -10818,8 +10863,7 @@ function renderOCSummary() {
     var oc = r.pg.ocData;
     var w  = new Date(r.ds).getDay();
     var wdCls = w===0?'color:var(--rd)':w===6?'color:var(--ac)':'';
-    var pt = r.ds.split('-');
-    var dn = rng.multi ? (parseInt(pt[1],10)+'/'+parseInt(pt[2],10)) : (parseInt(pt[2],10)+'日');
+    var dn = sumDayLabel(r.ds, rng);
     h += '<tr>';
     h += '<td style="white-space:nowrap;'+wdCls+'"><strong>'+dn+'</strong> '+WDL[w]+'</td>';
     h += '<td style="font-weight:700">'+escH(oc.staff||'')+'</td>';
@@ -10974,8 +11018,7 @@ function renderHdSummary() {
   hdSorted.forEach(function(r) {
     var w = new Date(r.ds).getDay();
     var wdCls = w===0?'color:var(--rd)':w===6?'color:var(--ac)':'';
-    var pt = r.ds.split('-');
-    var dn = rng.multi ? (parseInt(pt[1],10)+'/'+parseInt(pt[2],10)) : (parseInt(pt[2],10)+'日');
+    var dn = sumDayLabel(r.ds, rng);
     h += '<tr>';
     h += '<td style="white-space:nowrap;'+wdCls+'"><strong>'+dn+'</strong> '+WDL[w]+'</td>';
     h += '<td class="num">'+(r.day||'<span class="muted">—</span>')+'</td>';
@@ -11004,7 +11047,8 @@ function hdWtSumHTML(rows) {
   var agg = {}, keys = ['1', '2', ''];
   keys.forEach(function(k){ agg[k] = { hd: 0, smp: 0, last: '' }; });
   list.forEach(function(x){ var a = agg[x.it.tank]; a[x.it.use]++; if (x.ds > a.last) a.last = x.ds; });
-  var md = function(ds){ var p = ds.split('-'); return parseInt(p[1],10) + '/' + parseInt(p[2],10); };
+  var range = sumRange(); range.multi = true; /* タンクの記録には常に月を付ける */
+  var md = function(ds){ return sumDayLabel(ds, range); };
   var h = '<div class="sum-card-grid"><div class="sum-card"><div class="sum-card-ttl">' + ico('bed', 14) + ' 病棟タンク</div>';
   keys.forEach(function(k){
     var a = agg[k], n = a.hd + a.smp;
@@ -11193,8 +11237,7 @@ function renderOpsSummary() {
 
   rows.forEach(function(r) {
     var w  = new Date(r.ds).getDay();
-    var pt = r.ds.split('-');
-    var dn = rng.multi ? (parseInt(pt[1],10)+'/'+parseInt(pt[2],10)) : (parseInt(pt[2],10)+'日');
+    var dn = sumDayLabel(r.ds, rng);
     var wdCls = w===0?'color:var(--rd)':w===6?'color:var(--ac)':'';
     h += '<tr class="clickable" onclick="openFromAT(\''+r.ds+'\')">';
     h += '<td style="white-space:nowrap;'+wdCls+'"><strong>'+dn+'</strong> '+WDL[w]+'</td>';
@@ -13749,9 +13792,8 @@ function bindPerfBodyEvents(el) {
     if (action === 'perf-pick-cancel') { _perfPick = false; renderPerf(); return; }
     if (action === 'perf-view') {
       _perfView = btn.getAttribute('data-view'); _perfMapCol = null; renderPerf();
-      var csvBtn = document.getElementById('btn-sub-csv'), printBtn = document.getElementById('btn-sub-print');
+      var csvBtn = document.getElementById('btn-sub-csv');
       if (csvBtn) csvBtn.style.display = (_perfView === 'map') ? '' : 'none';
-      if (printBtn) printBtn.style.display = (_perfView === 'person') ? '' : 'none';
       return;
     }
     if (action === 'perf-cat-toggle') { var ck = btn.getAttribute('data-catkey'); _perfCatOpen[ck] = !_perfCatOpen[ck]; renderPerf(); return; }
@@ -22593,15 +22635,6 @@ function opsChkRefreshCount(det) {
   cbs.forEach(function(cb){ if (cb.checked) dn++; var lb = cb.closest('label'); if (lb) lb.classList.toggle('checked', cb.checked); });
   var n = det.querySelector('.ops-chk-n'); if (n) { n.textContent = dn + ' / ' + cbs.length; n.classList.toggle('all', !!cbs.length && dn === cbs.length); }
 }
-/* 印刷のときは閉じた折りたたみ（6MW・PSGの確認）を開いて刷り、終わったら戻す（閉じた details の中身は CSS では印刷に出せない） */
-(function(){
-  var opened = [];
-  window.addEventListener('beforeprint', function(){
-    opened = [];
-    document.querySelectorAll('#main details.ops-chk:not([open])').forEach(function(d){ d.open = true; opened.push(d); });
-  });
-  window.addEventListener('afterprint', function(){ opened.forEach(function(d){ d.open = false; }); opened = []; });
-})();
 /* details の開閉は bubbling しないので capture で拾う */
 function opsChkBindToggle(root) {
   if (!root || root._opsChkToggle) return; root._opsChkToggle = true;
@@ -24365,7 +24398,7 @@ function renderPage(ds) {
   /* サイドバーのタブに置いていると活用されないため、タブレット・掲示板と同じ並びで
      連絡表ヘッダーから直接開けるようにする（サイドバー側のスケジュールタブは廃止） */
   h+=pageNavTodayBtnHTML('btn btn-sm pnav-today-m');
-  h+='<button class="btn btn-g btn-sm print-btn" onclick="window.print()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
+  h+='<button class="btn btn-g btn-sm print-btn" onclick="printDay()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
   h+='<button class="btn btn-g btn-sm paper-btn" onclick="openPaperSheet(curDs)" title="停電・回線断のときに紙で使う様式を印刷">'+ico('file-text')+'<span class="hd-btn-text"> 紙用</span></button>';
   h+='</div>';
   h+='<div id="prior-memo-alert" style="display:none">'+priorMemoAlertContents(ds)+'</div>';
@@ -24487,7 +24520,7 @@ function renderPage(ds) {
     ];
     /* 現在のカードタグ＋×削除ボタン（全ユーザー）＋テンプレ操作（管理者のみ） */
     if(displayCards2.length>0 || adminLike()){
-      h+='<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 10px;background:var(--sur2);border-radius:var(--rs);border:1px solid var(--bdr);margin-bottom:6px">';
+      h+='<div class="screen-only" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 10px;background:var(--sur2);border-radius:var(--rs);border:1px solid var(--bdr);margin-bottom:6px">';
       if(adminLike()) h+='<span style="font-size:10px;color:var(--txt3);white-space:nowrap">'+(isCustomOps?'個別':'テンプレ')+'</span>';
       displayCards2.forEach(function(cid){
         var def2=null;
@@ -24505,7 +24538,7 @@ function renderPage(ds) {
       h+='</div>';
     }
     /* 全ユーザー：追加ボタン行 */
-    h+='<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:8px">';
+    h+='<div class="screen-only" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:8px">';
     h+='<span style="font-size:10px;color:var(--txt3);white-space:nowrap">追加:</span>';
     opsCardDefs.forEach(function(def3){
       var already3=displayCards2.indexOf(def3.id)!==-1;
@@ -24534,7 +24567,7 @@ function renderPage(ds) {
   var _pjson = JSON.stringify(D.pages[ds]||{});
   var _pbytes = _enc ? _enc.encode(_pjson).length : (function(s){var b=0;for(var ci=0;ci<s.length;ci++){var code=s.charCodeAt(ci);if(code<0x80)b+=1;else if(code<0x800)b+=2;else if(code<0xD800||code>=0xE000)b+=3;else{b+=4;ci++;}}return b;})(_pjson);
   var _pstr = _pbytes < 1024 ? _pbytes+'B' : _pbytes < 1048576 ? (_pbytes/1024).toFixed(1)+'KB' : (_pbytes/1048576).toFixed(2)+'MB';
-  h+='<div style="margin-top:13px;display:flex;justify-content:flex-end;align-items:center;gap:10px">';
+  h+='<div class="screen-only" style="margin-top:13px;display:flex;justify-content:flex-end;align-items:center;gap:10px">';
   h+='<span style="font-size:10px;color:var(--txt3)">'+ico('device-floppy',12)+' このページ: '+_pstr+'</span>';
   if(can('pg')) h+='<button class="btn btn-d btn-sm" onclick="delPage(\''+ds+'\')">'+ico('trash',13)+' 削除</button>';
   h+='</div>';
@@ -25389,9 +25422,9 @@ function _paperChecklistRows(ns, ds, dat) {
   });
   return rows;
 }
-var PAPER_CSS = '@page{size:A4;margin:9mm}body{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:10pt;color:#000;margin:0}'
-  + '.sheet{page-break-after:always}.sheet:last-child{page-break-after:auto}'
-  + 'h1{font-size:14pt;margin:0 0 2px}h2{font-size:11pt;margin:10px 0 3px;border-bottom:2px solid #000;padding-bottom:1px}'
+var PAPER_CSS = '@page{size:A4 portrait;margin:9mm}tr{break-inside:avoid}h1,h2{break-after:avoid}td,th{overflow-wrap:anywhere}body{font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-size:10pt;color:#000;margin:0}'
+  + '.sheet{page-break-after:always}.sheet:last-of-type{page-break-after:auto}'
+  + 'h1{font-size:14pt;margin:0 0 2px}th.paper-section{background:white;border:0;border-bottom:2px solid #000;padding:8px 0 2px}th.paper-section h2{font-size:11pt;margin:0}th.paper-section small{float:right;font-size:9pt;font-weight:400}'
   + '.sub{font-size:8.5pt;color:#333;margin-bottom:4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:2px 4px;vertical-align:top}'
   + 'th{background:#eee;font-size:9pt;text-align:left;font-weight:700}td{height:17px}'
   + '.pbx{display:inline-block;width:11px;height:11px;border:1.4px solid #000;margin-right:4px;vertical-align:-2px;text-align:center;line-height:10px;font-size:9px}'
@@ -25409,12 +25442,17 @@ function paperDaySheetHTML(ds, hd) {
   var dat = (ds && D.pages[ds]) || {}, blank = !ds, box = _paperBox, IN = '<td class="c-in">' + box(false) + '</td>';
   var wd = ds ? '日月火水木金土'.charAt(new Date(ds + 'T00:00:00').getDay()) : '';
   var title = blank ? '＿＿＿年＿＿月＿＿日（＿＿）' : (fmtJ(ds) + '（' + wd + '）');
+  /* 複数日の用紙を混同しないよう、改ページで繰り返される列見出しに対象日も含める。 */
+  function tableHead(label, columns) {
+    return '<table><thead><tr><th class="paper-section" colspan="' + columns + '"><h2><small>' +
+      escH(title) + (hd ? '　HD' : '　CE') + '</small>' + label + '</h2></th></tr><tr>';
+  }
   var h = '<div class="sheet"><h1>' + title + (hd ? '　🩸 HD' : '　🩺 CE') + '　災害用' + (blank ? '（白紙）' : '') + '</h1>';
   h += '<div class="sub">印刷 ' + escH(new Date().toLocaleString('ja-JP')) + '　／　☑＝印刷した時点で済み。「入力済」は復旧後にアプリへ書き写したら付ける。</div>';
 
   /* 担当表 */
   if (!hd) {
-    h += '<h2>担当表</h2><table><tr><th style="width:26%">担当枠</th><th>担当者</th><th class="c-ck">休</th><th>メモ</th><th class="c-in">入力済</th></tr>';
+    h += tableHead('担当表', 5) + '<th style="width:26%">担当枠</th><th>担当者</th><th class="c-ck">休</th><th>メモ</th><th class="c-in">入力済</th></tr></thead>';
     getDutyCfg(dat).forEach(function(s) {
       var nm = blank ? '' : ((dat.duties || {})[s.id] || ''), ab = !blank && dat.dutyAbsent && dat.dutyAbsent[s.id];
       var who = (ab && typeof ab === 'string' && !nm) ? ab : nm;
@@ -25424,14 +25462,14 @@ function paperDaySheetHTML(ds, hd) {
     for (var e = 0; e < 2; e++) h += '<tr><td>' + PAPER_BLANK + '</td><td></td><td class="c-ck">' + box(false) + '</td><td></td>' + IN + '</tr>';
     h += '</table>';
   } else {
-    h += '<h2>HD担当表</h2><table><tr><th style="width:13%">役割</th><th style="width:28%">スタッフ</th><th class="c-ck">休</th><th>備考</th><th class="c-in">入力済</th></tr>';
-    var notes = dat.hdNotes || {};
+    h += tableHead('HD担当表', 5) + '<th style="width:13%">役割</th><th style="width:28%">スタッフ</th><th class="c-ck">休</th><th>備考</th><th class="c-in">入力済</th></tr></thead>';
+    /* HD担当の備考は紙に転記しない。手書き用の空欄のみ残す。 */
     if (!blank) {
       buildHdRoster(ds).forEach(function(r) {
-        h += '<tr><td>' + escH(r.role || '—') + '</td><td>' + escH(r.name || '') + '</td><td class="c-ck">' + box(hdIsAbsent(dat, r.name)) + '</td><td>' + escH(notes[r.name] || '') + '</td>' + IN + '</tr>';
+        h += '<tr><td>' + escH(r.role || '—') + '</td><td>' + escH(r.name || '') + '</td><td class="c-ck">' + box(hdIsAbsent(dat, r.name)) + '</td><td></td>' + IN + '</tr>';
       });
       hdAbsentOffRows(ds, dat).forEach(function(r) {
-        h += '<tr><td>' + escH(r.role || '—') + '</td><td>' + escH(r.name) + '</td><td class="c-ck">' + box(true) + '</td><td>' + escH(notes[r.name] || '') + '</td>' + IN + '</tr>';
+        h += '<tr><td>' + escH(r.role || '—') + '</td><td>' + escH(r.name) + '</td><td class="c-ck">' + box(true) + '</td><td></td>' + IN + '</tr>';
       });
     } else {
       HD_DAY_CODES.forEach(function(c){ h += '<tr><td>' + escH(c) + '</td><td></td><td class="c-ck">' + box(false) + '</td><td></td>' + IN + '</tr>'; });
@@ -25445,7 +25483,7 @@ function paperDaySheetHTML(ds, hd) {
   var ns = hd ? CL_HD : CL_CE, rows;
   if (blank) rows = D[ns.dly].map(function(it){ return { t: dlyText(it), done: false, roles: itemRoles(it) }; });
   else rows = _paperChecklistRows(ns, ds, dat);
-  h += '<h2>' + (hd ? 'HD' : 'CE') + 'チェックリスト</h2><table><tr><th class="c-ck">済</th><th>項目</th><th class="c-nm">実施者</th><th class="c-tm">時刻</th><th class="c-in">入力済</th></tr>';
+  h += tableHead(hd ? 'HDチェックリスト' : 'CEチェックリスト', 5) + '<th class="c-ck">済</th><th>項目</th><th class="c-nm">実施者</th><th class="c-tm">時刻</th><th class="c-in">入力済</th></tr></thead>';
   rows.forEach(function(r) {
     h += '<tr><td class="c-ck">' + box(r.done) + '</td><td' + (r.done ? ' class="done-txt"' : '') + '>' + escH(r.t)
       + (r.roles && r.roles.length ? ' <span style="font-size:8pt">［' + escH(r.roles.join('・')) + '］</span>' : '');
@@ -25457,7 +25495,7 @@ function paperDaySheetHTML(ds, hd) {
 
   /* オペ・カテ症例（CEのみ） */
   if (!hd) {
-    h += '<h2>オペ・カテ症例</h2><table><tr><th style="width:40px">種別</th><th style="width:16%">科</th><th>術式・種別</th><th class="c-tm">入室</th><th class="c-tm">終了</th><th class="c-nm">担当者</th><th class="c-in">入力済</th></tr>';
+    h += tableHead('オペ・カテ症例', 7) + '<th style="width:40px">種別</th><th style="width:16%">科</th><th>術式・種別</th><th class="c-tm">入室</th><th class="c-tm">終了</th><th class="c-nm">担当者</th><th class="c-in">入力済</th></tr></thead>';
     var cases = 0;
     if (!blank) [['ope','オペ'],['cath','カテ']].forEach(function(k){
       opsItemsOf(dat, k[0]).filter(opsItemFilled).forEach(function(it){
@@ -25470,14 +25508,14 @@ function paperDaySheetHTML(ds, hd) {
     h += '</table>';
     /* OC対応 */
     var od = (!blank && dat.ocData) || {};
-    h += '<h2>オンコール（OC）対応</h2><table><tr><th class="c-nm">担当</th><th style="width:120px">種別</th><th class="c-tm">開始</th><th class="c-tm">退勤</th><th>内容</th><th class="c-in">入力済</th></tr>';
+    h += tableHead('オンコール（OC）対応', 6) + '<th class="c-nm">担当</th><th style="width:120px">種別</th><th class="c-tm">開始</th><th class="c-tm">退勤</th><th>内容</th><th class="c-in">入力済</th></tr></thead>';
     h += '<tr><td>' + escH(od.staff || '') + '</td><td>' + box(od.done && ocKind(od) === 'dispatch') + '出動 ' + box(od.done && ocKind(od) === 'leftover') + '残り</td><td>' + escH(od.startTime || '') + '</td><td>' + escH(od.endTime || '') + '</td><td>' + escH(od.note || '') + '</td>' + IN + '</tr>';
     h += '<tr><td>' + PAPER_BLANK + '</td><td>' + box(false) + '出動 ' + box(false) + '残り</td><td></td><td></td><td></td>' + IN + '</tr></table>';
   }
 
   /* タブレット貸出（主観ごとの台帳） */
   var mode = hd ? 'hd' : 'ce';
-  h += '<h2>タブレット貸出・返却</h2><table><tr><th style="width:18%">タブレット</th><th class="c-nm">借りた人</th><th class="c-tm">貸出</th><th class="c-tm">返却</th><th class="c-nm">返却者</th><th class="c-in">入力済</th></tr>';
+  h += tableHead('タブレット貸出・返却', 6) + '<th style="width:18%">タブレット</th><th class="c-nm">借りた人</th><th class="c-tm">貸出</th><th class="c-tm">返却</th><th class="c-nm">返却者</th><th class="c-in">入力済</th></tr></thead>';
   var tl = 0;
   if (!blank) {
     tabletCarryOver(ds, mode).forEach(function(o){ tl++; h += '<tr><td>' + escH(o.log.tablet || '') + '</td><td>' + escH(o.log.borrower || '') + '</td><td>' + escH(fmtMD(o.ds) + ' ' + schedMinToHM(o.log.lentAt || 0)) + '</td><td></td><td></td>' + IN + '</tr>'; });
@@ -25487,9 +25525,16 @@ function paperDaySheetHTML(ds, hd) {
   h += '</table>';
 
   /* 申し送り：未完了のもの（その日のページにあるもの）＋記入欄 */
-  h += '<h2>申し送り</h2><table><tr><th class="c-tm">時刻</th><th class="c-nm">記入者</th><th>内容</th><th class="c-ck">済</th><th class="c-in">入力済</th></tr>';
-  var memos = blank ? [] : memosOf(dat).filter(function(m){ return m && !m.done; });
-  memos.forEach(function(m){ h += '<tr><td></td><td>' + escH(m.name || '') + '</td><td>' + escH(m.text || '').replace(/\n/g, '<br>') + '</td><td class="c-ck">' + box(false) + '</td><td class="c-in">（既）</td></tr>'; });
+  h += tableHead('申し送り', 5) + '<th class="c-tm">時刻</th><th class="c-nm">記入者</th><th>内容</th><th class="c-ck">済</th><th class="c-in">入力済</th></tr></thead>';
+  var memos = blank ? [] : normArr(dat[hd ? 'hdMemos' : 'memos']).filter(function(m){ return m && !m.done; });
+  memos.forEach(function(m){
+    var replies = memoReplies(m).map(function(r){
+      var text = r.text || '';
+      if (memoReplyMediaArr(r).length) text += '（添付画像あり）';
+      return '<div class="subs">↳ ' + escH(r.name || '') + '　' + escH(text).replace(/\n/g, '<br>') + '</div>';
+    }).join('');
+    h += '<tr><td></td><td>' + escH(m.name || '') + '</td><td>' + escH(m.text || '').replace(/\n/g, '<br>') + replies + '</td><td class="c-ck">' + box(false) + '</td><td class="c-in">（既）</td></tr>';
+  });
   for (var k = 0; k < (blank ? 10 : 8); k++) h += '<tr><td></td><td></td><td>' + PAPER_BLANK + '</td><td class="c-ck">' + box(false) + '</td>' + IN + '</tr>';
   h += '</table>';
   h += '<div class="foot">※ 患者さんを特定できる情報（氏名・ID など）は書かないでください。</div></div>';
@@ -25517,7 +25562,9 @@ function _paperPrint(html) {
   fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(fr);
   var d = fr.contentWindow.document; d.open(); d.write(html); d.close();
-  setTimeout(function(){ try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) {} setTimeout(function(){ fr.remove(); }, 2000); }, 300);
+  fr.contentWindow.addEventListener('afterprint', function(){ fr.remove(); }, {once:true});
+  try { fr.contentWindow.focus(); fr.contentWindow.print(); }
+  catch (e) { fr.remove(); toast('印刷画面を開けませんでした', 'warn'); }
 }
 /* 印刷前の確認画面。紙の見た目をそのまま枠の中に出し、スクロールで全ページを確かめてから「印刷」を押す。
    枠の中だけを印刷する（iframe の print）。端末によって枠の中だけを刷れないときのために「別のタブで開く」も置く */
@@ -25537,6 +25584,9 @@ function openPaperPreview(html, label) {
   fr.id = 'paper-prev-frame'; fr.title = '印刷される内容';
   fr.style.cssText = 'flex:1;width:100%;border:1px solid var(--bdr);border-radius:6px;background:#8a8a8a';
   md.appendChild(fr); ov.appendChild(md); document.body.appendChild(ov);
+  var printBtn = document.getElementById('paper-prev-print');
+  printBtn.disabled = true;
+  fr.onload = function(){ printBtn.disabled = !fr.contentDocument.querySelector('.sheet'); };
   fr.srcdoc = html;
   document.getElementById('paper-prev-print').onclick = function(){
     try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { _paperPrint(html); }
@@ -26797,7 +26847,7 @@ function hdCountTotal(dat) {
 /* #hd-count-panel の中身（チップ表示 or 編集フォーム）。renderPageHD の初回描画と
    refreshHdCountPanel の両方から呼ばれる —  #hd-count-panel 自体は常に存在する安定要素にして、
    中身だけ差し替えることで編集ボタン・特殊行の追加/削除のたびにHD日ページ全体を再描画せずに済む。 */
-function hdCountPanelInnerHTML(ds, dat) {
+function hdCountPanelInnerHTML(ds, dat, forPrint) {
   var c = dat.hdCount || {};
   var day = hdCountN(c.day), night = hdCountN(c.night), bw = hdCountN(c.bw), ward = hdWardN(dat);
   var wtArr = hdWtArr(dat), wtSmp = hdWtSmpN(dat), wardLegacy = !wtArr.length && hdCountN(c.ward);
@@ -26805,7 +26855,7 @@ function hdCountPanelInnerHTML(ds, dat) {
   var spFilled = hdCountSpFilled(dat);  /* 件数として数える分（空行を除く） */
   var emArr = hdEmArr(dat), emFilled = emArr.filter(hdEmFilled);
   var total = day + night + bw + ward + spFilled.length + emFilled.length;
-  var locked = !can('ops'); /* 新規ロックIDは作らず、CE側の業務内容ロック(ops)をそのまま流用 */
+  var locked = forPrint || !can('ops'); /* 新規ロックIDは作らず、CE側の業務内容ロック(ops)をそのまま流用 */
   if (_hdCountOpen === 'sp' && !locked && spArr.some(function(sp){ return !sp.id; })) {
     /* 編集操作は添字ではなく安定IDで対象行を引き直せるよう、旧行へIDを付ける（ローカルのDのみ）。
        ここではFirebaseへ保存しない——render関数は書き込みをしてはならない
@@ -27034,7 +27084,7 @@ function renderPageHD(ds) {
   h += '<button class="btn btn-g btn-sm" id="tablet-btn" onclick="openTabletPanel(\'' + ds + '\')" title="タブレット貸出・返却">'+ico('device-tablet')+'<span class="hd-btn-text"> タブレット</span><span id="tablet-btn-badge" class="tbl-badge"' + (_tblOut ? '' : ' style="display:none"') + '>' + _tblOut + '</span></button>';
   /* 掲示板のボタンは外した（2026-11-29 本人：トップページのタイルから開く） */
   h += pageNavTodayBtnHTML('btn btn-sm pnav-today-m');
-  h += '<button class="btn btn-g btn-sm print-btn" onclick="window.print()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
+  h += '<button class="btn btn-g btn-sm print-btn" onclick="printDay()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
   h += '<button class="btn btn-g btn-sm paper-btn" onclick="openPaperSheet(curDs)" title="停電・回線断のときに紙で使う様式を印刷">'+ico('file-text')+'<span class="hd-btn-text"> 紙用</span></button>';
   h += '</div>';
   h += '<div id="prior-memo-alert" style="display:none">' + priorMemoAlertContents(ds) + '</div>';
@@ -27977,19 +28027,18 @@ function postMemoReply(ds, mkey) {
   var buf = _memoReplyMediaBuf[mkey] || [];
   if (!text && !buf.length) return;
   if (!can('memo')) { toast('🔒 申し送りの編集はロックされています', 'warn'); return; }
-  /* 患者情報チェック。#main 内なので focusout ガードも効くが、送信時は postMemo と同じく
-     明示的に見る（ブロック級は続行させない＝掲示板側とは違い phiHasBlock を尊重する） */
+  /* 返信は送信時だけ確認する。警告の確認から同じ返信処理に進む。 */
   if (text) {
     var result = detectPHI(text);
     if (result.red.length || result.yellow.length) {
       showPHIPopup({
         result: result,
-        mode: 'memo',
+        mode: 'memo', memoAction: '送信',
         onFix: function(){ var t = document.getElementById('mp-ri-' + mkey); if (t) t.focus(); },
-        onProceed: phiHasBlock(result) ? null : function(){
+        onProceed: phiHasBlock(result) ? null : memoConfirmedAction(ds, ta, text, function(){
           writeLog('PHI警告を確認して送信', '検知内容: ' + result.red.concat(result.yellow).join(', '));
           _doPostMemoReply(ds, mkey, text);
-        }
+        })
       });
       return;
     }
@@ -28131,6 +28180,7 @@ function memoReplySent(job, reply, ds) {
   }
   writeLog('申し送り返信', fmtJ(ds) + ' 「' + (text || '[画像]').slice(0, 30) + (text.length > 30 ? '...' : '') + '」');
   usageAct('memo_reply');
+  toast('返信を送信しました', 'ok');
   /* @メンション通知は返信でも飛ばす。ただし消し込みバー（closeItems の mention）には
      入れない — あちらは「未完了の申し送り」を数えており、返信には個別の「済」が無いため */
   var mentioned = extractMentions(text, reply.name);
@@ -28922,12 +28972,16 @@ function showPHIPopup(opts) {
   } else {
     h += '<div class="phi-fix">職員・メーカー担当者名であればそのまま記載できます。<br>患者名・患者を特定できる情報の場合は削除してください。</div>';
   }
+  if (opts.memoAction && !blocked && opts.onProceed) {
+    h += '<p class="phi-pending">まだ'+opts.memoAction+'されていません。</p>';
+  }
   document.getElementById('phi-body').innerHTML = h;
 
   /* ボタン */
   var a = '<button class="btn btn-p" onclick="phiPopupFix()">修正する</button>';
   if (!blocked && opts.onProceed) {
-    a += '<button class="btn btn-g" onclick="phiPopupProceed()">確認済み・このまま'+(opts.mode==='memo'?'送信':'保存')+'</button>';
+    var label = opts.memoAction ? '確認して'+opts.memoAction : '確認済み・このまま'+(opts.mode==='memo'?'送信':'保存');
+    a += '<button class="btn btn-g'+(opts.memoAction ? ' phi-confirm' : '')+'" onclick="phiPopupProceed()">'+label+'</button>';
   }
   document.getElementById('phi-actions').innerHTML = a;
 
@@ -28958,7 +29012,7 @@ function phiPopupFix() {
 function phiPopupProceed() {
   document.getElementById('modal-phi').classList.add('hd');
   var c = _phiCtx; _phiCtx = null;
-  if (c && c.onProceed) c.onProceed();
+  if (c && !phiHasBlock(c.result) && c.onProceed) c.onProceed();
 }
 
 /* ===== テキストエリアの自動リサイズ =====
@@ -29059,7 +29113,9 @@ function initPHIGuard() {
     var tag = el.tagName;
     var isText = tag==='TEXTAREA' || (tag==='INPUT' && /^(text|search|)$/i.test(el.type));
     if (!isText) return;
-    if (el.id === 'memo-new') return;      /* 申し送りは送信時にチェック */
+    /* focusout はボタンの click より先。ここで警告を開くと送信・保存の click が届かない。
+       この3欄は postMemo / postMemoReply / saveMemoEdit で確定時に必ず検査する。 */
+    if (el.matches('#memo-new, textarea.mp-ri, .mp-edit-form textarea')) return;
     if (el.hasAttribute('data-phi-skip')) return; /* 職員名を書く欄（スコープの依頼Dr.など）。氏名の警告を毎回出すと警告疲れになる */
     if (el.disabled || el.readOnly) return;
     var base = el.getAttribute('data-phi-base');
@@ -29107,11 +29163,16 @@ function openTextEditModal(o) {
     var t = (ta.value || '').trim();
     if (!t) { toast('空にはできません（消すときは削除を使ってください）', 'warn'); return; }
     if (t === String(o.text || '').trim()) { ov.remove(); return; }
-    var go = function(){ ov.remove(); o.onSave(t); };
+    var go = function(){
+      if (document.getElementById('txed-ta') !== ta || ta.value.trim() !== t) {
+        toast('入力が変わりました。内容を再確認してください', 'warn'); return;
+      }
+      ov.remove(); o.onSave(t);
+    };
     var r = detectPHI(t);
     var hit = o.phi === 'red' ? r.red.length : (r.red.length || r.yellow.length);
     if (hit) {
-      showPHIPopup({ result: o.phi === 'red' ? { red: r.red, yellow: [] } : r, mode: 'memo',
+      showPHIPopup({ result: o.phi === 'red' ? { red: r.red, yellow: [] } : r, mode: 'field', memoAction: '保存',
         onFix: function(){ var x = document.getElementById('txed-ta'); if (x) x.focus(); },
         onProceed: phiHasBlock(r) ? null : go });
       return;
@@ -29142,6 +29203,18 @@ function cancelMemoEdit(mkey) {
   if (body) body.style.display = '';
   if (form) form.style.display = 'none';
 }
+/* 警告中に再描画や日付・利用者の切り替えがあれば、別の下書きに確認を流用しない。 */
+function memoConfirmedAction(ds, input, text, proceed) {
+  var user = currentUser, mode = _viewMode;
+  return function(){
+    if (!user || user !== currentUser || curDs !== ds || mode !== _viewMode ||
+        document.getElementById(input.id) !== input || input.value.trim() !== text) {
+      toast('画面または入力が変わりました。内容を再確認してください', 'warn');
+      return;
+    }
+    proceed();
+  };
+}
 function saveMemoEdit(ds, mkey) {
   var input = document.getElementById('mp-ei-' + mkey);
   if (!input) return;
@@ -29151,12 +29224,12 @@ function saveMemoEdit(ds, mkey) {
   if (result.red.length || result.yellow.length) {
     showPHIPopup({
       result: result,
-      mode: 'memo',
+      mode: 'field', memoAction: '保存',
       onFix: function(){ var t=document.getElementById('mp-ei-' + mkey); if(t) t.focus(); },
-      onProceed: phiHasBlock(result) ? null : function(){
+      onProceed: phiHasBlock(result) ? null : memoConfirmedAction(ds, input, text, function(){
         writeLog('PHI警告を確認して編集', '検知内容: ' + result.red.concat(result.yellow).join(', '));
         _doSaveMemoEdit(ds, mkey, text);
-      }
+      })
     });
     return;
   }
@@ -29194,12 +29267,12 @@ function postMemo(ds) {
     if (result.red.length || result.yellow.length) {
       showPHIPopup({
         result: result,
-        mode: 'memo',
+        mode: 'memo', memoAction: '送信',
         onFix: function(){ var t=document.getElementById('memo-new'); if(t) t.focus(); },
-        onProceed: phiHasBlock(result) ? null : function(){
+        onProceed: phiHasBlock(result) ? null : memoConfirmedAction(ds, ta, text, function(){
           writeLog('PHI警告を確認して送信', '検知内容: ' + result.red.concat(result.yellow).join(', '));
           _doPostMemo(ds);
-        }
+        })
       });
       return; /* ポップアップで判断 */
     }
@@ -32492,7 +32565,7 @@ function renderMySchedule(overrideName) {
     return;
   }
 
-  html += '<div style="display:flex;flex-direction:column;gap:6px">';
+  html += '<div class="my-days" style="display:flex;flex-direction:column;gap:6px">';
   for (var ci = 0; ci < cards.length; ci++) {
     var c = cards[ci];
     var dt2 = new Date(c.ds + 'T00:00:00');
@@ -33559,21 +33632,7 @@ function _doSaveTask(id, form) {
 }
 
 function openFromAT(ds){swTab('cal');var pt=ds.split('-');calY=parseInt(pt[0]);calM=parseInt(pt[1])-1;openPage(ds);}
-function printAt(){
-  document.getElementById('ph').textContent='分院CE連絡表　担当一覧　'+asY+'年'+(asM+1)+'月';
-  swSubTab('at'); /* 印刷対象は担当表サブタブに固定（他サブタブ表示中でも正しく印刷） */
-  renderAT();
-  document.body.classList.add('printing-at');
-  setTimeout(function(){
-    window.print();
-    document.body.classList.remove('printing-at');
-  },150);
-}
-window.addEventListener('afterprint',function(){
-  document.body.classList.remove('printing-at');
-  document.body.classList.remove('printing-sub');
-  document.body.removeAttribute('data-print-sub');
-});
+function printAt(){ _printSubPane('at'); }
 
 /* サブタブ対応 CSV エクスポート（現在のサブタブで分岐） */
 function exportSubCsv() {
@@ -33694,31 +33753,180 @@ function exportOpsDetailCsv() {
   downloadCsv('分院CE_CE明細_'+sumFileLabel()+'.csv', out);
 }
 /* サブタブ対応 印刷（現在のサブタブを印刷） */
-function printSubTab() {
-  if (_curSubTab === 'at') { printAt(); return; }
-  if (_curSubTab === 'perf') {
-    var mLast = new Date(asY, asM+1, 0).getDate();
-    var mDs = asY+'-'+pad(asM+1)+'-'+pad(mLast);
-    _printSubPane('ph', 'perf', asY+'年'+(asM+1)+'月 ／ '+eduFyOf(mDs)+'年度');
-    return;
+function printSubTab() { _printSubPane(_curSubTab); }
+function printSumTab() { _printSubPane(_curSumTab); }
+function printDay() { _printSubPane('day'); }
+
+var PRINT_TITLES = {
+  at:'担当表', my:'マイ担当', fair:'公平性（CE）', hdfair:'公平性（HD）',
+  honin:'本院の勤務', perf:'実績・教育到達度', ops:'CE集計', oc:'OC集計', hd:'HD集計'
+};
+function printTarget() {
+  if (document.getElementById('paper-prev-frame')) return 'paper';
+  if (curTab === 'sum') return _curSumTab;
+  if (curTab === 'assign') return _curSubTab;
+  return curTab === 'cal' && curDs ? 'day' : '';
+}
+function printOpsScope() {
+  var f = _opsDetFilter, labels = [f.kind === 'all' ? '全種別' : f.kind];
+  if (f.dept) labels.push('科：'+f.dept);
+  if (f.staff) labels.push('担当者：'+f.staff);
+  if (f.sup) labels.push('使用物品：'+f.sup);
+  if (f.doneOnly) labels.push('終了済のみ');
+  if (f.emOnly) labels.push('急患のみ');
+  if (f.scOnly) labels.push('スコープのみ');
+  if (f.cxOnly) labels.push('中止のみ');
+  if (f.cxHide) labels.push('中止を除く');
+  return labels.join(' ／ ')+'　該当 '+opsDetailFiltered(opsDetailRows()).length+'件';
+}
+/* 横に長い一覧は左端の見出しを各表に残して分割する。結合セルは区分見出しのみ。 */
+function printColumns(table) {
+  var cols = table.rows[0] && table.rows[0].cells.length;
+  var limit = table.classList.contains('hn-tbl') ? 16 : 12;
+  if (table.classList.contains('at')) limit = 11;
+  if (!cols || cols <= limit + 1) return;
+  /* 余剰の1列だけで別紙にならないように配分を均す。 */
+  limit = Math.ceil((cols - 1) / Math.ceil((cols - 1) / limit));
+  for (var start = 1; start < cols; start += limit) {
+    var part = table.cloneNode(false), end = Math.min(cols, start + limit);
+    Array.from(table.querySelectorAll(':scope > thead,:scope > tbody,:scope > tfoot')).forEach(function(section){
+      var group = section.cloneNode(false);
+      Array.from(section.rows).forEach(function(row){
+        var line = row.cloneNode(false);
+        line.appendChild(row.cells[0].cloneNode(true));
+        if (row.cells.length === 1) line.cells[0].colSpan = 1 + end - start;
+        else for (var c = start; c < end; c++) line.appendChild(row.cells[c].cloneNode(true));
+        group.appendChild(line);
+      });
+      part.appendChild(group);
+    });
+    table.before(part);
   }
-  _printSubPane('ph', _curSubTab);
+  table.remove();
 }
-/* 集計は月とは限らない（年・期間指定がある）ので、紙の見出しも実際の集計期間を出す。
-   asY/asM 固定だと「2026年」を集計しているのに紙には「2026年8月」と刷られてしまう。 */
-function printSumTab() { _printSubPane('sum-ph', _curSumTab, sumRange().label); }
-/* サブタブ1枚だけを紙に出す共通処理。担当表(printAt)は専用のレイアウトを持つので通さない。 */
-function _printSubPane(phId, subId, periodLabel) {
-  var ph = document.getElementById(phId);
-  if (ph) ph.textContent = '分院CE連絡表　' + (periodLabel || (asY+'年'+(asM+1)+'月'));
-  document.body.setAttribute('data-print-sub', subId);
-  document.body.classList.add('printing-sub');
-  setTimeout(function(){
+/* 画面のスクロール枠・固定見出し・拡大率を引き継がず、選んだ領域だけを紙に写す。
+   元のフォームの開閉、入力中の文章、表示倍率には触れない。 */
+function printCopy(source, id) {
+  var copy = source.cloneNode(true);
+  var fields = source.querySelectorAll('select,input,textarea');
+  var note = copy.querySelector('#oc-note');
+  var noteRow = note && note.closest('.oc-row');
+  copy.querySelectorAll('select,input,textarea').forEach(function(el, i){
+    var field = fields[i];
+    if (field.type === 'checkbox' || field.type === 'radio') {
+      el.checked = field.checked; el.removeAttribute('name'); return;
+    }
+    if (field.matches('.card-sort-sel,.ops-staff-add') || field.type === 'hidden' || field.type === 'file' || field.style.display === 'none') { el.remove(); return; }
+    var span = document.createElement('span');
+    span.className = 'print-value';
+    span.textContent = field.tagName === 'SELECT' && field.value ? field.options[field.selectedIndex].text : field.value;
+    el.replaceWith(span);
+  });
+  if (id === 'day' && D.pages[curDs]) {
+    var hdPanel = copy.querySelector('#hd-count-panel');
+    if (hdPanel) hdPanel.innerHTML = hdCountPanelInnerHTML(curDs, D.pages[curDs], true);
+    var roster = copy.querySelector('#hd-roster-wrap,#hd-ref-body');
+    if (roster && _hdRosterEdit === curDs) roster.innerHTML = hdRosterTableHTML(curDs, D.pages[curDs], false);
+  }
+  if (id === 'hd') {
+    var tank = copy.querySelector('.hdwt-sum-list summary');
+    if (tank) tank.textContent = tank.textContent.replace('を1件ずつ見る', '一覧');
+  }
+  if (id === 'ops' && _opsSumView === 'detail') {
+    var badge = copy.querySelector('#ops-sum-body > .sum-badges');
+    if (badge) badge.textContent = printOpsScope();
+  }
+  copy.querySelectorAll('#staffz-body,#ce-ref-body,#hd-ref-body,.mp-body,.edu-cat-body').forEach(function(el){ el.style.display = 'block'; });
+  copy.querySelectorAll('details.ops-chk,details.hdwt-sum-list').forEach(function(el){ el.open = true; });
+  copy.querySelectorAll('#hnedu-body,.screen-only,.memo-input-area,.mp-edit-form,.mp-reply-form,.mp-actions button,.mp-acts,.mp-rdel,'+
+    '.flow-box,#prior-memo-alert,#dreq-box,.hdr-note-tx,.hdr-tray,.oc-hint,#evt-area button,.sum-toolbar,.sum-filter-bar,'+
+    '#duty-editor-wrap,.pl2-hint,.pl2-more,.pl2-add,.duty-drag-handle,.ops-item-drag-handle,.ops-item-del,'+
+    '.ops-staff-chip-x,.ops-staff-chip-edu,.ops-add-btn,.ops-done-btn:not(.on),[id^="ops-note-add-"],.cli-peek,'+
+    '.at-zoom-bar,.hn-tools,.seg-group,script,iframe').forEach(function(el){ el.remove(); });
+  if (noteRow) noteRow.remove();
+  copy.querySelectorAll('.pl2-tg').forEach(function(group){
+    if (group.querySelector('.pl2-none')) group.remove();
+  });
+  copy.querySelectorAll('*').forEach(function(el){
+    el.removeAttribute('id');
+    if (!el.style) return;
+    if (el.style.zoom) el.style.zoom = '1';
+    if (/auto|scroll/.test(el.style.overflowX + el.style.overflowY)) {
+      el.style.overflow = 'visible'; el.style.maxHeight = 'none';
+    }
+    Array.from(el.attributes).forEach(function(a){ if (/^on/.test(a.name)) el.removeAttribute(a.name); });
+  });
+  var matrix = id === 'fair' || id === 'hdfair' ? 'table.data-tbl' : 'table.at,table.hn-tbl,table.edu-map-tbl';
+  copy.querySelectorAll(matrix).forEach(printColumns);
+  return copy;
+}
+function clearPrintSheet() {
+  var sheet = document.getElementById('print-sheet');
+  if (sheet) sheet.remove();
+  document.body.removeAttribute('data-print-sub');
+}
+function preparePrintSheet(id) {
+  clearPrintSheet();
+  var sheet = document.createElement('div');
+  sheet.id = 'print-sheet';
+  sheet.inert = true;
+  function mount(target) {
+    document.body.setAttribute('data-print-sub', target);
+    document.body.appendChild(sheet);
+  }
+  function stop(msg) {
+    sheet.textContent = msg; mount('notice'); return msg;
+  }
+  if (!currentUser && !_offlineMode) return stop('ログインしてから印刷してください');
+  if (id === 'paper') {
+    var frame = document.getElementById('paper-prev-frame');
+    var pages = frame && frame.contentDocument && frame.contentDocument.querySelectorAll('.sheet');
+    if (!pages || !pages.length) return stop('プレビューの読み込み後に印刷してください');
+    var style = document.createElement('style');
+    style.media = 'print'; style.textContent = PAPER_CSS; sheet.appendChild(style);
+    pages.forEach(function(page){ sheet.appendChild(page.cloneNode(true)); });
+    mount(id); return;
+  }
+  var day = id === 'day', sum = ['ops','oc','hd'].indexOf(id) >= 0;
+  var source = document.getElementById(day ? 'main' : 'subpane-'+id);
+  if (!source || (day ? !curDs : !PRINT_TITLES[id])) return stop('印刷する連絡表・担当表・集計を開いてください');
+  /* 「表示」を押さず印刷した場合も、見えている日付を優先する。未入力なら前の期間を刷らない。 */
+  if (sum && _sumMode === 'range') {
+    var from = source.querySelector('#'+id+'-sum-from'), to = source.querySelector('#'+id+'-sum-to');
+    if (!from || !to || !from.value || !to.value) return stop('開始日と終了日を選んでください');
+    if (from.value !== _sumFrom || to.value !== _sumTo) applySumRange(id);
+  }
+  if (source.querySelector('#my-stf-sel,#perf-stf-sel')) return stop('印刷する職員を選択して表示してください');
+  if (id === 'honin' && !source.querySelector('#hn-table')) return stop('勤務表が表示されてから印刷してください');
+  if (!day) {
+    var title = PRINT_TITLES[id], period = sum ? sumRange().label : asY+'年'+(asM+1)+'月';
+    if (id === 'ops') title += _opsSumView === 'detail' ? '（明細）' : '（日別）';
+    if (id === 'perf') period += ' ／ '+eduFyOf(asY+'-'+pad(asM+1)+'-01')+'年度';
+    var heading = document.createElement('h1');
+    heading.textContent = title+'　'+period;
+    sheet.appendChild(heading);
+  }
+  var copy = printCopy(source, id);
+  if (copy.querySelector('.edu-map-tbl')) sheet.className = 'wide';
+  while (copy.firstChild) sheet.appendChild(copy.firstChild);
+  mount(id);
+}
+function _printSubPane(id) {
+  try {
+    var error = preparePrintSheet(id);
+    if (error) { clearPrintSheet(); toast(error,'warn'); return; }
     window.print();
-    document.body.classList.remove('printing-sub');
-    document.body.removeAttribute('data-print-sub');
-  }, 150);
+  }
+  catch (e) { clearPrintSheet(); toast('印刷画面を開けませんでした','warn'); }
 }
+/* ブラウザの印刷・PDF保存にも同じ範囲を使う。ダイアログの表示時間は端末により異なる。 */
+window.addEventListener('beforeprint', function(){
+  if (!document.getElementById('print-sheet')) {
+    try { preparePrintSheet(printTarget()); }
+    catch (e) { preparePrintSheet(''); }
+  }
+});
+window.addEventListener('afterprint',clearPrintSheet);
 
 function exportAtCsv() {
   var days=new Date(asY,asM+1,0).getDate(), adates=[];
