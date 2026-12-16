@@ -23,11 +23,11 @@ function setup({ server, local, connected }) {
   const queued = [];                   // つながっていない間に積まれた書き込み
   const ctx = {
     D: { pages: clone(local) }, _viewMode: 'ce', FB_ON: true, _fbDataLoaded: true, _fbConnected: connected,
-    curDs: '', _savePageQueue: {}, _saveWriting: false, _savePending: false, _savePageWriting: false,
+    currentUser: {uid:"u"}, _staleApp:false, curDs: '', _savePageQueue: {}, _saveWriting: false, _savePending: false, _savePageWriting: false,
     toDS: () => TODAY,
     normArr: v => Array.isArray(v) ? v.filter(Boolean) : (v && typeof v === 'object' ? Object.keys(v).map(k => v[k]).filter(Boolean) : []),
     memoKeyOf: m => String(m && m.ts || 0) + '_' + String((m && m.uid) || ''),
-    writeLog() {}, fmtJ: s => s, renderCal() {}, safeRenderPage() {}, updateCloseBar() {}, toast() {},
+    memoCacheConfirmed() {}, writeLog() {}, fmtJ: s => s, renderCal() {}, safeRenderPage() {}, updateCloseBar() {}, toast() {},
     escH: s => s, can: () => true, console, setTimeout: (f, ms) => { const t = setTimeout(f, ms); t.unref(); return t; }, clearTimeout,
     saveD() {
       const out = {};
@@ -39,10 +39,22 @@ function setup({ server, local, connected }) {
     fbDB: {
       ref(p) {
         return {
+          async transaction(fn, _, applyLocally) {
+            assert.equal(p, '/data/pages');
+            assert.equal(applyLocally, false);
+            // 別端末が確定を先取りしたら、サーバーの最新値で同じ処理を再実行する。
+            let before = JSON.stringify(srv.pages);
+            let next = fn(clone(srv.pages));
+            await Promise.resolve();
+            if (before !== JSON.stringify(srv.pages)) next = fn(clone(srv.pages));
+            if (next !== undefined) srv.pages = clone(next);
+            ctx.D.pages = clone(srv.pages);
+            return {committed: next !== undefined};
+          },
           get() {
             if (!ctx._fbConnected) return Promise.reject(new Error('offline'));
             const ds = p.replace('/data/pages/', '');
-            const v = srv.pages[ds];
+            const v = clone(srv.pages[ds] ?? null);
             return Promise.resolve({ val: () => (v === undefined ? null : clone(v)), exists: () => v !== undefined });
           }
         };
@@ -113,6 +125,33 @@ const allReplies = srv => {
   await t.dayChange();
   ok(allReplies(t.srv).includes(FIRST + ':r2'), '5. 最初の日の別の申し送りの返事 r2 が消えた：' + JSON.stringify(allReplies(t.srv)));
   ok(t.srv.pages[FIRST].memoCarry['100_u1'].to === TODAY, '5. 最初の日の記録の行き先が今日になっていない');
+}
+
+// 6. 読み出した直後に別端末で返信が確定した。CE/HDの再繰越・先の投稿・他の欄を保つ。
+for (const mk of ['memos','hdMemos']) {
+  const first='2026-11-20';
+  const server = { [first]: {checks:{a:true}}, [YDAY]: { [mk]: [{...memo(R1),origDs:first}] }, [TODAY]: { [mk]: [{ts:1,uid:'u'}] } };
+  const t = setup({server,local:server,connected:true});
+  const pending=t.dayChange();
+  await Promise.resolve(); // 最初の試行のあと、確定前に書き込む
+  t.srv.pages[YDAY][mk][0].replies=clone(R12);
+  t.srv.pages[TODAY].checks={b:true};
+  await pending;
+  const pg=t.srv.pages[TODAY];
+  ok(pg[mk].length===2 && pg[mk][1].replies.r2, mk+' 繰越中の返信が消えた');
+  ok(pg.checks?.b && t.srv.pages[first].checks.a, 'ほかの欄を巻き戻した');
+  await t.dayChange();
+  ok(t.srv.pages[TODAY][mk].length===2,'繰越が重複した');
+}
+// 7. 保存中、旧版、未同期では開始しない。空いてから再試行。
+for(const flag of ['_saveWriting','_savePageWriting','_staleApp','_fbDataLoaded']) {
+  const server = {[YDAY]:{memos:[memo(R1)]},[TODAY]:{checks:{a:true}}};
+  const t=setup({server,local:server,connected:true});
+  t.ctx[flag]=flag!=='_fbDataLoaded';
+  await t.dayChange();
+  ok(t.srv.pages[YDAY].memos.length===1 && t.ctx._memoCarryDay!==TODAY,'保存前のガード '+flag);
+  t.ctx[flag]=!t.ctx[flag]; await t.dayChange();
+  ok(t.srv.pages[TODAY].memos.length===1,'保留後の再開 '+flag);
 }
 
 console.log('OK ' + pass + '件');
