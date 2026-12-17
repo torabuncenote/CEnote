@@ -263,6 +263,47 @@ if (existsSync(htmlPath)) {
   }
 }
 
+/* ===== 安全装置が消されていないか（2026-12-11） =====
+   編集する人が増えたので、壊すと「全員の保存が止まる」「本番のデータを壊す」守りを、関数の中身まで見て確かめる。
+   ここで落ちたら、その守りを消していないかを見直すこと（CLAUDE.md の Persistence 節・Running Locally 節） */
+if (existsSync(htmlPath)) {
+  const H = readFileSync(htmlPath, 'utf8');
+  const body = name => {
+    const i = H.indexOf('\nfunction ' + name + '(');
+    if (i < 0) return null;
+    let d = 0, st = false;
+    for (let k = i; k < H.length; k++) {
+      const c = H[k];
+      if (c === '{') { d++; st = true; } else if (c === '}') { d--; if (st && d === 0) return H.slice(i, k + 1); }
+    }
+    return null;
+  };
+  const GUARDS = [
+    ['saveD', ['_fbDataLoaded', '_staleApp'], '初回受信前・古いアプリの保存を止める守り'],
+    ['saveDPage', ['_fbDataLoaded', '_staleApp'], '同上（1日分の保存）'],
+    ['saveDPaths', ['_fbDataLoaded', '_staleApp'], '同上（一部の保存）'],
+    ['_doFbWrite', ['_staleApp', '_appSeq', '_sendDataUpdate'], '古いアプリの書き込み停止・版番号の記録'],
+    ['_sendDataUpdate', ['regularDataUpdate'], '一般職員の権限外の項目を送らない'],
+    ['checkStaleApp', ['APP_SEQ', '_staleApp'], '新しい版が出たら古い画面の保存を止める'],
+    ['localNeedsLiveFlag', ['LOCAL_HOST_RE'], '手元のサーバーでは本番につながない（?live=1 が無ければ）'],
+    ['regularDataUpdate', ['dataWritable'], '一般職員が書けない項目を送らない']
+  ];
+  const bad = [];
+  GUARDS.forEach(([fn, need, why]) => {
+    const b = body(fn);
+    if (!b) { bad.push(fn + ' が見つからない（' + why + '）'); return; }
+    need.forEach(w => { if (b.indexOf(w) < 0) bad.push(fn + ' に ' + w + ' が無い（' + why + '）'); });
+  });
+  if (!/localNeedsLiveFlag\(\)\)\s*showLocalGuard\(\)/.test(H)) bad.push('起動時に localNeedsLiveFlag() → showLocalGuard() を通していない（手元のサーバーが本番につながる）');
+  const seqM = /var APP_VERSION = 'Ver\.\d{4}\/\d{2}\/\d{2}-(\d+)';/.exec(H);
+  const clM = /var APP_CHANGELOG = \[\s*\{\s*ver:'([^']+)'/.exec(H);
+  const verM = /var APP_VERSION = '([^']+)'/.exec(H);
+  if (!seqM) bad.push("APP_VERSION が 'Ver.YYYY/MM/DD-番号' の形ではない");
+  else if (!clM || !verM || clM[1] !== verM[1]) bad.push('変更履歴の一番上の版（' + (clM ? clM[1] : '無し') + '）が APP_VERSION（' + (verM ? verM[1] : '無し') + '）と違う');
+  if (bad.length) bad.forEach(m => fail('安全装置：' + m));
+  else ok('安全装置（保存の守り・古い版の停止・手元の本番接続防止・版番号と変更履歴）');
+}
+
 /* ===== 結果 ===== */
 if (failed) {
   console.error('\n❌ ' + failed + ' 件の問題が見つかりました');
