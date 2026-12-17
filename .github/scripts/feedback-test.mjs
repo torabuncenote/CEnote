@@ -57,3 +57,16 @@ assert.ok(fb.comments.$cid['.validate'].includes("data.child('authorUid').val() 
 assert.ok(rules.feedbackSeen.$uid['.read'].includes('auth.uid === $uid'));
 assert.ok(rules.feedbackSeen.$uid.$id['.write'].includes('auth.uid === $uid'));
 console.log('改善要望の未読と返信権限 OK');
+
+// 管理者の共有既読が開発担当者の通知に干渉しない。
+ctx.isAdmin = true;
+ctx._fbSeen = {};
+post.adminSeen = ts+3;
+assert.equal(ctx.fbUnreadN(),0);
+post.status = 'new';
+assert.equal(ctx.fbUnreadN(),1);
+post.status = 'done';
+ctx.isAdmin = false;
+ctx.isDev = true;
+assert.ok(ctx.fbUserNew(post));
+assert.equal(ctx.fbUnreadN(),1);

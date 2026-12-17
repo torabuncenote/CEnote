@@ -7356,7 +7356,7 @@ var APP_VERSION = 'Ver.2026/12/17-217';
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
   { ver:'Ver.2026/12/17-217', date:'2026-12-17', title:'改善要望の受信箱', items:[
-    {t:'imp', admin:true, d:'管理者とデベロッパは、画面上部の未読件数から改善要望を開き、返信・自分の返信の修正・進捗の変更ができます。既読は各自で記録します。'}
+    {t:'imp', admin:true, d:'デベロッパは、画面上部の未読件数から改善要望を開き、返信・自分の返信の修正・進捗の変更ができます。管理者の通知方法は従来どおりです。'}
   ]},
   { ver:'Ver.2026/12/16-216', date:'2026-12-16', title:'申し送りの確認と印刷範囲', items:[
     {t:'fix', d:'申し送りの返信で、患者情報の警告を確認したあとに再度送信を押す必要があった問題を修正しました。「確認して送信」で送信まで進みます'},
@@ -34624,10 +34624,10 @@ function _renderFeedbackBody(root) {
   if (!_fbDraft) _fbDraft = fbNewDraft();
   var h = '<div class="fb-wrap">';
   if (adminLike()) {
-    h += '<div class="fb-chips" style="margin-bottom:10px"><button class="fb-chip' + (_fbAdminTab === 'inbox' ? ' on' : '') + '" onclick="fbSetAdminTab(\'inbox\')">' + ico('download', 14) + ' 届いた要望<span id="fb-unread-count">' + (fbUnreadN() ? '（未読 ' + fbUnreadN() + '）' : '') + '</span></button><button class="fb-chip' + (_fbAdminTab === 'form' ? ' on' : '') + '" onclick="fbSetAdminTab(\'form\')">' + ico('pencil', 14) + ' 自分も書く</button></div>';
+    h += '<div class="fb-chips" style="margin-bottom:10px"><button class="fb-chip' + (_fbAdminTab === 'inbox' ? ' on' : '') + '" onclick="fbSetAdminTab(\'inbox\')">' + ico('download', 14) + ' 届いた要望<span id="fb-unread-count">' + (fbUnreadN() ? (isAdmin ? '（未確認 ' : '（未読 ') + fbUnreadN() + '）' : '') + '</span></button><button class="fb-chip' + (_fbAdminTab === 'form' ? ' on' : '') + '" onclick="fbSetAdminTab(\'form\')">' + ico('pencil', 14) + ' 自分も書く</button></div>';
     if (_fbAdminTab === 'inbox') {
       root.innerHTML = h + fbInboxHTML() + '</div>';
-      if (_fbList === null) fbLoadList(); else fbObserveInbox();
+      if (_fbList === null) fbLoadList(); else if (isAdmin) fbMarkAdminSeen(); else fbObserveInbox();
       return;
     }
   } else if (currentUser) {
@@ -34729,7 +34729,7 @@ function fbDoSubmit(text) {
   var btn = document.querySelector('.fb-send'); if (btn) { btn.disabled = true; btn.textContent = '送信中…'; }
   var ok = function(){
     try { localStorage.setItem(FB_SENT_KEY, String(fbSentCount() + 1)); } catch (e) {}
-    _fbLastAnon = !!rec.anon; _fbDraft = null; _fbView = 'thanks'; if (adminLike() && fbIsLocal()) fbLoadList(); _fbMine = null;
+    _fbLastAnon = !!rec.anon; _fbDraft = null; _fbView = 'thanks'; if (isAdmin) { _fbList = null; _fbWatch = null; } else if (devOn() && fbIsLocal()) fbLoadList(); _fbMine = null;
     renderFeedback(); fbRefreshBadge();
   };
   if (fbIsLocal()) {
@@ -34848,6 +34848,7 @@ function fbDoPostComment(r, role, text) {
   var cid = 'c' + now + '_' + Math.random().toString(36).slice(2, 6);
   var upd = {}; upd['comments/' + cid] = c;
   /* 担当者が返信したら、未確認のものは「確認済み」にする（返信したのに未確認のまま残らないように） */
+  if (role === 'admin' && isAdmin) upd.adminSeen = now;
   if (role === 'admin' && (r.status || 'new') === 'new') { upd.status = 'seen'; upd.stTs = now; }
   var apply = function(o){
     Object.keys(upd).forEach(function(k){
@@ -34858,7 +34859,7 @@ function fbDoPostComment(r, role, text) {
     if (!fbCanReply(r, role)) return;
     if (_fbReplyDrafts['fb-cm-' + r._id] && _fbReplyDrafts['fb-cm-' + r._id].trim() === text) delete _fbReplyDrafts['fb-cm-' + r._id];
     apply(r);
-    if (role === 'admin') fbMarkAdminSeen(r._id, fbIncomingTs(r));
+    if (role === 'admin') fbMarkDevSeen(r._id, fbIncomingTs(r));
     var ta = document.getElementById('fb-cm-' + r._id); if (ta && ta.value.trim() === text) ta.value = '';
     renderFeedback(); fbRefreshBadge();
     toast(role === 'admin' ? '返信を送りました（本人のアプリに表示されます）' : '返信を送りました', 'ok');
@@ -34927,22 +34928,41 @@ function fbIncomingTs(r) {
   var legacy = (+r.ts || 0) < FB_SEEN_START && r.status && r.status !== 'new' && (+r.stTs || 0) < FB_SEEN_START;
   var created = legacy ? 0 : (+r.ts || 0);
   var reply = r.anon ? 0 : fbLastTs(r, 'user');
-  return Math.max(created, reply > (+r.adminSeen || 0) ? reply : 0);
+  return Math.max(created, reply >= FB_SEEN_START || reply > (+r.adminSeen || 0) ? reply : 0);
 }
-function fbUnread(r) { return fbIncomingTs(r) > (+_fbSeen[r._id] || 0); }
-function fbUserNew(r) { return !r.anon && fbLastTs(r,'user') > Math.max(+r.adminSeen || 0, +_fbSeen[r._id] || 0); }
+function fbUnread(r) { if (isAdmin) return (r.status || 'new') === 'new' || fbUserNew(r); return fbIncomingTs(r) > (+_fbSeen[r._id] || 0); }
+function fbUserNew(r) { var ts = r.anon ? 0 : fbLastTs(r,'user');
+  if (isAdmin) return ts > (+r.adminSeen || 0);
+  return ts > (+_fbSeen[r._id] || 0) && (ts >= FB_SEEN_START || ts > (+r.adminSeen || 0));
+ }
 function fbUnreadN() { return (_fbList || []).filter(fbUnread).length; }
 /* 未読を開いた時点の一覧は次に切り替えるまで残す。読んだ直後や返信中にカードが消えないようにする。 */
 var _fbOpenedIds = new Set();
 function fbOpenInbox() {
-  if (!fbResponderId()) return;
+  if (!devOn() || !fbResponderId()) return;
   _fbOpenedIds.clear(); _fbAdminTab = 'inbox'; _fbFilter = fbUnreadN() ? 'unread' : 'open';
   swTab('feedback');
   document.getElementById('fb-root').parentNode.scrollTop = 0;
 }
 function fbSeenLocalKey() { return 'ce2_feedback_pv_seen_' + fbResponderId(); }
 function fbReadLocal(key) { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; } }
-function fbMarkAdminSeen(id, stamp) {
+var _fbShownIds = [];
+function fbMarkAdminSeen() {
+  if (!isAdmin || !_fbList) return;
+  var upd = {}, a = null, n = 0;
+  if (fbIsLocal()) { try { a = JSON.parse(localStorage.getItem(FB_PV_KEY) || '{}'); } catch (e) { a = {}; } }
+  _fbList.forEach(function(r){
+    if (_fbShownIds.indexOf(r._id) === -1 || !fbUserNew(r)) return;
+    r.adminSeen = Math.max(Date.now(), fbLastTs(r, 'user')); n++;
+    if (a) { if (a[r._id]) a[r._id].adminSeen = r.adminSeen; } else upd[r._id + '/adminSeen'] = r.adminSeen;
+  });
+  if (!n) return;
+  if (a) { try { localStorage.setItem(FB_PV_KEY, JSON.stringify(a)); } catch (e) {} }
+  else fbDB.ref('/feedback').update(upd).catch(function(){});
+  fbRefreshBadge();
+}
+function fbMarkDevSeen(id, stamp) {
+  if (!devOn()) return;
   var uid = fbResponderId();
   if (!uid || !stamp || stamp <= (+_fbSeen[id] || 0)) return;
   if (fbIsLocal()) {
@@ -34957,7 +34977,7 @@ function fbMarkAdminSeen(id, stamp) {
 /* 画面に入った本文（返信なら最後の返信）だけ。画面外・別タブ・入力中に届いた未描画分は残す。 */
 function fbObserveInbox() {
   if (_fbObserver) _fbObserver.disconnect();
-  if (!fbResponderId() || curTab !== 'feedback' || _fbAdminTab !== 'inbox' || document.hidden || !window.IntersectionObserver) return;
+  if (!devOn() || !fbResponderId() || curTab !== 'feedback' || _fbAdminTab !== 'inbox' || document.hidden || !window.IntersectionObserver) return;
   var visible = new Map();
   var obs = _fbObserver = new IntersectionObserver(function(entries){
     if (obs !== _fbObserver || curTab !== 'feedback' || document.hidden || _fbAdminTab !== 'inbox') return;
@@ -34969,7 +34989,7 @@ function fbObserveInbox() {
         var card = e.target.closest('[data-fbid]');
         if (!card) return;
         obs.unobserve(e.target);
-        fbMarkAdminSeen(card.dataset.fbid, +card.dataset.incoming);
+        fbMarkDevSeen(card.dataset.fbid, +card.dataset.incoming);
       }, 650));
     });
   });
@@ -35002,7 +35022,7 @@ function fbReceiveList(rows) {
   fbMigrateMemos();
   fbRefreshBadge();
   var incoming = prev && rows.filter(function(r){ return fbUnread(r) && fbIncomingTs(r) > (old[r._id] || 0); });
-  if (incoming && incoming.length) {
+  if (devOn() && incoming && incoming.length) {
     toast(incoming.some(fbUserNew) ? '改善要望に新しい返信が届きました' : '新しい改善要望が届きました', 'ok', 5000, {label:'開く', fn:fbOpenInbox});
     document.getElementById('fb-toast').dataset.inbox = '1';
   }
@@ -35020,7 +35040,7 @@ function fbLoadList() {
   if (_fbWatch) return;
   var list = fbDB.ref('/feedback').orderByChild('ts').limitToLast(300);
   var seen = fbDB.ref('/feedbackSeen/' + uid);
-  var watch = _fbWatch = {refs:[list, seen]};
+  var watch = _fbWatch = {refs:isAdmin ? [] : [list, seen]};
   function active() { return watch === _fbWatch && uid === fbResponderId(); }
   function failed() {
     if (!active()) return;
@@ -35032,16 +35052,19 @@ function fbLoadList() {
   fbDB.ref('/feedbackMemo').once('value').then(function(snap){
     if (!active()) return;
     _fbMemo = snap.val() || {};
+    function receive(data){
+      if (!active()) return;
+      var rows = []; data.forEach(function(c){ var r = c.val() || {}; r._id = c.key; rows.push(r); });
+      fbReceiveList(rows);
+    }
+    /* 管理者はログイン時と手動更新時のみ。既読は従来の adminSeen を使う。 */
+    if (isAdmin) { list.once('value').then(receive).catch(failed); return; }
     seen.on('value', function(s){
       if (!active()) return;
       _fbSeen = s.val() || {}; fbRefreshBadge();
       if (watch.started) return;
       watch.started = true;
-      list.on('value', function(data){
-        if (!active()) return;
-        var rows = []; data.forEach(function(c){ var r = c.val() || {}; r._id = c.key; rows.push(r); });
-        fbReceiveList(rows);
-      }, failed);
+      list.on('value', receive, failed);
     }, failed);
   }).catch(failed);
 }
@@ -35052,7 +35075,7 @@ function fbReloadInbox() {
   fbStopInbox(); _fbReplyDrafts = drafts; renderFeedback();
 }
 window.addEventListener('storage', function(e){
-  if (!currentUser || currentUser.uid !== 'preview' || !adminLike()) return;
+  if (!currentUser || currentUser.uid !== 'preview' || !devOn()) return;
   if (e.key === FB_PV_KEY) fbLoadList();
   if (e.key === fbSeenLocalKey()) { _fbSeen = fbReadLocal(e.key); fbRefreshBadge(); }
 });
@@ -35078,13 +35101,13 @@ function fbMigrateMemos() {
 }
 function fbRefreshBadge() {
   var n = adminLike() ? fbUnreadN() : fbMineUnreadN();
-  var show = !!fbResponderId() && n > 0;
+  var show = devOn() && !!fbResponderId() && n > 0;
   document.documentElement.classList.toggle('fb-notice', show);
   document.getElementById('fb-inbox-btn').hidden = !show;
   document.getElementById('fb-inbox-count').textContent = show ? '未読 ' + n + '件' : '';
   var count = document.getElementById('fb-unread-count');
-  if (count) count.textContent = show ? '（未読 ' + n + '）' : '';
-  if (count && adminLike()) {
+  if (count && devOn()) count.textContent = show ? '（未読 ' + n + '）' : '';
+  if (count && devOn()) {
     var unread = document.querySelector('#fb-root [data-filter="unread"]');
     var reply = document.querySelector('#fb-root [data-filter="reply"]');
     if (unread) unread.textContent = '未読 ' + n;
@@ -35103,6 +35126,7 @@ function fbInboxHTML() {
   var open = function(r){ return ['done','skip'].indexOf(r.status || 'new') === -1 || fbUnread(r); };
   var filters = [ ['unread','未読', cnt(fbUnread)], ['open','未完了', cnt(open)], ['new','未確認', cnt(function(r){ return (r.status||'new') === 'new'; })], ['reply','💬 新しい返信', cnt(fbUserNew)], ['high','🚨 支障あり', cnt(function(r){ return r.level === 'high' && open(r); })], ['all','すべて', _fbList.length] ];
   var h = '<div class="fb-chips" style="margin-bottom:10px">';
+  if (isAdmin) filters.shift();
   filters.forEach(function(f){ h += '<button data-filter="' + f[0] + '" class="fb-chip' + (_fbFilter === f[0] ? ' on' : '') + '" onclick="fbSetFilter(\'' + f[0] + '\')">' + f[1] + ' ' + f[2] + '</button>'; });
   h += '<button class="fb-chip" onclick="fbReloadInbox()">' + ico('refresh', 14) + ' 更新</button></div>';
   var rows = _fbList.filter(function(r){
@@ -35117,13 +35141,14 @@ function fbInboxHTML() {
     return true;
   });
 
+  if (isAdmin) _fbShownIds = rows.map(function(r){ return r._id; });
   if (!rows.length) return h + '<div class="pool-empty">該当する要望はありません</div>';
   if (_fbFilter === 'unread') h += '<p class="fb-opt" style="margin:0 0 8px">開いたときの未読と、その後の新着を表示しています。</p>';
   rows.forEach(function(r){
     var k = fbKind(r.kind) || { icon:'💬', label:'その他' };
     var lv = FB_LEVELS.filter(function(l){ return l.id === r.level; })[0];
     var memo = _fbMemo[r._id] != null ? _fbMemo[r._id] : (r.memo || '');
-    var uNew = fbUserNew(r), unread = fbUnread(r);
+    var uNew = fbUserNew(r), unread = isAdmin ? uNew : fbUnread(r);
     h += '<div data-fbid="' + escH(r._id) + '"' + (unread ? ' data-incoming="' + fbIncomingTs(r) + '"' : '') + ' class="fb-card' + ((r.status || 'new') === 'new' ? ' new' : '') + (unread ? ' unread' : '') + '"><div class="hd"><span class="tg">' + k.icon + ' ' + escH(k.label) + '</span><span class="tg">' + escH(r.area || '') + '</span>' + (lv ? '<span class="tg">' + lv.label + '</span>' : '')
       + (uNew ? '<span class="fb-new">' + ico('message-circle', 14) + ' 本人から返信</span>' : unread ? '<span class="fb-new">新着</span>' : '')
       + '<span style="margin-left:auto">' + (r.anon ? '🙈 匿名' : ico('user', 14) + ' ' + escH(r.name || '不明')) + '・' + fbFmtTs(r.ts) + '</span></div>'
@@ -35162,7 +35187,7 @@ function fbUpdate(id, patch) {
   if (!FB_STATUS.some(function(s){ return s.id === patch.status; })) return;
   var change = { status:patch.status, stTs:Date.now() };
   var done = function(){
-    Object.assign(r, change); fbMarkAdminSeen(id, fbIncomingTs(r));
+    Object.assign(r, change); fbMarkDevSeen(id, fbIncomingTs(r));
     renderFeedback(); fbRefreshBadge();
   };
   var failed = function(){ renderFeedback(); toast('進捗を保存できませんでした。通信とアクセス設定を確認してください', 'err'); };
@@ -36223,7 +36248,7 @@ function homeInfo(id) {
     } else if (id === 'board') {
       r.s = r.n ? '未読 ' + r.n + '件' : '新しい投稿はありません';
     } else if (id === 'help') {
-      if (r.n) r.s = adminLike() ? '改善要望 未読 ' + r.n + '件' : '改善要望 返信・更新 ' + r.n + '件';
+      if (r.n) r.s = adminLike() ? (isAdmin ? '改善要望 未確認・返信 ' : '改善要望 未読 ') + r.n + '件' : '改善要望 返信・更新 ' + r.n + '件';
     } else if (id === 'supreq') {
       var open = srList().filter(function(x){ var st = srState(x); return st === 'req' || st === 'ord'; }).length;
       r.s = open ? '未完了 ' + open + '件' : '未完了はありません';

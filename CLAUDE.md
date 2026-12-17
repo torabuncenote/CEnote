@@ -333,7 +333,7 @@ On logout also reset: `_saveWriting`, `_savePending`, `_saveQueued`, `_fbEverCon
 /board/                     — 掲示板 posts (independent of /data)
 /tasks/                     — タスク管理 (independent of /data; see Task Management section)
 /feedback/{id}              — 改善要望 {kind, area, level, text, img?, anon, uid?, name?, ts, ver, dev, status, stTs?, comments?, adminSeen?}（受信箱は管理者・開発、本人は自分の分。削除は管理者）
-/feedbackSeen/{uid}/{id}    — 管理者・開発の本人だけが読み書きできる改善要望の既読時刻
+/feedbackSeen/{uid}/{id}    — 開発の個人別既読時刻（管理者の画面は従来の adminSeen）
 /userPrefs/{uid}           — 自分のトップページの設定 {home?:[機能id…], start?:'home'|'today', style?:'circle'|'tint', ts}（/data の外。本人だけが読み書き＝ルールで強制。/users は login のたびに set() で上書きされるので使えない）
 /dutyReq/{uid}/{id}         — 担当の希望 {name, kind:'day'|'range'|'open', ds?, from?, to?, slots?[], strength, note?, ts, status?:'consider'|'plan'|'skip', reply?, replyTs?}（/data の外。本人は自分の uid 配下、管理者は全体を読む。status/reply は管理者だけが変えられる＝ルールで強制）
 /usage/{YYYY-MM}/{機能id}    — 職員が画面を開いた回数（数字だけ。名前・uidなし、管理者とデベロッパは数えない）。usageHit(id) が swTab・swSubTab（assign_…）・swSumTab（sum_…）・openPage（page）・掲示板・タイムライン・タブレットから +1 の transaction で書く（ルールも前の値＋1だけ許す。transaction は今の値を読むので、1件の数 `/usage/{ym}/{id}` だけは承認済みの職員も読める——読めないと毎回失敗する。2026-12-06 まで1件も記録されていなかった。失敗はエラー記録に1画面1回）。ルール上は管理者とデベロッパが月の一覧を読めるが、**表示はデベロッパの開発パネルだけ**（アナリティクスの一番下の「月の合計」、表は `usageTableHTML`、名前は `USAGE_LABELS`。2026-12-06 本人：ログ画面から移した）。同じ画面を10秒以内に開き直した分は数えない
@@ -1363,8 +1363,8 @@ The day page does **not** show an inline tablet section (it would occupy too muc
 ### 改善要望（`/feedback`、ヘルプ → 改善要望）
 
 - `renderFeedback()` は管理者・開発に受信箱と「自分も書く」、一般職員に投稿フォームと「自分の要望」を表示。本人は `fbLoadMine` が uid で絞った自分の記名分だけ読める。管理者メモは `/feedbackMemo` に分離し開発は閲覧のみ。移行は `fbMigrateMemos`。
-- `fbLoadList` は管理者・開発の自分の `/feedbackSeen/{uid}` と最新300件の要望を購読。上部の件数から `fbOpenInbox` で未読一覧へ。初回以外の新着は短く知らせる。ログアウト・一般表示への切替・災害モードでは `fbStopInbox` で解除。プレビューは端末内で役割ごとに分ける。
-- 既読と進捗は独立。本文か本人の最新返信が画面内に入った分だけ `fbMarkAdminSeen` が受信時刻を記録。旧版の処理済みと `adminSeen` は移行時の判定だけに使用。本人側は従来どおり `fbAdminActTs` と端末の既読時刻を比べる。
+- `fbLoadList` は開発のみ自分の `/feedbackSeen/{uid}` と最新300件の要望を購読。上部の件数から `fbOpenInbox` で未読一覧へ。初回以外の新着は短く知らせる。ログアウト・一般表示への切替・災害モードでは `fbStopInbox` で解除。プレビューは端末内で役割ごとに分ける。
+- 既読と進捗は独立。本文か本人の最新返信が画面内に入った分だけ開発は `fbMarkDevSeen` が受信時刻を記録。管理者はログイン時と手動更新時の読み込み、ヘルプの未確認・返信件数、`fbMarkAdminSeen` による表示分の返信既読を維持。本人側は従来どおり `fbAdminActTs` と端末の既読時刻を比べる。
 - 対応側の返信は `by:'admin'` と `authorUid` を保存し、修正は書いた本人だけ（旧返信で書き手がない場合は従来どおり管理者）。開発には進捗 `status` と `stTs`、自分の返信だけを書き込み許可。要望の削除は管理者だけ。返信の書きかけは画面内で保持し、アカウント切替時に破棄。
 
 - **匿名（`anon`）のときは uid も名前も保存せず、`writeLog` も呼ばない**（writeLog は操作者名を自動で記録するため）。
