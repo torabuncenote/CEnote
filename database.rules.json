@@ -291,15 +291,23 @@
       "$id": {
         ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && (!data.exists() || root.child('admins').child(auth.uid).val() === true)",
         ".validate": "!newData.exists() || (newData.child('text').isString() && newData.child('text').val().length <= 4000 && (!newData.child('img').exists() || (newData.child('img').isString() && newData.child('img').val().beginsWith('data:image/') && newData.child('img').val().length <= 400000)))",
+        "status": {
+          ".write": "auth != null && (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) && root.child('feedback').child($id).exists() && newData.exists()",
+          ".validate": "newData.val() === 'new' || newData.val() === 'seen' || newData.val() === 'plan' || newData.val() === 'done' || newData.val() === 'skip'"
+        },
+        "stTs": {
+          ".write": "auth != null && (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) && root.child('feedback').child($id).exists() && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
         "comments": {
           "$cid": {
-            ".write": "auth != null && root.child('access').child(auth.uid).val() === true && (!data.exists() || data.child('by').val() === 'user') && newData.exists() && root.child('feedback').child($id).child('uid').val() === auth.uid",
-            ".validate": "newData.hasChildren(['by', 'text', 'ts']) && newData.child('text').isString() && newData.child('text').val().length <= 1000 && (newData.child('by').val() === 'admin' ? root.child('admins').child(auth.uid).val() === true : (newData.child('by').val() === 'user' && root.child('feedback').child($id).child('uid').val() === auth.uid))",
+            ".write": "auth != null && root.child('access').child(auth.uid).val() === true && newData.exists() && ((root.child('feedback').child($id).child('uid').val() === auth.uid && newData.child('by').val() === 'user') || ((root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) && newData.child('by').val() === 'admin'))",
+            ".validate": "newData.hasChildren(['by', 'text', 'ts']) && root.child('feedback').child($id).child('anon').val() !== true && root.child('feedback').child($id).child('uid').isString() && (newData.child('by').val() === 'admin' ? ((root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true)) && (data.exists() ? (data.child('authorUid').exists() ? data.child('authorUid').val() === auth.uid && newData.child('authorUid').val() === auth.uid : root.child('admins').child(auth.uid).val() === true && !newData.child('authorUid').exists()) : newData.child('authorUid').val() === auth.uid)) : (newData.child('by').val() === 'user' && root.child('feedback').child($id).child('uid').val() === auth.uid && !newData.child('authorUid').exists()))",
             "by": {
-              ".validate": "(!data.exists() || newData.val() === data.val()) && (newData.val() === 'user' || (newData.val() === 'admin' && root.child('admins').child(auth.uid).val() === true))"
+              ".validate": "!data.exists() || newData.val() === data.val()"
             },
             "text": {
-              ".validate": "newData.isString() && newData.val().length <= 1000"
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 1000"
             },
             "ts": {
               ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())"
@@ -312,8 +320,20 @@
             },
             "$other": {
               ".validate": false
+            },
+            "authorUid": {
+              ".validate": "newData.val() === auth.uid"
             }
           }
+        }
+      }
+    },
+    "feedbackSeen": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
+        "$id": {
+          ".write": "auth != null && auth.uid === $uid && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true)) && newData.isNumber() && root.child('feedback').child($id).exists()",
+          ".validate": "newData.val() > 0 && (!data.exists() || newData.val() >= data.val())"
         }
       }
     },
