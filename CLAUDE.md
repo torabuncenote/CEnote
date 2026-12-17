@@ -198,7 +198,7 @@ var FB_ON = !FB_CFG.apiKey.includes("YOUR_");
 - Admin status: `/admins/{uid}` = `true` in Firebase
 - Per-user granular permissions: `/userPerms/{uid}` = `{ duty: true, memo: true, tab_master: true, ... }`
 - Global: `isAdmin` boolean, `currentUser = { uid, email, displayName, isAdmin, perms: {} }`
-- Idle auto-logout: 30 minutes with 5-minute countdown warning
+- Idle auto-logout: 5 minutes of inactivity (`IDLE_TIMEOUT`), with a countdown warning (`#idle-warn`) shown 1 minute before (`IDLE_WARN`)
 
 ```js
 function lk(id)  { return !!(D.lk && D.lk[id]); }  // is section globally locked?
