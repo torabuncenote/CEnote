@@ -35,15 +35,16 @@ try {
       appId: '1:187211496263:web:7d902d76cbb710ed0a6a62'
     });
   }
-  firebase.messaging().onBackgroundMessage(function(payload) {
-    var notif = payload.notification || {};
-    self.registration.showNotification(notif.title || '分院CE連絡表', {
-      body: notif.body || '',
-      icon: '/icon-192.svg',
-      badge: '/icon-192.svg',
-      tag: 'cenote-duty',
-      requireInteraction: true,
-      data: payload.data || {}
+  firebase.messaging().onBackgroundMessage(async function(payload) {
+    var d=payload.data||{};
+    var cache=await caches.open('cenote-push');
+    var binding=await cache.match('./push-binding');
+    if(!binding || await binding.text()!==d.device || !(Number(d.until)>Date.now())) return;
+    var count=Number(d.count);
+    return self.registration.showNotification('CENOTE', {
+      body:count>1?'新しいお知らせが'+count+'件あります。':'新しいお知らせがあります。',
+      icon:new URL('icon-192.svg',self.registration.scope).href,
+      tag:'cenote-inbox'
     });
   });
 } catch(e) {
@@ -52,16 +53,15 @@ try {
 
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list) {
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].url.indexOf(self.location.origin) === 0) {
-          return list[i].focus();
-        }
+  event.waitUntil((async function(){
+    var list=await clients.matchAll({type:'window'});
+    for(var c of list){
+      if(c.url.startsWith(self.registration.scope)&&!new URL(c.url).search){
+        await c.focus(); c.postMessage('cenote-inbox');return;
       }
-      return clients.openWindow('/');
-    })
-  );
+    }
+    await clients.openWindow(new URL('#push',self.registration.scope).href);
+  })());
 });
 
 self.addEventListener('install', function(e) {
@@ -81,7 +81,7 @@ self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
       /* transformers-cache はナレッジの意味検索のモデル（約40MB）。アプリを更新するたびに消すと、全員が取り直すことになるので残す */
-      return Promise.all(keys.filter(function(k){ return k !== CACHE && k.indexOf('transformers') !== 0; }).map(function(k){ return caches.delete(k); }));
+      return Promise.all(keys.filter(function(k){ return k !== CACHE && k !== 'cenote-push' && k.indexOf('transformers') !== 0; }).map(function(k){ return caches.delete(k); }));
     })
   );
   self.clients.claim();
