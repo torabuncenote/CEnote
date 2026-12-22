@@ -28,6 +28,19 @@ const post={kind:'board',ts:{'.sv':'timestamp'}};
 await check('pilotQueue/a','two',false,{...post,text:'あ'});
 await check('pilotQueue/b','one',false,post);
 await check('pilotQueue/a','two',true,post);
+await check('data/emailjsCfg/hdTreatNotify','root',true,{enabled:true,recipientUids:['one','two']});
+const treatment={kind:'treatment',slot:'0',ts:{'.sv':'timestamp'}};
+await check('pilotQueue/hdtm_test','two',false,{...treatment,slot:'1'});
+await check('pilotQueue/hdtm_test','two',false,{...treatment,body:'あ'});
+await check('pilotQueue/hdtm_test','one',true,treatment);
+await check('data/emailjsCfg','bot',false);
+await check('data/shiftReqCfg/deadlines','bot',true);
+await check('data/shiftReqCfg','bot',false);
+await check('pilotDue','bot',true);
+await check('tasks','bot',false);
+await check('admins/two','bot',false);
+await check('devs/two','bot',false);
+await check('notifications/one','bot',false);
 await check('pilotControl/enabled','root',true,false);
 await check('pilotQueue','bot',false);
 await check('pilotControl','root',true,{...control,start:now-86400000,stop:now-100});
@@ -55,6 +68,6 @@ try{
   const results=await Promise.all([run(),run()]);
   assert(results.includes('ok'));
   assert.equal(await run(),'idle');
-  assert.equal(sent.length,1);assert.deepEqual(sent[0].slice(0,3),[token,device,1]);
+  assert.equal(sent.length,1);assert.deepEqual(sent[0].slice(0,3),[token,device,2]);
   console.log('架空DBからの受信対象限定と送信重複防止 OK');
 }finally{globalThis.fetch=raw;}
