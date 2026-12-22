@@ -6,8 +6,8 @@ const html=readFileSync('index.html','utf8');
 const ctx=vm.createContext({navigator:{},HD_DAY_CODES:['M'],HD_SHIFT_TIME_DEF:{'遅1':{s:'11:00',e:'19:45'},'遅2':{s:'13:00',e:'21:30'}},isAdmin:false,devOn:()=>false,pageSig:JSON.stringify,D:{stfLinks:{a:'u'}}});
 vm.runInContext(html.slice(html.indexOf("var PUSH_PUBLIC_KEY ="),html.indexOf('/* Web Push の設定欄')),ctx);
 const kinds=ctx.PUSH_GROUPS.flatMap(g=>g.slice(1).map(i=>i[0]));
-assert.equal(new Set(kinds).size,17);
-assert.equal(ctx.pushDefaults().length,11);
+assert.equal(new Set(kinds).size,18);
+assert.equal(ctx.pushDefaults().length,12);
 assert.equal(ctx.pushDayCode({oc:true}),'oc');
 assert.equal(ctx.pushDayCode({oc:true,shift:'CE'}),'work');
 assert.equal(ctx.pushDayCode({hd:'night'}),'night');
@@ -107,7 +107,7 @@ state.access.u=false;ts+=day;await tick(api,ts);assert.equal(sent.length,3);asse
   ts+=60000;await tick(api,ts);assert.equal(sent.length,4);
   console.log('準夜勤・遅1・遅2・マスタ変更・宿直の境界と13:45の保留解除 OK');
 }
-console.log('通知17項目・おすすめ11件・勤務/欠勤・前日・既読・まとめ・端末別再送・権限失効 OK');
+console.log('通知18項目・おすすめ11件と特殊治療・勤務/欠勤・前日・既読・まとめ・端末別再送・権限失効 OK');
 
 // Browser-side enrollment and Service Worker with test doubles only.
 const writes=[];
