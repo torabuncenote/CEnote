@@ -32195,23 +32195,10 @@ function pushLogout(automatic){
   var clear=fbDB.ref('pushDevices/'+uid+'/'+id).remove().catch(function(){});
   return Promise.race([Promise.all([clear,pushDetach().catch(function(){})]),new Promise(function(r){setTimeout(r,1200);})]).then(function(){return firebase.auth().signOut();});
 }
+/* 受け取りと表示は sw.js（push）が行う。ここは登録の解除（deleteToken）に使う部品の用意だけ */
 function initFCMMessaging(){
   if((!pushLive()&&!pushKept())||mstPreview()||!('serviceWorker' in navigator)||!window.firebase||!firebase.messaging)return;
-  if(!_messaging&&firebase.messaging.isSupported()){
-    _messaging=firebase.messaging();
-    _messaging.onMessage(function(m){
-      if(!m.data||m.data.device!==pushDevice()||!(Number(m.data.until)>Date.now()))return;
-      if(!currentUser&&pushKept()){
-        navigator.serviceWorker.ready.then(function(reg){
-          if(pushKept()&&m.data.device===pushDevice()&&Number(m.data.until)>Date.now())
-            return reg.showNotification('CENOTE',{body:'新しいお知らせがあります。',tag:'cenote-inbox'});
-        }).catch(function(){});
-      }else if(currentUser){
-        showNotifToast('CENOTE','新しいお知らせがあります。タップして確認');
-        document.getElementById('notif-toast').onclick=function(){this.remove();pushInbox();};
-      }
-    });
-  }
+  if(!_messaging&&firebase.messaging.isSupported())_messaging=firebase.messaging();
 }
 function pushInbox(){
   if(!currentUser||document.getElementById('push-history'))return;
@@ -32376,6 +32363,10 @@ function pushWrite(body,ds){
 var _pushBase=null;
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){
   if(e.data==='cenote-inbox'){if(pushLive())pushInbox();else if(pushKept())location.hash='push';}
+  else if(e.data==='cenote-push'&&pushLive()){ /* 画面を開いている間に届いた。通知は sw.js が出しているので、画面内でも知らせる */
+    showNotifToast('CENOTE','新しいお知らせがあります。タップして確認');
+    document.getElementById('notif-toast').onclick=function(){this.remove();pushInbox();};
+  }
 });
 /* Web Push の設定欄（renderFCMCfg / saveFCMCfg）は 2026-11-30 に撤去した（送る仕組みは止めてあり、本番も未設定だった）。
    D.fcmCfg はそのまま持ち回る（旧送信鍵の後始末と、バックアップの互換のため） */

@@ -20,36 +20,27 @@ var CDN_SHELL = [
 /* 外部の部品（ライブラリ・フォント）。保存してあればそれを使い、無ければ取りに行って保存する */
 var CDN_RE = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|cdnjs\.cloudflare\.com\/|cdn\.sheetjs\.com\/|cdn\.jsdelivr\.net\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 
-/* Firebase Messaging バックグラウンド通知 */
-try {
-  importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
-  importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
-  if (!firebase.apps.length) {
-    firebase.initializeApp({
-      apiKey: 'AIzaSyA3-4YOQxnnlEXtMZXfoAtHUs_ZN3DtG6k',
-      authDomain: 'torabunce-ce814.firebaseapp.com',
-      databaseURL: 'https://torabunce-ce814-default-rtdb.asia-southeast1.firebasedatabase.app',
-      projectId: 'torabunce-ce814',
-      storageBucket: 'torabunce-ce814.firebasestorage.app',
-      messagingSenderId: '187211496263',
-      appId: '1:187211496263:web:7d902d76cbb710ed0a6a62'
-    });
-  }
-  firebase.messaging().onBackgroundMessage(async function(payload) {
-    var d=payload.data||{};
-    var cache=await caches.open('cenote-push');
-    var binding=await cache.match('./push-binding');
-    if(!binding || await binding.text()!==d.device || !(Number(d.until)>Date.now())) return;
-    var count=Number(d.count);
-    return self.registration.showNotification('CENOTE', {
+/* プッシュ通知の受け取り。届いたら必ず通知を出す（iPhone は、届いたのに表示しないと通知の許可を取り消す）。
+   Firebase の部品は画面を開いている間は表示せずに画面へ渡すだけなので、ここでは使わず自分で受け取る。
+   端末の照合に合わない・期限切れ・中身が読めないときは、件数を出さない定型文にする */
+self.addEventListener('push', function(event) {
+  event.waitUntil((async function(){
+    var count=1;
+    try {
+      var d=event.data.json().data||{};
+      var cache=await caches.open('cenote-push');
+      var binding=await cache.match('./push-binding');
+      if(binding && await binding.text()===d.device && Number(d.until)>Date.now()) count=Number(d.count);
+    } catch(e) {}
+    await self.registration.showNotification('CENOTE', {
       body:count>1?'新しいお知らせが'+count+'件あります。':'新しいお知らせがあります。',
       icon:new URL('icon-192.svg',self.registration.scope).href,
       tag:'cenote-inbox'
     });
-  });
-} catch(e) {
-  console.warn('[sw] FCM init:', e);
-}
+    var list=await clients.matchAll({type:'window'});
+    for(var c of list) if(c.visibilityState==='visible') c.postMessage('cenote-push');
+  })());
+});
 
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();

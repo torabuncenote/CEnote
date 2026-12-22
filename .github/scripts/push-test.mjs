@@ -129,18 +129,34 @@ assert.equal(permissions,1);assert.equal(writes[0]['pushDevices/u/device'],'test
 await ctx.pushSave({...p,mode:'off'},true);
 assert.equal(permissions,1);assert.equal(writes[1]['pushDevices/u'],null);
 assert.equal(detached,1);assert(!ctx.pushDevice());
-let receive,binding='a';
-const shown=[];
+// 届いた通知は必ず表示する（表示しないと iPhone が許可を取り消す）。
+let binding='a',cacheFails=false,windows=[];
+const shown=[],posted=[],handlers={};
 const sw=readFileSync('sw.js','utf8');
-const sc={URL,Date,importScripts(){},firebase:{apps:[{}],messaging:()=>({onBackgroundMessage:f=>receive=f})},
-  caches:{open:async()=>({match:async()=>({text:async()=>binding})})},
-  self:{registration:{scope:'https://example.invalid/app/',showNotification:(title,opt)=>shown.push(opt)},addEventListener(){}}};
+assert(!/onBackgroundMessage|importScripts\(/.test(sw));
+const sc={URL,Date,clients:{matchAll:async()=>windows},
+  caches:{open:async()=>{if(cacheFails)throw Error('cache');return {match:async()=>binding&&({text:async()=>binding})};}},
+  self:{registration:{scope:'https://example.invalid/app/',showNotification:async(title,opt)=>shown.push(opt)},addEventListener:(k,f)=>handlers[k]=f}};
 vm.runInNewContext(sw,sc);
-const payload={data:{device:'a',until:Date.now()+60000,count:'2'},notification:{body:'ひみつ'}};
-await receive(payload);assert.equal(shown.length,1);assert(!JSON.stringify(shown).includes('ひみつ'));
-binding='b';await receive(payload);assert.equal(shown.length,1);
-binding='a';payload.data.until=0;await receive(payload);assert.equal(shown.length,1);
-console.log('許可操作・全端末停止・受信端末の照合・表示期限・本文非表示 OK');
+const receive=async json=>{
+  let wait;const before=shown.length;
+  handlers.push({data:json&&{json},waitUntil:p=>wait=p});
+  await wait;assert.equal(shown.length,before+1);
+  assert(!JSON.stringify(shown).includes('ひみつ'));
+  return shown.at(-1).body;
+};
+const plain='新しいお知らせがあります。',payload={data:{device:'a',until:String(Date.now()+60000),count:'2'},notification:{body:'ひみつ'}};
+assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');assert.equal(posted.length,0);
+windows=['visible','hidden'].map(v=>({visibilityState:v,postMessage:m=>posted.push(v+m)}));
+assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');
+assert.deepEqual(posted,['visiblecenote-push']);
+binding='b';assert.equal(await receive(()=>payload),plain);
+binding=null;assert.equal(await receive(()=>payload),plain);
+binding='a';payload.data.until='0';assert.equal(await receive(()=>payload),plain);
+cacheFails=true;assert.equal(await receive(()=>payload),plain);
+assert.equal(await receive(()=>{throw Error('json');}),plain);
+assert.equal(await receive(null),plain);
+console.log('許可操作・全端末停止・受信時は必ず表示・照合外は件数なし・本文非表示 OK');
 
 let signouts=0,unregistrations=0;
 ctx.firebase.auth=()=>({signOut:async()=>signouts++});
