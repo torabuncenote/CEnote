@@ -1,5 +1,5 @@
 // 本番の全員用キューとは別の本人試験。試験用の予定・登録が揃うまで配信しない。
-import {windowEnd,accepts,bundle,tally} from './index.mjs';
+import {windowEnd,accepts,bundle,digest} from './index.mjs';
 const DAY=86400000;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!['constructor','__proto__','prototype'].includes(x);
 const date=t=>new Date(t+32400000).toISOString().slice(0,10);
@@ -41,7 +41,7 @@ export async function pilotStep(api,plan,clock=Date.now){
   const second=await check(clock());
   const at=clock();
   if(!second||at>=second.end||date(at)!==date(now)||!items.every(e=>eligible(e,second,at)))return 'cancelled';
-  const result=await api.send(second.token,device,shown.length,second.end,tally(shown.map(([,e])=>e.kind))).catch(()=>'unknown');
+  const result=await api.send(second.token,device,shown.length,second.end,digest(shown.map(([,e])=>e))).catch(()=>'unknown');
   await api.record(uid,start,items.map(e=>e.id),result);
   return result;
 }
