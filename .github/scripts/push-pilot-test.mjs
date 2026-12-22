@@ -31,7 +31,7 @@ console.log('本人・端末固定、失効、休日、準夜勤、既読、自�
 const {readFileSync}=await import('node:fs');
 const {default:vm}=await import('node:vm');
 const html=readFileSync('index.html','utf8');
-const dbwrites=[],runtime=vm.createContext({
+const dbwrites=[],runtime=vm.createContext({APP_CHANGELOG:[],
   currentUser:{uid:'two'},_offlineMode:false,FB_ON:true,navigator:{},adminLike:()=>true,mstPreview:()=>false,TextEncoder,crypto,HD_DAY_CODES:[],
   D:{stfLinks:{a:'one',b:'two'},pages:{},shift:{}},_syncBase:{},firebase:{database:{ServerValue:{TIMESTAMP:1}}},
   fbDB:{ref(path){return {once:async()=>({val:()=>config}),update:async patch=>dbwrites.push(patch),child:id=>({set:async v=>dbwrites.push([id,v])}),push:()=>({set:async v=>dbwrites.push(v)})}}}
@@ -48,8 +48,32 @@ runtime.pushEvent('board','all','post');
 runtime.pushEvent('shift','two','date');
 assert.equal(dbwrites.length,2);assert.equal(dbwrites[1][0],'post');
 assert.deepEqual(Object.keys(dbwrites[1][1]),['kind','ts']);
-runtime.currentUser={uid:'one'};runtime.document={getElementById:()=>null};
+runtime.currentUser={uid:'one'};runtime.isAdmin=true;runtime.devOn=()=>true;runtime.document={getElementById:()=>null};
 await runtime.pilotConnect();assert(runtime.pushLive());
-assert.deepEqual(Array.from(runtime.pushDefaults()),['board','shift']);
+assert.equal(runtime.pushDefaults().length,12);assert.equal(runtime.pushOptions().flatMap(g=>g.slice(1)).length,18);
 runtime.pushEvent('board','all','own');assert.equal(dbwrites.length,3);
 console.log('通常保存と分離した本人勤務同期・投稿本文なし・本人だけの項目 OK');
+runtime.isAdmin=false;
+assert.equal(runtime.pushOptions().flatMap(g=>g.slice(1)).length,16);
+const recommended=Array.from(runtime.pushDefaults());
+assert.equal(recommended.length,12);
+assert(recommended.includes('treatment'));
+runtime.D.emailjsCfg={hdTreatNotify:{enabled:true,recipientUids:['one']}};
+runtime.pilotEvent('treatment','one','hdtm_fake');
+assert.deepEqual(Object.keys(dbwrites.at(-1)[1]).sort(),['kind','slot','ts']);
+runtime.D.emailjsCfg.hdTreatNotify.enabled=false;
+runtime.pilotEvent('treatment','one','hdtm_ignore');
+assert.equal(dbwrites.at(-1)[0],'hdtm_fake');
+const full=Array.from(runtime.PUSH_GROUPS.flatMap(g=>g.slice(1).map(i=>i[0])));
+for(const k of full){
+  seen.clear();sent=[];now=start;
+  const runKind=(admin,dev,items)=>run({
+    status:async()=>({...status,admin,dev,prefs:{...prefs,items}}),
+    pending:async()=>[{...event,kind:k}]
+  });
+  await runKind(true,true,[]);assert.equal(sent.length,0);
+  await runKind(false,true,[k]);assert.equal(sent.length,['oc','approval'].includes(k)?0:1,k);
+  seen.clear();sent=[];
+  await runKind(true,true,[k]);assert.equal(sent.length,1,k);
+}
+console.log('全18種類のON/OFF・開発者16種類・初期12種類・治療名なし OK');

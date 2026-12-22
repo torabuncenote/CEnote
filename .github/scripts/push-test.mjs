@@ -6,8 +6,8 @@ const html=readFileSync('index.html','utf8');
 const ctx=vm.createContext({navigator:{},HD_DAY_CODES:['M'],HD_SHIFT_TIME_DEF:{'遅1':{s:'11:00',e:'19:45'},'遅2':{s:'13:00',e:'21:30'}},isAdmin:false,devOn:()=>false,pageSig:JSON.stringify,D:{stfLinks:{a:'u'}}});
 vm.runInContext(html.slice(html.indexOf("var PUSH_PUBLIC_KEY ="),html.indexOf('/* Web Push の設定欄')),ctx);
 const kinds=ctx.PUSH_GROUPS.flatMap(g=>g.slice(1).map(i=>i[0]));
-assert.equal(new Set(kinds).size,17);
-assert.equal(ctx.pushDefaults().length,11);
+assert.equal(new Set(kinds).size,18);
+assert.equal(ctx.pushDefaults().length,12);
 assert.equal(ctx.pushDayCode({oc:true}),'oc');
 assert.equal(ctx.pushDayCode({oc:true,shift:'CE'}),'work');
 assert.equal(ctx.pushDayCode({hd:'night'}),'night');
@@ -107,7 +107,7 @@ state.access.u=false;ts+=day;await tick(api,ts);assert.equal(sent.length,3);asse
   ts+=60000;await tick(api,ts);assert.equal(sent.length,4);
   console.log('準夜勤・遅1・遅2・マスタ変更・宿直の境界と13:45の保留解除 OK');
 }
-console.log('通知17項目・おすすめ11件・勤務/欠勤・前日・既読・まとめ・端末別再送・権限失効 OK');
+console.log('通知18項目・おすすめ11件と特殊治療・勤務/欠勤・前日・既読・まとめ・端末別再送・権限失効 OK');
 
 // Browser-side enrollment and Service Worker with test doubles only.
 const writes=[];
@@ -129,18 +129,34 @@ assert.equal(permissions,1);assert.equal(writes[0]['pushDevices/u/device'],'test
 await ctx.pushSave({...p,mode:'off'},true);
 assert.equal(permissions,1);assert.equal(writes[1]['pushDevices/u'],null);
 assert.equal(detached,1);assert(!ctx.pushDevice());
-let receive,binding='a';
-const shown=[];
+// 届いた通知は必ず表示する（表示しないと iPhone が許可を取り消す）。
+let binding='a',cacheFails=false,windows=[];
+const shown=[],posted=[],handlers={};
 const sw=readFileSync('sw.js','utf8');
-const sc={URL,Date,importScripts(){},firebase:{apps:[{}],messaging:()=>({onBackgroundMessage:f=>receive=f})},
-  caches:{open:async()=>({match:async()=>({text:async()=>binding})})},
-  self:{registration:{scope:'https://example.invalid/app/',showNotification:(title,opt)=>shown.push(opt)},addEventListener(){}}};
+assert(!/onBackgroundMessage|importScripts\(/.test(sw));
+const sc={URL,Date,clients:{matchAll:async()=>windows},
+  caches:{open:async()=>{if(cacheFails)throw Error('cache');return {match:async()=>binding&&({text:async()=>binding})};}},
+  self:{registration:{scope:'https://example.invalid/app/',showNotification:async(title,opt)=>shown.push(opt)},addEventListener:(k,f)=>handlers[k]=f}};
 vm.runInNewContext(sw,sc);
-const payload={data:{device:'a',until:Date.now()+60000,count:'2'},notification:{body:'ひみつ'}};
-await receive(payload);assert.equal(shown.length,1);assert(!JSON.stringify(shown).includes('ひみつ'));
-binding='b';await receive(payload);assert.equal(shown.length,1);
-binding='a';payload.data.until=0;await receive(payload);assert.equal(shown.length,1);
-console.log('許可操作・全端末停止・受信端末の照合・表示期限・本文非表示 OK');
+const receive=async json=>{
+  let wait;const before=shown.length;
+  handlers.push({data:json&&{json},waitUntil:p=>wait=p});
+  await wait;assert.equal(shown.length,before+1);
+  assert(!JSON.stringify(shown).includes('ひみつ'));
+  return shown.at(-1).body;
+};
+const plain='新しいお知らせがあります。',payload={data:{device:'a',until:String(Date.now()+60000),count:'2'},notification:{body:'ひみつ'}};
+assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');assert.equal(posted.length,0);
+windows=['visible','hidden'].map(v=>({visibilityState:v,postMessage:m=>posted.push(v+m)}));
+assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');
+assert.deepEqual(posted,['visiblecenote-push']);
+binding='b';assert.equal(await receive(()=>payload),plain);
+binding=null;assert.equal(await receive(()=>payload),plain);
+binding='a';payload.data.until='0';assert.equal(await receive(()=>payload),plain);
+cacheFails=true;assert.equal(await receive(()=>payload),plain);
+assert.equal(await receive(()=>{throw Error('json');}),plain);
+assert.equal(await receive(null),plain);
+console.log('許可操作・全端末停止・受信時は必ず表示・照合外は件数なし・本文非表示 OK');
 
 let signouts=0,unregistrations=0;
 ctx.firebase.auth=()=>({signOut:async()=>signouts++});

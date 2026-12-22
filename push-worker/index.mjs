@@ -3,7 +3,7 @@ const DAY=86400000, JST=9*3600000, START=450;
 const valid=s=>typeof s==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(s) && !['__proto__','constructor','prototype'].includes(s);
 const date=ts=>new Date(ts+JST).toISOString().slice(0,10);
 const start=ts=>Math.floor((ts+JST)/DAY)*DAY-JST+START*60000;
-const types='board reply mention memo task taskc taskdue taskdone duty shift deadline shiftreq supreq release approval oc feedback'.split(' ');
+const types='board reply mention memo task taskc taskdue taskdone duty shift deadline shiftreq supreq release approval oc feedback treatment'.split(' ');
 export function accepts(p,e,uid,admin,dev){
   if(!p||!types.includes(e.kind)||e.ts<p.since||e.by===uid||!['all',uid].includes(e.to))return false;
   if(['approval','oc'].includes(e.kind)&&!admin)return false;
@@ -73,7 +73,7 @@ function remote(env,token){
   let left=46;
   async function request(url,options){
     if(--left<0||Date.now()-started>49000)throw Error('request budget');
-    return fetch(url,{redirect:'error',headers,...options});
+    return fetch(url,{redirect:'manual',headers,...options});
   }
   async function db(path,patch){
     const [key,q]=path.split('?');

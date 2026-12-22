@@ -214,7 +214,10 @@
         ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) || (root.child('access').child(auth.uid).val() === true && (root.child('data').child('lk').child('mst').val() !== true || root.child('userPerms').child(auth.uid).child('mst').val() === true)))"
       },
       "shiftReqCfg": {
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) || (root.child('access').child(auth.uid).val() === true && (root.child('data').child('lk').child('mst').val() !== true || root.child('userPerms').child(auth.uid).child('mst').val() === true)))"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) || (root.child('access').child(auth.uid).val() === true && (root.child('data').child('lk').child('mst').val() !== true || root.child('userPerms').child(auth.uid).child('mst').val() === true)))",
+        "deadlines": {
+          ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()"
+        }
       },
       "eduCfg": {
         ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true) || (root.child('access').child(auth.uid).val() === true && root.child('userPerms').child(auth.uid).child('perm_edu').val() === true))"
@@ -504,13 +507,13 @@
       ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
       "$uid": {
         ".write": "root.child('admins').child(auth.uid).val() === true",
-        ".read": "auth != null && auth.uid === $uid"
+        ".read": "(auth != null && auth.uid === $uid) || (auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val())"
       }
     },
     "devs": {
       ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "(auth != null && auth.uid === $uid) || (auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val())",
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
         ".validate": "newData.isBoolean()"
       }
@@ -553,7 +556,8 @@
         "$id": {
           ".write": "auth != null && auth.uid === $uid && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
           ".validate": "newData.val() === now"
-        }
+        },
+        ".read": "(auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val())"
       }
     },
     "pushPrefs": {
@@ -578,7 +582,7 @@
         },
         "items": {
           "$i": {
-            ".validate": "$i.matches(/^([0-9]|1[0-6])$/) && newData.isString() && newData.val().matches(/^(board|reply|mention|memo|task|taskc|taskdone|duty|shift|shiftreq|approval|supreq|oc|feedback|release|taskdue|deadline)$/)"
+            ".validate": "$i.matches(/^([0-9]|1[0-7])$/) && newData.isString() && newData.val().matches(/^(board|reply|mention|memo|task|taskc|taskdone|duty|shift|shiftreq|approval|supreq|oc|feedback|release|taskdue|deadline|treatment)$/)"
           }
         },
         "$other": {
@@ -713,8 +717,8 @@
     "pilotQueue": {
       ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()",
       "$id": {
-        ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && !data.exists() && newData.exists()",
-        ".validate": "newData.hasChildren(['kind','ts']) && newData.child('ts').val() === now && ((newData.child('kind').val() === 'board' && root.child('board').child($id).child('uid').val() === auth.uid && root.child('board').child($id).child('ts').val() >= root.child('pilotControl').child('start').val()) || (newData.child('kind').val() === 'shift' && root.child('admins').child(auth.uid).val() === true && newData.child('to').val() === root.child('pilotControl').child('owner').val()))",
+        ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && (auth.uid !== root.child('pilotControl').child('owner').val() || newData.child('kind').val() === 'treatment' || newData.child('kind').val() === 'release') && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['kind','ts']) && newData.child('ts').val() === now && ((newData.child('kind').val() === 'board' && root.child('board').child($id).child('uid').val() === auth.uid && root.child('board').child($id).child('ts').val() >= root.child('pilotControl').child('start').val()) || (newData.child('kind').val() === 'shift' && (root.child('admins').child(auth.uid).val() === true || root.child('devs').child(auth.uid).val() === true) && newData.child('to').val() === root.child('pilotControl').child('owner').val()) || (newData.child('kind').val() === 'treatment' && $id.matches(/^hdtm_[a-z0-9_]+$/) && newData.hasChild('slot') && root.child('data').child('emailjsCfg').child('hdTreatNotify').child('enabled').val() === true && root.child('data').child('emailjsCfg').child('hdTreatNotify').child('recipientUids').child(newData.child('slot').val()).val() === root.child('pilotControl').child('owner').val()) || (newData.child('kind').val().matches(/^(mention|task|taskc|taskdone|shiftreq|approval|supreq|oc)$/) && root.child('notifications').child(root.child('pilotControl').child('owner').val()).child($id).child('type').val() === newData.child('kind').val()) || (newData.child('kind').val() === 'reply' && newData.hasChild('ref') && root.child('board').child(newData.child('ref').val()).child('uid').val() === root.child('pilotControl').child('owner').val()) || (newData.child('kind').val() === 'feedback' && $id.matches(/^fb_[a-zA-Z0-9_-]+$/) && root.child('devs').child(root.child('pilotControl').child('owner').val()).val() === true) || (newData.child('kind').val() === 'release' && $id.matches(/^release_[0-9]+$/) && (root.child('admins').child(auth.uid).val() === true || root.child('devs').child(auth.uid).val() === true)) || (newData.child('kind').val().matches(/^(duty|memo)$/)))",
         "kind": {
           ".validate": "newData.isString()"
         },
@@ -726,6 +730,12 @@
         },
         "$other": {
           ".validate": false
+        },
+        "slot": {
+          ".validate": "newData.parent().child('kind').val() === 'treatment' && newData.isString() && newData.val().matches(/^[0-9]{1,4}$/)"
+        },
+        "ref": {
+          ".validate": "newData.parent().child('kind').val().matches(/^(mention|memo|reply|task|taskc|taskdone)$/) && newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,100}$/)"
         }
       }
     },
@@ -743,6 +753,14 @@
     "pilotPublic": {
       ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
       ".write": false
+    },
+    "pilotDue": {
+      ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()",
+      ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === root.child('pilotControl').child('owner').val()",
+      "$id": {
+        ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
+        ".validate": "$id.matches(/^[a-zA-Z0-9_-]{1,80}$/) && (newData.val() === 'open' || (newData.isString() && newData.val() === root.child('tasks').child($id).child('due').val() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)))"
+      }
     }
   }
 }
