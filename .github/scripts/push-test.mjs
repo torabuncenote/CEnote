@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {accepts,bundle,windowEnd,reminders,tick} from '../../push-worker/index.mjs';
+import {accepts,bundle,windowEnd,reminders,tick,tally} from '../../push-worker/index.mjs';
 const html=readFileSync('index.html','utf8');
 const ctx=vm.createContext({navigator:{},HD_DAY_CODES:['M'],HD_SHIFT_TIME_DEF:{'遅1':{s:'11:00',e:'19:45'},'遅2':{s:'13:00',e:'21:30'}},isAdmin:false,devOn:()=>false,pageSig:JSON.stringify,D:{stfLinks:{a:'u'}}});
 vm.runInContext(html.slice(html.indexOf("var PUSH_PUBLIC_KEY ="),html.indexOf('/* Web Push の設定欄')),ctx);
@@ -71,7 +71,7 @@ assert.equal(bundle([['a',{...e,kind:'memo'}],['b',{...e,kind:'mention'}]]).leng
 assert.equal(reminders(now,{'2027-01':'2026-12-22'},{} )['dl_2027-01'].to,'all');
 const state={pushPrefs:{u:p},access:{u:true,v:true},pushDevices:{u:{a:'x',b:'y'}},pushCalendar:{'2026-12-21':{u:'work'}},board:{b:{ts:now-100}},pushEvents:{a:{...e,ts:now-day},b:{...e,kind:'memo',ts:now-day}},data:{shiftReqCfg:{deadlines:{'2027-01':'2026-12-22'}}}};
 let ts=now-day;
-const sent=[];
+const sent=[],sentKinds=[];
 const api={left:()=>46,async db(path,patch){
   if(patch){
     for(const [key,v] of Object.entries(patch)){
@@ -81,10 +81,11 @@ const api={left:()=>46,async db(path,patch){
   }
   if(path.startsWith('pushWake?'))return Object.fromEntries(Object.entries(state.pushWake||{}).filter(([,at])=>at<=ts));
   return structuredClone(path.split('?')[0].split('/').reduce((o,k)=>o?.[k],state));
-},async send(token,id,n){sent.push([id,n]);return sent.length===2?'retry':'ok';}};
+},async send(token,id,n,end,kinds){sent.push([id,n]);sentKinds.push(kinds);return sent.length===2?'retry':'ok';}};
 await tick(api,ts);assert.equal(sent.length,0);
 ts=now-1;await tick(api,ts);assert.equal(sent.length,0);
 ts=now;await tick(api,ts);assert.deepEqual(sent,[['a',3],['b',3]]);
+assert.deepEqual(sentKinds,['board:1,memo:1,deadline:1','board:1,memo:1,deadline:1']);
 ts+=60000;await tick(api,ts);assert.deepEqual(sent.at(-1),['b',3]);assert.equal(sent.length,3);
 ts+=60000;await tick(api,ts);assert.equal(sent.length,3);
 state.board.b.reads={u:{ts}};
@@ -149,7 +150,16 @@ const plain='新しいお知らせがあります。',payload={data:{device:'a',
 assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');assert.equal(posted.length,0);
 windows=['visible','hidden'].map(v=>({visibilityState:v,postMessage:m=>posted.push(v+m)}));
 assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');
-assert.deepEqual(posted,['visiblecenote-push']);
+assert.deepEqual(posted,['visiblecenote-push:新しいお知らせが2件あります。']);
+// 種類が付いていれば「種類 N件」を1行ずつ。照合外・期限切れでは出さない。知らない記号は捨てる。
+assert.equal(tally(['taskc','board','board']),'board:2,taskc:1');
+payload.data.kinds='board:2,taskc:1,constructor:1,ひみつ:1,xx:3';
+assert.equal(await receive(()=>payload),'掲示板の新しい投稿 2件\nタスクへのコメント 1件');
+payload.data.kinds='board:2,reply:1,task:1,duty:1,shift:2';
+assert.equal(await receive(()=>payload),'掲示板の新しい投稿 2件\n自分の投稿への返信 1件\n新しいタスクの割り当て 1件\nほか 3件');
+payload.data.kinds='ひみつ';assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');
+for(const k of kinds){payload.data.kinds=k+':1';assert.match(await receive(()=>payload),/^(?!新しいお知らせ).+ 1件$/,k);}
+assert(shown.every(o=>!o.tag));
 binding='b';assert.equal(await receive(()=>payload),plain);
 binding=null;assert.equal(await receive(()=>payload),plain);
 binding='a';payload.data.until='0';assert.equal(await receive(()=>payload),plain);

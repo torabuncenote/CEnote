@@ -46,6 +46,12 @@ export function bundle(items){
   }
   return [...grouped.values()];
 }
+// 通知文の材料。種類ごとの件数だけで、本文・氏名・参照先は渡さない（例：board:2,taskc:1）。
+export function tally(kinds){
+  const n=new Map();
+  for(const k of kinds)n.set(k,(n.get(k)||0)+1);
+  return [...n].sort((a,b)=>types.indexOf(a[0])-types.indexOf(b[0])).map(x=>x.join(':')).join(',');
+}
 let cached;
 async function authorization(env,onlyMessaging=false){
   if(cached&&cached.until>Date.now()&&cached.onlyMessaging===onlyMessaging&&cached.issuer===env.CLIENT_EMAIL)return cached.token;
@@ -81,8 +87,8 @@ function remote(env,token){
     if(!r.ok)throw Error('database '+r.status);
     return r.json();
   }
-  async function send(token,device,count,until){
-    const message={token,data:{device,count:String(count),until:String(until)},webpush:{headers:{TTL:'0',Urgency:'normal'}}};
+  async function send(token,device,count,until,kinds){
+    const message={token,data:{device,count:String(count),until:String(until),kinds},webpush:{headers:{TTL:'0',Urgency:'normal'}}};
     const r=await request('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(env.PROJECT_ID)+'/messages:send',{method:'POST',body:JSON.stringify({message})});
     if(r.ok)return 'ok';
     const err=await r.json();
@@ -195,7 +201,7 @@ export async function tick(api,now){
         const batch=selected.filter(([,e])=>!e.delivered?.[device]);
         if(!batch.length)continue;
         if(left()<2){retry=true;break;}
-        const result=await send(token,device,batch.length,end).catch(()=>'retry');
+        const result=await send(token,device,batch.length,end,tally(batch.map(([,e])=>e.kind))).catch(()=>'retry');
         if(result==='remove')changes['pushDevices/'+uid+'/'+device]=null;
         else if(result==='retry')retry=true;
         else for(const [k] of batch)changes[base+'/'+k+'/delivered/'+device]=true;
