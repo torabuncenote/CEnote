@@ -32352,7 +32352,9 @@ async function pushSave(v,receive,prev,personal){
     _messaging=firebase.messaging();
     var token=await _messaging.getToken({vapidKey:PUSH_PUBLIC_KEY,serviceWorkerRegistration:reg});
     if(!token||!currentUser||currentUser.uid!==uid)throw Error();
-    id=id||crypto.randomUUID();
+    /* 登録を外した後も、同じ人が同じ端末で登録し直すときは前の番号を使う。
+       新しい番号にすると前の登録が残り、同じ端末に二重に届く・番号が合わず内容が伏せられる */
+    id=id||localStorage.getItem('ce2_push_id_'+uid)||crypto.randomUUID();
     var owner=await pushOwner(uid,id);
     if(!currentUser||currentUser.uid!==uid)throw Error();
     upd['pushDevices/'+uid+'/'+id]=token;
@@ -32368,6 +32370,7 @@ async function pushSave(v,receive,prev,personal){
     if(personal)localStorage.setItem('ce2_push_personal',id);
     else localStorage.removeItem('ce2_push_personal');
     localStorage.setItem('ce2_push_device',id);
+    localStorage.setItem('ce2_push_id_'+uid,id);
     await (await caches.open('cenote-push')).put('./push-binding',new Response(id));
   }else await pushDetach();
 }
