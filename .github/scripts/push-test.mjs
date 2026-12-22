@@ -112,13 +112,13 @@ console.log('通知18項目・おすすめ11件と特殊治療・勤務/欠勤�
 
 // Browser-side enrollment and Service Worker with test doubles only.
 const writes=[];
-let permissions=0,detached=0;
+let permissions=0,detached=0,made=0;
 const mockMessaging={isSupported:()=>true,getToken:async()=> 'test',deleteToken:async()=>detached++};
 const store=new Map();
 Object.assign(ctx,{
   PUSH_PUBLIC_KEY:'test',FB_ON:true,_fbConnected:true,_offlineMode:false,
   currentUser:{uid:'u'},mstPreview:()=>false,
-  TextEncoder,crypto:{randomUUID:()=> 'device',subtle:crypto.subtle},firebase:{messaging:Object.assign(()=>mockMessaging,{isSupported:()=>true}),database:{ServerValue:{TIMESTAMP:1}}},
+  TextEncoder,crypto:{randomUUID:()=>made++?'device'+made:'device',subtle:crypto.subtle},firebase:{messaging:Object.assign(()=>mockMessaging,{isSupported:()=>true}),database:{ServerValue:{TIMESTAMP:1}}},
   fbDB:{ref:()=>({update:async v=>writes.push(v)})},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
   caches:{open:async()=>({put:async()=>{}}),delete:async()=>{}},
@@ -183,4 +183,22 @@ await ctx.pushLogout(true);assert.equal(unregistrations,2);assert(!ctx.pushDevic
 await ctx.pushSave({...p},true,{},true);
 await ctx.pushLogout(true);await ctx.pushCheckOwner('other');assert(!ctx.pushDevice());
 assert.equal(signouts,4);
+// 解除後に同じ人が登録し直しても番号は増えない。別の人には別の番号
+await ctx.pushSave({...p},true,{},true);
+assert.equal(ctx.pushDevice(),'device');assert.equal(made,1);
+await ctx.pushDetach();ctx.currentUser={uid:'other'};
+await ctx.pushSave({...p},true,{},true);assert.equal(ctx.pushDevice(),'device2');
 console.log('専用端末の自動ログアウト後の継続・手動解除・共有端末の解除・別アカウントへの切替 OK');
+// アプリを閉じて開き直すとログインが切れて始まる。自分専用なら番号も受信も残り、共有なら外れる
+{
+  ctx.currentUser=null;ctx._messaging=null;
+  const id=ctx.pushDevice();ctx.pushSignedOut();
+  assert.equal(ctx.pushDevice(),id);assert(ctx.pushKept());
+  await ctx.pushCheckOwner('other');assert.equal(ctx.pushDevice(),id);assert(!ctx.pushKept());
+  let off=0;ctx.navigator.serviceWorker.getRegistration=async()=>({pushManager:{getSubscription:async()=>({unsubscribe:async()=>off++})}});
+  store.delete('ce2_push_personal');ctx._messaging=null;ctx.pushSignedOut();
+  await new Promise(r=>setImmediate(r));
+  assert(!ctx.pushDevice());assert.equal(off,1);
+  assert(/if \(!user\) \{[\s\S]{0,600}pushSignedOut\(\);/.test(html));
+  console.log('閉じて開き直した後の継続（自分専用）と解除（共有） OK');
+}

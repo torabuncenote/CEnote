@@ -4943,10 +4943,7 @@ function fbInit() {
         _anaData = null; _anaTab = 'all'; _anaDay = ''; clearTimeout(_usageSetT); /* 名前の入った集計を次の人に残さない */
         var ana = document.getElementById('ana-ov'); if (ana) ana.remove();
         /* 未ログイン → ログイン画面を表示 */
-        if(pushDevice()&&!mstPreview()){
-          if(pushKept())initFCMMessaging();
-          else pushDetach().catch(function(){});
-        }
+        pushSignedOut();
         _pushBase=null;_pushTodo=pushTodoNew();
         if(_pilot){_pilot=null;PUSH_PUBLIC_KEY='';}
         var ph=document.getElementById('push-history');if(ph)ph.remove();
@@ -32272,7 +32269,7 @@ function pushDraw(box,p,trial){
     var v=q('[name=pushMode]:checked').value;
     q('[data-pick]').hidden=v!=='pick'; q('[data-active]').hidden=v==='off';
     q('[data-device-options]').hidden=!q('[data-device]').checked;
-    q('[data-policy]').textContent=q('[data-personal]').checked?'自動ログアウト後も通知を受け取ります。内容の確認には再ログインが必要です。':'共有端末ではチェックを外してください。自動ログアウトすると通知が止まります。';
+    q('[data-policy]').textContent=q('[data-personal]').checked?'アプリを閉じた後や自動ログアウト後も通知を受け取ります。内容の確認には再ログインが必要です。':'共有端末ではチェックを外してください。自動ログアウトするか、閉じて開き直すと通知が止まります。';
     q('[data-work]').hidden=q('[name=pushTime]:checked').value==='always';
     q('[data-window]').textContent=pushWindowText(trial||D,trial?'self':currentUser&&currentUser.uid,{
       mode:v,items:box.querySelectorAll('[name=pushItem]:checked'),always:q('[data-work]').hidden,
@@ -32339,6 +32336,21 @@ async function pushDetach(){
   ['device','owner','personal','idle'].forEach(function(k){localStorage.removeItem('ce2_push_'+k);});
   await caches.delete('cenote-push');
   if(_messaging)await _messaging.deleteToken().catch(function(){});
+  else try{ /* 起動直後は部品が未準備なので、ブラウザ側の受信登録を直接外す（外さないと、解除したのに届き続ける） */
+    var reg=await navigator.serviceWorker.getRegistration(),sub=reg&&await reg.pushManager.getSubscription();
+    if(sub)await sub.unsubscribe();
+  }catch(e){}
+}
+/* ログインしていない状態になったとき。ログインはアプリを閉じるだけで切れる（SESSION）ので、起動のたびにもここへ来る。
+   自分専用の端末は登録を残す——消すと照合用の番号が無くなり、届いた通知の内容が伏せられる。
+   本人が押したログアウトは pushLogout が先に登録を外している */
+function pushSignedOut(){
+  if(!pushDevice()||mstPreview())return;
+  try{
+    if(!pushPersonal()){pushDetach().catch(function(){});return;}
+    localStorage.setItem('ce2_push_idle',pushDevice());
+    initFCMMessaging();
+  }catch(e){console.warn('通知の登録を確認できませんでした');}
 }
 async function pushSave(v,receive,prev,personal){
   if(!pushLive()||!_fbConnected)throw Error();
@@ -32352,7 +32364,9 @@ async function pushSave(v,receive,prev,personal){
     _messaging=firebase.messaging();
     var token=await _messaging.getToken({vapidKey:PUSH_PUBLIC_KEY,serviceWorkerRegistration:reg});
     if(!token||!currentUser||currentUser.uid!==uid)throw Error();
-    id=id||crypto.randomUUID();
+    /* 登録を外した後も、同じ人が同じ端末で登録し直すときは前の番号を使う。
+       新しい番号にすると前の登録が残り、同じ端末に二重に届く・番号が合わず内容が伏せられる */
+    id=id||localStorage.getItem('ce2_push_id_'+uid)||crypto.randomUUID();
     var owner=await pushOwner(uid,id);
     if(!currentUser||currentUser.uid!==uid)throw Error();
     upd['pushDevices/'+uid+'/'+id]=token;
@@ -32368,6 +32382,7 @@ async function pushSave(v,receive,prev,personal){
     if(personal)localStorage.setItem('ce2_push_personal',id);
     else localStorage.removeItem('ce2_push_personal');
     localStorage.setItem('ce2_push_device',id);
+    localStorage.setItem('ce2_push_id_'+uid,id);
     await (await caches.open('cenote-push')).put('./push-binding',new Response(id));
   }else await pushDetach();
 }
