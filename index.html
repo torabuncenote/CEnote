@@ -4947,7 +4947,7 @@ function fbInit() {
           if(pushKept())initFCMMessaging();
           else pushDetach().catch(function(){});
         }
-        _pushBase=null;
+        _pushBase=null;_pushTodo=pushTodoNew();
         if(_pilot){_pilot=null;PUSH_PUBLIC_KEY='';}
         var ph=document.getElementById('push-history');if(ph)ph.remove();
         currentUser = null; isAdmin = false; isDev = false; _devAsGeneral = false; devViewBtnRefresh();
@@ -5230,7 +5230,7 @@ function fbInit() {
             _syncBase = syncSigMap(Object.assign({}, D, {pages:d.pages || {}}));
             if(typeof PUSH_PUBLIC_KEY!=='undefined'){
               if(wasFirstLoad&&!_staleApp&&!PUSH_PUBLIC_KEY)pilotConnect();
-              if(PUSH_PUBLIC_KEY||_pilot){_pushBase=_syncBase;if(wasFirstLoad&&!_staleApp&&!_pilot)pushInitial();}
+              if(PUSH_PUBLIC_KEY||_pilot){_pushBase=_syncBase;if(wasFirstLoad&&!_staleApp&&!_pilot)setTimeout(pushInitial,0);}
             }
             /* slot_cathsub の freeRole を false に統一（旧データ移行・未完了分のみ） */
             if (!D._migVer || D._migVer < 1) {
@@ -32465,6 +32465,9 @@ function pushInbox(){
 }
 /* 通知は種類と参照キーだけ。Firebaseの保存完了後に作る。 */
 function pushEvent(kind,to,ref,note){
+  try{pushEventAdd(kind,to,ref,note);}catch(e){console.warn('通知の予約に失敗しました');}
+}
+function pushEventAdd(kind,to,ref,note){
   if(_pilot)return pilotEvent(kind,to,ref,note);
   if(!pushLive()||!to||to===currentUser.uid)return;
   var e={kind:kind,to:to,by:currentUser.uid,ts:firebase.database.ServerValue.TIMESTAMP};
@@ -32509,6 +32512,9 @@ function pushOff(pg,links){
   });return out;
 }
 function pushTaskState(id,t){
+  try{pushTaskStateSet(id,t);}catch(e){console.warn('期限の同期に失敗しました');}
+}
+function pushTaskStateSet(id,t){
   if(_pilot){
     if(pilotRunning())fbDB.ref('pilotDue/'+id).set(pilotTaskValue(t)).catch(function(){});
     return;
@@ -32538,27 +32544,48 @@ function pushInitial(){
         });
         return fbDB.ref().update(u);
       }).catch(function(){console.warn('通知の初期化に失敗しました');});
-    }else if(s.val()<APP_SEQ){
+    }
+    /* 保存の直後に画面を閉じるなどで写しが古いまま残ることがあるので、管理者の端末が1日1回作り直す */
+    var today=new Date(Date.now()+32400000).toISOString().slice(0,10);
+    if(localStorage.getItem('ce2_push_sync')!==today){
+      _pushTodo.cal=_pushTodo.off=true;
+      pushSync().then(function(){localStorage.setItem('ce2_push_sync',today);}).catch(function(){console.warn('通知用の勤務データの同期を保留しました');});
+    }
+    if(s.val()<APP_SEQ){
       fbDB.ref('pushSetup').transaction(function(old){if(old&&old<APP_SEQ)return APP_SEQ;}).then(function(r){if(r.committed&&APP_CHANGELOG.some(function(rel){return rel.ver===APP_VERSION;}))pushEvent('release','all',String(APP_SEQ));});
     }
   }).catch(function(){});
 }
-function pushDataPatch(body,ds){
-  var root={},links=D.stfLinks||{},changed=new Set();
+/* 通知用の勤務・欠勤の写し（pushCalendar / pushOff）。業務の保存とは別に送る。
+   送れなかった分は印を残し、次の保存のときにいまの D から作り直して送る */
+function pushTodoNew(){return {cal:false,off:false,days:{}};}
+var _pushTodo=pushTodoNew();
+function pushMark(body,ds){
   Object.keys(body).forEach(function(k){
     var path=ds?'pages/'+ds+'/'+k:k;
-    root['data/'+path]=body[k];
+    if(adminLike()&&/^(shift|stfLinks|hdShiftTimes)$/.test(path))_pushTodo.cal=true;
+    if(adminLike()&&path==='stfLinks')_pushTodo.off=true;
     var m=/^pages\/(\d{4}-\d\d-\d\d)\/(duties|placement|offFrom|dutyAbsent|hdAbsent|coDuty|extra_free)$/.exec(path);
-    if(m)changed.add(m[1]);
+    if(m)_pushTodo.days[m[1]]=true;
   });
-  if(adminLike()&&('shift' in body||'stfLinks' in body||'hdShiftTimes' in body)){
-    root.pushCalendar=pushCalendar('shift' in body?body.shift:D.shift,links,'hdShiftTimes' in body?body.hdShiftTimes||{}:D.hdShiftTimes);
-    if('stfLinks' in body){
-      root.pushOff={};Object.keys(D.pages||{}).forEach(function(day){var off=pushOff(D.pages[day],links);if(Object.keys(off).length)root.pushOff[day]=off;});
-    }
+}
+async function pushSync(){
+  var todo=_pushTodo,root={},links=D.stfLinks||{},pages=D.pages||{};
+  if(!todo.cal&&!todo.off&&!Object.keys(todo.days).length)return;
+  _pushTodo=pushTodoNew();
+  try{
+    if(todo.cal)root.pushCalendar=pushCalendar(D.shift,links,D.hdShiftTimes);
+    if(todo.off){
+      root.pushOff={};
+      Object.keys(pages).forEach(function(day){var off=pushOff(pages[day]||{},links);if(Object.keys(off).length)root.pushOff[day]=off;});
+    }else Object.keys(todo.days).forEach(function(day){root['pushOff/'+day]=pushOff(pages[day]||{},links);});
+    root.pushRefreshAll=firebase.database.ServerValue.TIMESTAMP;
+    await fbDB.ref().update(root);
+  }catch(e){
+    _pushTodo.cal=_pushTodo.cal||todo.cal;_pushTodo.off=_pushTodo.off||todo.off;
+    Object.assign(_pushTodo.days,todo.days);
+    throw e;
   }
-  changed.forEach(function(day){if(!root.pushOff)root['pushOff/'+day]=pushOff(D.pages[day]||{},links);});
-  return root;
 }
 function pushDiff(body,ds,base){
   if(!base)return [];
@@ -32588,30 +32615,31 @@ function pushDiff(body,ds,base){
     Object.keys(links).forEach(function(n){if(pageSig(slots(old,n))!==pageSig(slots(next,n)))add('duty',n,m[1]);});
   });return events;
 }
+/* 業務データの保存。必ず /data だけを単独で送り、通知側は保存が済んでから別に送る。
+   1つの update() にまとめると、通知側が1か所拒否されただけで業務の保存ごと失敗する。
+   通知側の失敗・例外は、返す Promise にも保存の流れにも出さない */
 function pushWrite(body,ds){
-  var ref=fbDB.ref(ds?'/data/pages/'+ds:'/data');
-  if(_pilot){
-    var trial=_pilot,changes=[];
-    try{if(pilotRunning())changes=pushDiff(body,ds,_pushBase);}catch(e){console.warn('本人試験の担当変更を照合できませんでした');}
-    return ref.update(body).then(function(){
-      if(_pilot!==trial||!pilotRunning())return;
-      pilotSync(body,ds).then(function(){
-        if(_pilot===trial)changes.forEach(function(e){pilotEvent.apply(null,e);});
-      }).catch(function(){console.warn('本人試験の勤務確認を保留しました');});
-    });
-  }
-  if(!pushLive()||!Object.keys(body).some(function(k){return /^(duties|placement|coDuty|extra_free|offFrom|dutyAbsent|hdAbsent|shift|stfLinks|hdShiftTimes)$/.test(k.split('/').pop());}))return ref.update(body);
-  var events=pushDiff(body,ds,_pushBase),root=pushDataPatch(body,ds);
-  if(root.pushCalendar||Object.keys(root).some(function(k){return k.indexOf('pushOff/')===0;})){
-    root.pushRefreshAll=firebase.database.ServerValue.TIMESTAMP;
-  }
-  return fbDB.ref().update(root).then(function(){events.forEach(function(e){pushEvent.apply(null,e);});});
+  var trial=_pilot,user=currentUser,events=[];
+  try{if(trial?pilotRunning():pushLive())events=pushDiff(body,ds,_pushBase);}
+  catch(e){console.warn('通知する担当変更を照合できませんでした');}
+  return fbDB.ref(ds?'/data/pages/'+ds:'/data').update(body).then(function(){
+    pushAfter(body,ds,events,trial,user).catch(function(){console.warn('通知の準備に失敗しました');});
+  });
+}
+async function pushAfter(body,ds,events,trial,user){
+  function same(){return _pilot===trial&&currentUser===user&&(trial?pilotRunning():pushLive());}
+  if(!same())return;
+  try{
+    if(trial)await pilotSync(body,ds);
+    else{pushMark(body,ds);await pushSync();}
+  }catch(e){console.warn('通知用の勤務データの同期を保留しました');}
+  if(same())events.forEach(function(e){pushEvent.apply(null,e);});
 }
 var _pushBase=null;
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){
   if(e.data==='cenote-inbox'){if(pushLive())pushInbox();else if(pushKept())location.hash='push';}
-  else if(e.data==='cenote-push'&&pushLive()){ /* 画面を開いている間に届いた。通知は sw.js が出しているので、画面内でも知らせる */
-    showNotifToast('CENOTE','新しいお知らせがあります。タップして確認');
+  else if(String(e.data).indexOf('cenote-push')===0&&pushLive()){ /* 画面を開いている間に届いた。通知は sw.js が出しているので、画面内でも知らせる */
+    showNotifToast(String(e.data).slice(12).replace(/\n/g,'・')||'新しいお知らせがあります。','タップして確認');
     document.getElementById('notif-toast').onclick=function(){this.remove();pushInbox();};
   }
 });

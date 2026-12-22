@@ -25,7 +25,7 @@ assert.equal(sent.length,0);seen.clear();
 now=start+375*60000;
 const night={status:async()=>({...status,code:'night'})};
 await Promise.all([run(night),run(night)]);
-assert.deepEqual(sent,[[token,device,2,start+915*60000]]);
+assert.deepEqual(sent,[[token,device,2,start+915*60000,'board:1,shift:1']]);
 now=plan.stop;assert.equal(await run(),'stopped');
 console.log('本人・端末固定、失効、休日、準夜勤、既読、自投稿、同時実行、7日停止 OK');
 const {readFileSync}=await import('node:fs');

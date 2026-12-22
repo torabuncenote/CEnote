@@ -42,7 +42,7 @@ export function pilotApi(env,plan,auth,send){
         if(log?.[id]||e.ts<start||seen?.[id]||e.to&&e.to!==uid)continue;
         if(e.kind==='taskc'&&taskSeen?.[e.ref]>=e.ts)continue;
         if(e.kind==='task'&&!due?.[e.ref])continue;
-        items.push({id,to:uid,kind:e.kind,ref:e.ref,ts:e.ts,self:false,read:false});
+        items.push({id,to:uid,kind:e.kind,ref:e.kind==='board'?id:e.ref,ts:e.ts,self:false,read:false});
       }
       const tasks={};
       for(const [id,day] of Object.entries(due||{})){
@@ -73,9 +73,9 @@ export function pilotApi(env,plan,auth,send){
       if(result.ok)claimed=ids;
       return result.ok;
     },
-    async send(token,device,n,end){
+    async send(token,device,n,end,kinds){
       if(!claimed||device!==plan.device||Date.now()>=end||!activePilot(plan,Date.now()))return 'cancelled';
-      return send(token,device,n,end);
+      return send(token,device,n,end,kinds);
     },
     async record(uid,start,ids,result){
       if(ids!==claimed&&JSON.stringify(ids)!==JSON.stringify(claimed))throw Error('claim');
