@@ -84,7 +84,7 @@ try{
   assert.equal(by['token-s8'][0].kinds,'board:1');
   assert.equal(by['token-s5'][0].kinds,'board:1,duty:1');assert.equal(by['token-s7'][0].kinds,'board:1,duty:1');
   for(const s of ['s1','s2'])assert.equal(by['token-'+s][0].tx,'added|'+ds+'||PMX');
-  assert(!by['token-s6'][0].tx);assert(!by['token-s8'][0].tx);
+  assert(!by['token-s6'][0].tx);assert(!JSON.stringify(await call('root','GET','pushInbox')).includes('slot'));assert(!by['token-s8'][0].tx);
   assert.deepEqual(Object.keys(await call('root','GET','pushDevices/s0')),[dev(0)],'使えない端末は外れる');
   const n=sent.length;await run();assert.equal(sent.length,n,'同じ通知は二度送らない');
   assert(most<=48,'1回の通信 '+most);
@@ -94,9 +94,14 @@ try{
   for(const [p,v] of [['data/x',1],['board/p1/text','x'],['pushPrefs/s1/mode','off'],['access/bot',true],['admins/bot',true],['pushDevices/s1/'+dev(1),'x'],['pushEvents/z',{kind:'duty',to:'s1',by:'bot',ts:{'.sv':'timestamp'}}],['pushControl/enabled',true]])await denied(call('bot','PUT',p,v));
   // 職員どうしの境界と、通知に載せる文字の形
   for(const p of ['pushDevices/s2','pushPrefs/s2','pushInbox/s2','pushEvents','pushWake','pushCalendar'])await denied(call('s1','GET',p));
-  const ev=(o)=>call('s1','PUT','pushEvents/t'+Math.random().toString(36).slice(2),{kind:'treatment',to:'s2',by:'s1',ts:{'.sv':'timestamp'},...o});
-  await ev({tx:'deleted|2026-12-25|PMX|'});
-  for(const o of [{by:'s2'},{tx:'自由な文'},{tx:'added|2026-12-25||'+'あ'.repeat(21)},{kind:'duty',tx:'added|2026-12-25||PMX'},{text:'x'},{to:'all'}])await denied(ev(o));
+  const ev=(o)=>call('s1','PUT','pushEvents/t'+Math.random().toString(36).slice(2),{kind:'treatment',to:'s2',slot:'1',by:'s1',ts:{'.sv':'timestamp'},...o});
+  const d='2026-12-25',ok={a:'added',d,t:'PMX',ti:'0'};
+  for(const o of [{},{tx:ok},{tx:{a:'deleted',d,f:'CRRT',fi:'1'}},{tx:{a:'changed',d,f:'PMX',fi:'0',t:'CRRT',ti:'1'}}])await ev(o);
+  // 送信先でない人・位置のずれ・送信先の指定なし
+  for(const o of [{to:'s9'},{to:'s9',slot:'9'},{slot:'0'},{slot:null}])await denied(ev({tx:ok,...o}));
+  // マスタに無い名前・位置と名前の食い違い・欠け・余計な項目
+  for(const tx of ['自由な文',{...ok,t:'自由な文'},{...ok,ti:'1'},{...ok,ti:'9'},{a:'added',d,t:'PMX'},{a:'added',d,ti:'0'},{a:'added',d},{a:'changed',d,t:'PMX',ti:'0'},{...ok,a:'x'},{...ok,d:'自由な文'},{...ok,x:'自由な文'}])await denied(ev({tx}));
+  for(const o of [{by:'s2'},{kind:'duty',slot:null,tx:ok},{kind:'duty'},{text:'x'},{to:'all'}])await denied(ev(o));
   // 停止スイッチ
   await call('root','PUT','pushControl/enabled',false);
   for(const p of ['pushEvents','pushDevices/s1','pushInbox/s1','pushPrefs'])await denied(call('bot','GET',p));

@@ -53,7 +53,8 @@ export function digest(items){
   const n=new Map();
   for(const e of items)n.set(e.kind,(n.get(e.kind)||0)+1);
   const kinds=[...n].sort((a,b)=>types.indexOf(a[0])-types.indexOf(b[0])).map(x=>x.join(':')).join(',');
-  const tx=items.filter(e=>e.kind==='treatment'&&TX.test(e.tx)).map(e=>e.tx).slice(0,4).join(',');
+  // e.tx＝{a:操作, d:日付, f:前の治療名, t:後の治療名}。治療名がマスタの名前であることは書き込み時にルールが確かめる。
+  const tx=items.filter(e=>e.kind==='treatment'&&e.tx).map(({tx})=>[tx.a,tx.d,tx.f||'',tx.t||''].join('|')).filter(x=>TX.test(x)).slice(0,4).join(',');
   return tx?{kinds,tx}:{kinds};
 }
 let cached;
@@ -150,7 +151,7 @@ export async function tick(api,now){
       const dest='pushInbox/'+uid+'/'+id;
       if(e.kind==='taskdue'&&id.includes('_late_')&&e.day<date(now-DAY))continue;
       // Do not expose actor IDs (including anonymous feedback) to the recipient.
-      const {by,to,...item}=e;
+      const {by,to,slot,...item}=e;
       patch[dest]=item;
       patch['pushWake/'+uid]=now;
       wake[uid]=now;

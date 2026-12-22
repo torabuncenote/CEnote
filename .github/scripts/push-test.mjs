@@ -153,7 +153,7 @@ assert.equal(await receive(()=>payload),'新しいお知らせが2件ありま�
 assert.deepEqual(posted,['visiblecenote-push:新しいお知らせが2件あります。']);
 // 種類が付いていれば「種類 N件」を1行ずつ。照合外・期限切れでは出さない。知らない記号は捨てる。
 assert.deepEqual(digest(['taskc','board','board'].map(kind=>({kind}))),{kinds:'board:2,taskc:1'});
-assert.deepEqual(digest([{kind:'treatment',tx:'added|2026-12-25||PMX'},{kind:'treatment',tx:'ひみつ'},{kind:'board',tx:'added|2026-12-25||PMX'}]),{kinds:'board:1,treatment:2',tx:'added|2026-12-25||PMX'});
+assert.deepEqual(digest([{kind:'treatment',tx:{a:'added',d:'2026-12-25',t:'PMX',ti:'0'}},{kind:'treatment',tx:{a:'ひみつ'}},{kind:'treatment'},{kind:'board',tx:{a:'added',d:'2026-12-25',t:'PMX'}}]),{kinds:'board:1,treatment:3',tx:'added|2026-12-25||PMX'});
 payload.data.kinds='board:2,taskc:1,constructor:1,ひみつ:1,xx:3';
 assert.equal(await receive(()=>payload),'掲示板の新しい投稿 2件\nタスクへのコメント 1件');
 payload.data.kinds='board:2,reply:1,task:1,duty:1,shift:2';
@@ -167,7 +167,7 @@ payload.data.kinds='treatment:1';payload.data.tx='added|2026-12-25||PMX';assert.
 payload.data.tx='added|2026-12-25||';assert.equal(await receive(()=>payload),'特殊治療の変更 1件');
 payload.data.kinds='board:1';payload.data.tx='added|2026-12-25||PMX';assert.equal(await receive(()=>payload),'掲示板の新しい投稿 1件');
 delete payload.data.tx;
-assert.equal(ctx.pushTreatLabel('changed|2026-12-25|PMX|CART'),'特殊治療 12/25 PMX → CART に変更');
+assert.equal(ctx.pushTreatLabel({a:'changed',d:'2026-12-25',f:'PMX',t:'CART'}),'特殊治療 12/25 PMX → CART に変更');
 assert(shown.every(o=>!o.tag));
 binding='b';assert.equal(await receive(()=>payload),plain);
 binding=null;assert.equal(await receive(()=>payload),plain);

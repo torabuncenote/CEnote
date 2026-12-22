@@ -32,7 +32,9 @@ await check('data/emailjsCfg/hdTreatNotify','root',true,{enabled:true,recipientU
 const treatment={kind:'treatment',slot:'0',ts:{'.sv':'timestamp'}};
 await check('pilotQueue/hdtm_test','two',false,{...treatment,slot:'1'});
 await check('pilotQueue/hdtm_test','two',false,{...treatment,body:'あ'});
-await check('pilotQueue/hdtm_test','one',true,treatment);
+await check('data/hdTreatments','root',true,['PMX']);
+for(const tx of ['自由な文',{a:'added',d:'2026-12-25',t:'自由な文',ti:'0'},{a:'added',d:'2026-12-25',t:'PMX'}])await check('pilotQueue/hdtm_test','one',false,{...treatment,tx});
+await check('pilotQueue/hdtm_test','one',true,{...treatment,tx:{a:'added',d:'2026-12-25',t:'PMX',ti:'0'}});
 await check('data/emailjsCfg','bot',false);
 await check('data/shiftReqCfg/deadlines','bot',true);
 await check('data/shiftReqCfg','bot',false);

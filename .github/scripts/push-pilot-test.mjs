@@ -63,7 +63,7 @@ runtime.pilotEvent('treatment','one','hdtm_fake');
 assert.deepEqual(Object.keys(dbwrites.at(-1)[1]).sort(),['kind','slot','ts']);
 runtime.normArr=v=>Array.isArray(v)?v:Object.values(v||{});runtime.D.hdTreatments=['PMX','CRRT'];
 runtime.pushTreatment('2026-12-25','added','hdtm_named',{from:'',to:'PMX'});
-assert.equal(dbwrites.at(-1)[1].tx,'added|2026-12-25||PMX');
+assert.deepEqual({...dbwrites.at(-1)[1].tx},{a:'added',d:'2026-12-25',t:'PMX',ti:'0'});
 // マスタに無い名前（自由な文字）は通知に載せない
 runtime.pushTreatment('2026-12-25','added','hdtm_free',{from:'',to:'ひみつ'});
 assert.equal(dbwrites.at(-1)[0],'hdtm_free');assert(!('tx' in dbwrites.at(-1)[1]));
