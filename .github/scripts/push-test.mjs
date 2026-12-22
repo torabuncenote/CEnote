@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {accepts,bundle,windowEnd,reminders,tick} from '../../push-worker/index.mjs';
+const html=readFileSync('index.html','utf8');
+const ctx=vm.createContext({navigator:{},HD_DAY_CODES:['M'],HD_SHIFT_TIME_DEF:{'遅1':{s:'11:00',e:'19:45'},'遅2':{s:'13:00',e:'21:30'}},isAdmin:false,devOn:()=>false,pageSig:JSON.stringify,D:{stfLinks:{a:'u'}}});
+vm.runInContext(html.slice(html.indexOf("var PUSH_PUBLIC_KEY ="),html.indexOf('/* Web Push の設定欄')),ctx);
+const kinds=ctx.PUSH_GROUPS.flatMap(g=>g.slice(1).map(i=>i[0]));
+assert.equal(new Set(kinds).size,17);
+assert.equal(ctx.pushDefaults().length,11);
+assert.equal(ctx.pushDayCode({oc:true}),'oc');
+assert.equal(ctx.pushDayCode({oc:true,shift:'CE'}),'work');
+assert.equal(ctx.pushDayCode({hd:'night'}),'night');
+assert.equal(ctx.pushDayCode({}),'');
+assert.equal(ctx.pushOff({placement:{people:{a:{spot:'off'}}}},{a:'u'}).u,true);
+assert.equal(ctx.pushDiff({'pages/2026-12-21/duties':{a:'a'}},null,{})[0][0],'duty');
+assert.equal(ctx.pushDiff({shift:{'2026-12':{a:{1:{shift:'CE'}}}}},null,{})[0][0],'shift');
+const day=86400000,now=Date.parse('2026-12-21T07:30:00+09:00');
+const p={mode:'pick',items:kinds,end:'17:30',always:false,oc:false,since:1};
+for(const [shift,from,to,times] of [
+  [{shift:'準'},'13:45','22:45'],[{shift:'遅1'},'10:30','19:45'],
+  [{shift:'分遅2'},'12:30','21:30'],[{nd:true},'07:30','17:30'],
+  [{shift:'遅2'},'11:45','20:30',{'遅2':{s:'12:15',e:'20:30'}}]
+]){
+  const shiftData={'2026-12':{a:{21:shift}}};
+  const code=ctx.pushCalendar(shiftData,{a:'u'},times)['2026-12-21'].u;
+  const at=t=>Date.parse('2026-12-21T'+t+':00+09:00');
+  assert.deepEqual(Array.from(ctx.pushHours(code,p)),[from,to]);
+  assert.equal(windowEnd(p,at(from)-1,code),0);
+  assert.equal(windowEnd(p,at(from),code),at(to));
+  assert.equal(windowEnd(p,at(to)-1,code),at(to));
+  assert.equal(windowEnd(p,at(to),code),0);
+  assert.equal(windowEnd(p,at(from),code,true),0);
+  const view={shift:shiftData,hdShiftTimes:times,stfLinks:{a:'u'}};
+  assert(ctx.pushWindowText(view,'u',p,at(from)-1).includes(from.replace(/^0/,'')));
+  assert(ctx.pushWindowText(view,'u',p,at(from)).includes(to));
+}
+{
+  const d={stfLinks:{a:'u'},shift:{'2026-12':{a:{31:{shift:'CE'}}},'2027-01':{a:{1:{oc:true},2:{nd:true},3:{hd:'day'}}}},pages:{}};
+  const at=(time,patch={})=>ctx.pushWindowText(d,'u',{...p,...patch},Date.parse('2026-12-31T'+time+':00+09:00'));
+  assert.match(at('07:29'),/今日 7:30/);
+  assert.match(at('07:30'),/受信時間内/);
+  assert.match(at('17:29'),/受信時間内/);
+  assert.match(at('17:30'),/01\/02 7:30/);
+  assert.match(at('17:30',{oc:true}),/01\/01 7:30/);
+  d.pages['2027-01-02']={offFrom:{a:true}};
+  assert.match(at('18:00'),/01\/03 7:30/);
+  delete d.shift['2027-01'];
+  assert.match(at('18:00'),/未定/);
+  d.stfLinks.b='u';
+  assert.match(at('09:00'),/保留/);
+  assert.match(at('09:00',{always:true}),/いつでも/);
+  assert.match(at('09:00',{mode:'off'}),/停止/);
+}
+for(const kind of kinds)assert(accepts(p,{kind,to:'u',ts:now},'u',true,true),kind);
+const e={kind:'board',to:'all',by:'v',ts:now-10,ref:'b'};
+assert(!accepts({...p,mode:'off'},e,'u'));
+assert(!accepts({...p,items:['reply']},e,'u'));
+assert(!accepts(p,e,'v'));
+for(const kind of ['feedback','approval','oc'])assert(!accepts(p,{...e,kind},'u',false,false));
+assert(!windowEnd(p,now-1,'work'));
+assert(windowEnd(p,now,'work'));
+assert(!windowEnd(p,now+10*3600000,'work'));
+assert(!windowEnd(p,now,'work',true));
+assert(!windowEnd(p,now,'oc'));
+assert(!windowEnd(p,now));
+assert(windowEnd({...p,oc:true},now,'oc'));
+assert(windowEnd({...p,always:true},now-1));
+assert.equal(bundle([['a',e],['b',{...e,ts:now}]]).length,1);
+assert.equal(bundle([['a',{...e,kind:'memo'}],['b',{...e,kind:'mention'}]]).length,1);
+assert.equal(reminders(now,{'2027-01':'2026-12-22'},{} )['dl_2027-01'].to,'all');
+const state={pushPrefs:{u:p},access:{u:true,v:true},pushDevices:{u:{a:'x',b:'y'}},pushCalendar:{'2026-12-21':{u:'work'}},board:{b:{ts:now-100}},pushEvents:{a:{...e,ts:now-day},b:{...e,kind:'memo',ts:now-day}},data:{shiftReqCfg:{deadlines:{'2027-01':'2026-12-22'}}}};
+let ts=now-day;
+const sent=[];
+const api={left:()=>46,async db(path,patch){
+  if(patch){
+    for(const [key,v] of Object.entries(patch)){
+      const parts=key.split('/'),leaf=parts.pop(),o=parts.reduce((o,x)=>o[x]??={},state);
+      if(v===null)delete o[leaf];else o[leaf]=v;
+    }return;
+  }
+  if(path.startsWith('pushWake?'))return Object.fromEntries(Object.entries(state.pushWake||{}).filter(([,at])=>at<=ts));
+  return structuredClone(path.split('?')[0].split('/').reduce((o,k)=>o?.[k],state));
+},async send(token,id,n){sent.push([id,n]);return sent.length===2?'retry':'ok';}};
+await tick(api,ts);assert.equal(sent.length,0);
+ts=now-1;await tick(api,ts);assert.equal(sent.length,0);
+ts=now;await tick(api,ts);assert.deepEqual(sent,[['a',3],['b',3]]);
+ts+=60000;await tick(api,ts);assert.deepEqual(sent.at(-1),['b',3]);assert.equal(sent.length,3);
+ts+=60000;await tick(api,ts);assert.equal(sent.length,3);
+state.board.b.reads={u:{ts}};
+state.pushEvents={c:e,d:{...e,kind:'task',ref:'t'},f:{...e,kind:'supreq',note:'n'}};
+state.tasks={t:{status:'done'}};state.notifications={u:{n:{read:true}}};
+await tick(api,ts);assert.equal(sent.length,3);
+state.pushEvents={g:{...e,kind:'memo'}};state.pushOff={'2026-12-21':{u:true}};
+await tick(api,ts);assert.equal(sent.length,3);
+state.access.u=false;ts+=day;await tick(api,ts);assert.equal(sent.length,3);assert(!state.pushDevices.u);
+{
+  const date='2026-12-23';
+  state.access.u=true;state.pushDevices.u={a:'x'};state.pushCalendar[date]={u:'night'};
+  ts=Date.parse(date+'T07:30:00+09:00');
+  const opening=Date.parse(date+'T13:45:00+09:00');
+  state.pushEvents={n:{kind:'memo',to:'u',by:'v',ts:ts-1}};
+  await tick(api,ts);assert.equal(state.pushWake.u,opening);
+  ts=opening-1;await tick(api,ts);assert.equal(sent.length,3);
+  ts=opening;await tick(api,ts);assert.equal(sent.length,4);
+  assert.deepEqual(sent.at(-1),['a',1]);
+  ts+=60000;await tick(api,ts);assert.equal(sent.length,4);
+  console.log('準夜勤・遅1・遅2・マスタ変更・宿直の境界と13:45の保留解除 OK');
+}
+console.log('通知17項目・おすすめ11件・勤務/欠勤・前日・既読・まとめ・端末別再送・権限失効 OK');
+
+// Browser-side enrollment and Service Worker with test doubles only.
+const writes=[];
+let permissions=0,detached=0;
+const mockMessaging={isSupported:()=>true,getToken:async()=> 'test',deleteToken:async()=>detached++};
+const store=new Map();
+Object.assign(ctx,{
+  PUSH_PUBLIC_KEY:'test',FB_ON:true,_fbConnected:true,_offlineMode:false,
+  currentUser:{uid:'u'},mstPreview:()=>false,
+  TextEncoder,crypto:{randomUUID:()=> 'device',subtle:crypto.subtle},firebase:{messaging:Object.assign(()=>mockMessaging,{isSupported:()=>true}),database:{ServerValue:{TIMESTAMP:1}}},
+  fbDB:{ref:()=>({update:async v=>writes.push(v)})},
+  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+  caches:{open:async()=>({put:async()=>{}}),delete:async()=>{}},
+  window:{Notification:{}},Notification:{requestPermission:async()=>{permissions++;return 'granted';}},
+  Response,setTimeout:()=>{},navigator:{serviceWorker:{ready:Promise.resolve({})}}
+});
+await ctx.pushSave({...p},true);
+assert.equal(permissions,1);assert.equal(writes[0]['pushDevices/u/device'],'test');
+await ctx.pushSave({...p,mode:'off'},true);
+assert.equal(permissions,1);assert.equal(writes[1]['pushDevices/u'],null);
+assert.equal(detached,1);assert(!ctx.pushDevice());
+let receive,binding='a';
+const shown=[];
+const sw=readFileSync('sw.js','utf8');
+const sc={URL,Date,importScripts(){},firebase:{apps:[{}],messaging:()=>({onBackgroundMessage:f=>receive=f})},
+  caches:{open:async()=>({match:async()=>({text:async()=>binding})})},
+  self:{registration:{scope:'https://example.invalid/app/',showNotification:(title,opt)=>shown.push(opt)},addEventListener(){}}};
+vm.runInNewContext(sw,sc);
+const payload={data:{device:'a',until:Date.now()+60000,count:'2'},notification:{body:'ひみつ'}};
+await receive(payload);assert.equal(shown.length,1);assert(!JSON.stringify(shown).includes('ひみつ'));
+binding='b';await receive(payload);assert.equal(shown.length,1);
+binding='a';payload.data.until=0;await receive(payload);assert.equal(shown.length,1);
+console.log('許可操作・全端末停止・受信端末の照合・表示期限・本文非表示 OK');
+
+let signouts=0,unregistrations=0;
+ctx.firebase.auth=()=>({signOut:async()=>signouts++});
+ctx.fbDB.ref=()=>({update:async v=>writes.push(v),remove:async()=>unregistrations++});
+await ctx.pushSave({...p},true,{},true);
+assert(ctx.pushPersonal());assert(!('personal' in writes.at(-1)['pushPrefs/u']));
+await ctx.pushLogout(true);
+assert.equal(signouts,1);assert.equal(unregistrations,0);assert(ctx.pushKept());
+await ctx.pushCheckOwner('u');assert(ctx.pushPersonal());assert(!ctx.pushKept());
+await ctx.pushLogout();
+assert.equal(unregistrations,1);assert(!ctx.pushDevice());
+await ctx.pushSave({...p},true,{},false);
+await ctx.pushLogout(true);assert.equal(unregistrations,2);assert(!ctx.pushDevice());
+await ctx.pushSave({...p},true,{},true);
+await ctx.pushLogout(true);await ctx.pushCheckOwner('other');assert(!ctx.pushDevice());
+assert.equal(signouts,4);
+console.log('専用端末の自動ログアウト後の継続・手動解除・共有端末の解除・別アカウントへの切替 OK');
