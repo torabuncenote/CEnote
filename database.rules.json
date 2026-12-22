@@ -542,6 +542,146 @@
         }
       }
     },
+    "pushWake": {
+      ".indexOn": ".value"
+    },
+    "pushTaskSeen": {
+      "$uid": {
+        "$id": {
+          ".write": "auth != null && auth.uid === $uid && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
+          ".validate": "newData.val() === now"
+        }
+      }
+    },
+    "pushPrefs": {
+      "$uid": {
+        ".read": "(auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === $uid) || (auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val())",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['mode', 'always', 'oc', 'end', 'since'])",
+        "mode": {
+          ".validate": "newData.isString() && newData.val().matches(/^(off|pick|all)$/)"
+        },
+        "always": {
+          ".validate": "newData.isBoolean()"
+        },
+        "oc": {
+          ".validate": "newData.isBoolean()"
+        },
+        "end": {
+          ".validate": "newData.isString() && newData.val().matches(/^(07:[3-5][0-9]|0[89]:[0-5][0-9]|1[0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9])$/)"
+        },
+        "since": {
+          ".validate": "newData.val() === now || (data.exists() && newData.val() === data.val())"
+        },
+        "items": {
+          "$i": {
+            ".validate": "$i.matches(/^([0-9]|1[0-6])$/) && newData.isString() && newData.val().matches(/^(board|reply|mention|memo|task|taskc|taskdone|duty|shift|shiftreq|approval|supreq|oc|feedback|release|taskdue|deadline)$/)"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "pushDevices": {
+      "$uid": {
+        ".write": "(auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === $uid) || (auth != null && root.child('admins').child(auth.uid).val() === true && !newData.exists())",
+        "$id": {
+          ".validate": "$id.matches(/^[0-9a-f-]{36}$/) && newData.isString() && newData.val().length <= 4096",
+          ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val() && $id === root.child('pilotControl').child('device').val()"
+        }
+      }
+    },
+    "pushRefresh": {
+      "$uid": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === $uid",
+        ".validate": "newData.val() === now"
+      }
+    },
+    "pushRefreshAll": {
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
+      ".validate": "newData.val() === now"
+    },
+    "pushSetup": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
+      ".validate": "newData.isNumber()"
+    },
+    "pushCalendar": {
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
+      "$day": {
+        ".validate": "$day.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+        "$uid": {
+          ".validate": "newData.val() === 'work' || newData.val() === 'oc' || newData.val() === 'night' || (newData.isString() && newData.val().matches(/^late[12]\\/([01][0-9]|2[0-3]):[0-5][0-9]\\/([01][0-9]|2[0-3]):[0-5][0-9]$/))",
+          ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val()"
+        }
+      }
+    },
+    "pushOff": {
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
+      "$day": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
+        ".validate": "$day.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+        "$uid": {
+          ".validate": "newData.val() === true",
+          ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && $uid === root.child('pilotControl').child('owner').val()"
+        }
+      }
+    },
+    "pushDue": {
+      "$id": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
+        ".validate": "newData.hasChildren(['day', 'targets'])",
+        "day": {
+          ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)"
+        },
+        "targets": {
+          "$uid": {
+            ".validate": "newData.val() === true"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "pushEvents": {
+      "$id": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['kind', 'ts', 'to', 'by']) && (newData.child('kind').val() !== 'board' || (newData.hasChild('ref') && root.child('board').child(newData.child('ref').val()).child('uid').val() === auth.uid)) && (newData.child('kind').val() !== 'reply' || (newData.hasChild('ref') && root.child('board').child(newData.child('ref').val()).child('uid').val() === newData.child('to').val())) && (newData.child('kind').val() !== 'feedback' || (newData.hasChild('ref') && root.child('feedback').child(newData.child('ref').val()).exists()))",
+        "kind": {
+          ".validate": "newData.isString() && newData.val().matches(/^(board|reply|mention|memo|task|taskc|taskdone|duty|shift|shiftreq|approval|supreq|oc|feedback|release)$/) && (!newData.val().matches(/^(shift|release|shiftreq)$/) || (auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))))"
+        },
+        "by": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        "to": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,128}$/) && (newData.val() !== 'all' || newData.parent().child('kind').val().matches(/^(board|feedback|release)$/))"
+        },
+        "ts": {
+          ".validate": "newData.val() === now"
+        },
+        "ref": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,128}$/)"
+        },
+        "note": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,128}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "pushInbox": {
+      "$uid": {
+        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === $uid",
+        "$id": {
+          "read": {
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid === $uid && data.parent().exists() && newData.val() === true"
+          }
+        }
+      }
+    },
     "fcmTokens": {
       ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('devs').child(auth.uid).val() === true && root.child('access').child(auth.uid).val() === true))",
       "$uid": {
@@ -562,6 +702,44 @@
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
         ".validate": "newData.isBoolean()"
       }
+    },
+    "pilotControl": {
+      ".read": false,
+      ".write": false
+    },
+    "pilotQueue": {
+      ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()",
+      "$id": {
+        ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val() && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['kind','ts']) && newData.child('ts').val() === now && ((newData.child('kind').val() === 'board' && root.child('board').child($id).child('uid').val() === auth.uid && root.child('board').child($id).child('ts').val() >= root.child('pilotControl').child('start').val()) || (newData.child('kind').val() === 'shift' && root.child('admins').child(auth.uid).val() === true && newData.child('to').val() === root.child('pilotControl').child('owner').val()))",
+        "kind": {
+          ".validate": "newData.isString()"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        },
+        "to": {
+          ".validate": "newData.val() === root.child('pilotControl').child('owner').val()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "pilotSeen": {
+      ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()",
+      "$id": {
+        ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('owner').val()",
+        ".validate": "newData.val() === true"
+      }
+    },
+    "pilotLedger": {
+      ".read": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()",
+      ".write": "auth != null && root.child('pilotControl').child('enabled').val() === true && root.child('pilotControl').child('start').val() <= now && now < root.child('pilotControl').child('stop').val() && root.child('pilotControl').child('stop').val() - root.child('pilotControl').child('start').val() <= 604800000 && (root.child('admins').child(root.child('pilotControl').child('owner').val()).val() === true || root.child('access').child(root.child('pilotControl').child('owner').val()).val() === true) && auth.uid === root.child('pilotControl').child('reader').val() && !(root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true) && auth.uid !== root.child('pilotControl').child('owner').val()"
+    },
+    "pilotPublic": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('access').child(auth.uid).val() === true)",
+      ".write": false
     }
   }
 }
