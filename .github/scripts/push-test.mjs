@@ -189,3 +189,16 @@ assert.equal(ctx.pushDevice(),'device');assert.equal(made,1);
 await ctx.pushDetach();ctx.currentUser={uid:'other'};
 await ctx.pushSave({...p},true,{},true);assert.equal(ctx.pushDevice(),'device2');
 console.log('専用端末の自動ログアウト後の継続・手動解除・共有端末の解除・別アカウントへの切替 OK');
+// アプリを閉じて開き直すとログインが切れて始まる。自分専用なら番号も受信も残り、共有なら外れる
+{
+  ctx.currentUser=null;ctx._messaging=null;
+  const id=ctx.pushDevice();ctx.pushSignedOut();
+  assert.equal(ctx.pushDevice(),id);assert(ctx.pushKept());
+  await ctx.pushCheckOwner('other');assert.equal(ctx.pushDevice(),id);assert(!ctx.pushKept());
+  let off=0;ctx.navigator.serviceWorker.getRegistration=async()=>({pushManager:{getSubscription:async()=>({unsubscribe:async()=>off++})}});
+  store.delete('ce2_push_personal');ctx._messaging=null;ctx.pushSignedOut();
+  await new Promise(r=>setImmediate(r));
+  assert(!ctx.pushDevice());assert.equal(off,1);
+  assert(/if \(!user\) \{[\s\S]{0,600}pushSignedOut\(\);/.test(html));
+  console.log('閉じて開き直した後の継続（自分専用）と解除（共有） OK');
+}
