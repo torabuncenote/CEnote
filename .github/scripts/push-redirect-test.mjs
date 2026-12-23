@@ -19,7 +19,7 @@ try{
   };
   await assert.rejects(login(env),/reader/);
   await assert.rejects(pilotApi(env,plan,'fake',null).pending('sample',plan.start),/db/);
-  const api=remote(env,'fake');
+  const api=remote(env,'fake','fcm');
   await assert.rejects(api.db('sample'),/database/);
   assert.equal(await api.send('sample',plan.device,1,plan.stop),'retry');
   assert.equal(calls,9);

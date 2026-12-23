@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {accepts,bundle,windowEnd,reminders,tick,tally} from '../../push-worker/index.mjs';
+import {accepts,bundle,windowEnd,reminders,tick,digest} from '../../push-worker/index.mjs';
 const html=readFileSync('index.html','utf8');
 const ctx=vm.createContext({navigator:{},HD_DAY_CODES:['M'],HD_SHIFT_TIME_DEF:{'遅1':{s:'11:00',e:'19:45'},'遅2':{s:'13:00',e:'21:30'}},isAdmin:false,devOn:()=>false,pageSig:JSON.stringify,D:{stfLinks:{a:'u'}}});
 vm.runInContext(html.slice(html.indexOf("var PUSH_PUBLIC_KEY ="),html.indexOf('/* Web Push の設定欄')),ctx);
@@ -81,7 +81,7 @@ const api={left:()=>46,async db(path,patch){
   }
   if(path.startsWith('pushWake?'))return Object.fromEntries(Object.entries(state.pushWake||{}).filter(([,at])=>at<=ts));
   return structuredClone(path.split('?')[0].split('/').reduce((o,k)=>o?.[k],state));
-},async send(token,id,n,end,kinds){sent.push([id,n]);sentKinds.push(kinds);return sent.length===2?'retry':'ok';}};
+},async send(token,id,n,end,text){sent.push([id,n]);sentKinds.push(text.kinds);return sent.length===2?'retry':'ok';}};
 await tick(api,ts);assert.equal(sent.length,0);
 ts=now-1;await tick(api,ts);assert.equal(sent.length,0);
 ts=now;await tick(api,ts);assert.deepEqual(sent,[['a',3],['b',3]]);
@@ -152,13 +152,22 @@ windows=['visible','hidden'].map(v=>({visibilityState:v,postMessage:m=>posted.pu
 assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');
 assert.deepEqual(posted,['visiblecenote-push:新しいお知らせが2件あります。']);
 // 種類が付いていれば「種類 N件」を1行ずつ。照合外・期限切れでは出さない。知らない記号は捨てる。
-assert.equal(tally(['taskc','board','board']),'board:2,taskc:1');
+assert.deepEqual(digest(['taskc','board','board'].map(kind=>({kind}))),{kinds:'board:2,taskc:1'});
+assert.deepEqual(digest([{kind:'treatment',tx:{a:'added',d:'2026-12-25',t:'PMX',ti:'0'}},{kind:'treatment',tx:{a:'ひみつ'}},{kind:'treatment'},{kind:'board',tx:{a:'added',d:'2026-12-25',t:'PMX'}}]),{kinds:'board:1,treatment:3',tx:'added|2026-12-25||PMX'});
 payload.data.kinds='board:2,taskc:1,constructor:1,ひみつ:1,xx:3';
 assert.equal(await receive(()=>payload),'掲示板の新しい投稿 2件\nタスクへのコメント 1件');
 payload.data.kinds='board:2,reply:1,task:1,duty:1,shift:2';
 assert.equal(await receive(()=>payload),'掲示板の新しい投稿 2件\n自分の投稿への返信 1件\n新しいタスクの割り当て 1件\nほか 3件');
 payload.data.kinds='ひみつ';assert.equal(await receive(()=>payload),'新しいお知らせが2件あります。');
 for(const k of kinds){payload.data.kinds=k+':1';assert.match(await receive(()=>payload),/^(?!新しいお知らせ).+ 1件$/,k);}
+// 特殊治療は日付・治療名・操作を先頭に出す。形の違うものは件数だけ
+payload.data.kinds='board:2,treatment:4';payload.data.tx='added|2026-12-25||PMX,deleted|2026-01-05|CRRT|,changed|2026-12-25|PMX|CART,ひみつ';
+assert.equal(await receive(()=>payload),'特殊治療 12/25 PMX を追加\n特殊治療 1/5 CRRT を削除\n特殊治療 12/25 PMX → CART に変更\nほか 3件');
+payload.data.kinds='treatment:1';payload.data.tx='added|2026-12-25||PMX';assert.equal(await receive(()=>payload),'特殊治療 12/25 PMX を追加');
+payload.data.tx='added|2026-12-25||';assert.equal(await receive(()=>payload),'特殊治療の変更 1件');
+payload.data.kinds='board:1';payload.data.tx='added|2026-12-25||PMX';assert.equal(await receive(()=>payload),'掲示板の新しい投稿 1件');
+delete payload.data.tx;
+assert.equal(ctx.pushTreatLabel({a:'changed',d:'2026-12-25',f:'PMX',t:'CART'}),'特殊治療 12/25 PMX → CART に変更');
 assert(shown.every(o=>!o.tag));
 binding='b';assert.equal(await receive(()=>payload),plain);
 binding=null;assert.equal(await receive(()=>payload),plain);
