@@ -97,6 +97,8 @@ export function remote(env,auth,messaging){
   }
   async function send(token,device,count,until,text){
     messaging??=await authorization(env);
+    // 認証や先行端末の処理中に受信時間を過ぎたら、次回の勤務判定に戻す。
+    if(!Number.isSafeInteger(until)||Date.now()>=until)return 'retry';
     const message={token,data:{device,count:String(count),until:String(until),...text},webpush:{headers:{TTL:'0',Urgency:'normal'}}};
     const r=await request('https://fcm.googleapis.com/v1/projects/'+encodeURIComponent(env.PROJECT_ID)+'/messages:send',{method:'POST',headers:{...headers,Authorization:'Bearer '+messaging},body:JSON.stringify({message})});
     if(r.ok)return 'ok';
