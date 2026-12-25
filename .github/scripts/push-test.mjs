@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {accepts,bundle,windowEnd,reminders,tick,digest} from '../../push-worker/index.mjs';
-const html=readFileSync('index.html','utf8');
+const html=readFileSync('index.html','utf8').replace(/(var PUSH_PUBLIC_KEY = ')[^']*/,'$1');
 const ctx=vm.createContext({navigator:{},HD_DAY_CODES:['M'],HD_SHIFT_TIME_DEF:{'遅1':{s:'11:00',e:'19:45'},'遅2':{s:'13:00',e:'21:30'}},isAdmin:false,devOn:()=>false,pageSig:JSON.stringify,D:{stfLinks:{a:'u'}}});
 vm.runInContext(html.slice(html.indexOf("var PUSH_PUBLIC_KEY ="),html.indexOf('/* Web Push の設定欄')),ctx);
 const kinds=ctx.PUSH_GROUPS.flatMap(g=>g.slice(1).map(i=>i[0]));

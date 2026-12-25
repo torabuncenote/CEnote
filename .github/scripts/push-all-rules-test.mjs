@@ -13,7 +13,7 @@ async function call(uid,method,path,value){
   return v;
 }
 const denied=p=>assert.rejects(p,e=>e.code==='PERMISSION_DENIED');
-const html=readFileSync('index.html','utf8'),failures=[];
+const html=readFileSync('index.html','utf8').replace(/(var PUSH_PUBLIC_KEY = ')[^']*/,'$1'),failures=[];
 let jobs=[];
 const D={};
 function app(uid,admin){

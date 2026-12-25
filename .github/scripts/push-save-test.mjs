@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const html=readFileSync('index.html','utf8');
+const html=readFileSync('index.html','utf8').replace(/(var PUSH_PUBLIC_KEY = ')[^']*/,'$1');
 const ds='2026-12-23',settle=()=>new Promise(r=>setTimeout(r,10));
 function setup(){
   const log=[],mode={save:'ok',side:'ok'};

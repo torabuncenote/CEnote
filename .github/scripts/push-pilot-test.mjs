@@ -30,7 +30,7 @@ now=plan.stop;assert.equal(await run(),'stopped');
 console.log('本人・端末固定、失効、休日、準夜勤、既読、自投稿、同時実行、7日停止 OK');
 const {readFileSync}=await import('node:fs');
 const {default:vm}=await import('node:vm');
-const html=readFileSync('index.html','utf8');
+const html=readFileSync('index.html','utf8').replace(/(var PUSH_PUBLIC_KEY = ')[^']*/,'$1');
 const dbwrites=[],runtime=vm.createContext({APP_CHANGELOG:[],
   currentUser:{uid:'two'},_offlineMode:false,FB_ON:true,navigator:{},adminLike:()=>true,mstPreview:()=>false,TextEncoder,crypto,HD_DAY_CODES:[],
   D:{stfLinks:{a:'one',b:'two'},pages:{},shift:{}},_syncBase:{},firebase:{database:{ServerValue:{TIMESTAMP:1}}},
