@@ -41,7 +41,7 @@ ctx.D={pages:{day:structuredClone(pg)}};
 ctx._syncBase=ctx.syncSigMap(ctx.D);
 ctx.D.pages.day.checks.b=true;
 const diff=ctx.syncTakeDiff();
-assert.deepEqual(Object.keys(diff),['pages/day/checks'],'チェックだけで申し送りを上書き');
+assert.deepEqual(Object.keys(diff),['pages/day/checks/b'],'チェックだけで申し送りを上書き');
 ctx.D.pages.day.memos=[];
 assert.equal(ctx.syncTakeDiff()['pages/day/memos'],null);
 ctx.D.pages.day.memos=[];
@@ -54,13 +54,43 @@ ctx._syncBase=ctx.syncSigMap(ctx.D);
 ctx.D.pages.day.checks.b=true;
 ctx._savePageQueue={day:true};
 ctx.d={pages:{day:structuredClone(pg)}};
+ctx.d.pages.day.checks.other=true;
 ctx.d.pages.day.memos[0].replies={r:{text:'はい'}};
 part('var keepPages = {};','D.stf   = d.stf');
 part('_syncBase = syncSigMap(Object.assign({}, D, {pages:d.pages', '/* slot_cathsub');
+assert.equal(ctx.D.pages.day.checks.other,true);
 assert.equal(ctx.D.pages.day.memos[0].replies.r.text,'はい');
 assert.equal(ctx.d.pages.day.checks.b,undefined);
-assert.equal(ctx.syncPagePatch('day',ctx.D.pages.day).checks.b,true);
-assert.deepEqual(Object.keys(ctx.syncTakeDiff()),['pages/day/checks']);
+assert.equal(ctx.syncPagePatch('day',ctx.D.pages.day)['checks/b'],true);
+assert.deepEqual(Object.keys(ctx.syncTakeDiff()),['pages/day/checks/b']);
+
+// 受信側の配列の穴、明示的な解除、機器記録、担当・メモ、描画時の空欄を区別する。
+ctx.D={pages:{day:{checks:[true,null,true],hdChecks:{3:true},devChecks:{a:{x:{ts:1}}},
+  ocData:{staff:'あお'},ops:{},dutyChecks:{a:{あ:true}}}}};
+ctx._syncBase=ctx.syncSigMap(ctx.D);
+const local=ctx.D.pages.day;
+local.checks[1]=true;
+local.hdChecks[3]=false;
+delete local.devChecks.a.x;
+local.ocData.note='あした';
+local.dutyChecks.a.い=true;
+ctx.d={pages:{day:{checks:[false,null,true],hdChecks:{3:true},devChecks:{a:{x:{ts:1},y:{ts:2}}},
+  ocData:{staff:'はな'},ops:{ope_items:[{name:'あ'}]},dutyChecks:{a:{う:true}}}}};
+const received=structuredClone(ctx.d);
+part('var keepPages = {};','D.stf   = d.stf');
+part('_syncBase = syncSigMap(Object.assign({}, D, {pages:d.pages', '/* slot_cathsub');
+assert.deepEqual(ctx.d,received);
+const merged=ctx.D.pages.day;
+assert.equal(merged.checks[0],false);
+assert.equal(merged.ocData.staff,'はな');
+assert.equal(merged.ops.ope_items[0].name,'あ');
+assert.equal(merged.devChecks.a.y.ts,2);
+assert.equal(merged.dutyChecks.a.う,true);
+assert.deepEqual({...ctx.syncPagePatch('day',merged)},{
+  'checks/1':true,'hdChecks/3':false,'devChecks/a/x':null,'ocData/note':'あした','dutyChecks/a/い':true
+});
+ctx._syncBase=ctx.syncSigMap({pages:{day:{}}});
+assert.deepEqual({...ctx.syncPagePatch('day',{checks:[null,true],ops:{},ocData:{},memos:[]})},{'checks/1':true});
 
 part('function memoKeyOf(m)', 'function priorUnfinishedMemos(');
 part('function memoReplyTarget(job)', 'function memoReplySent(');
@@ -126,6 +156,7 @@ ctx.saveDPage('day');
 assert.equal(ctx._savePageQueue.day,true);
 ctx.d=structuredClone(ctx.D);
 delete ctx.d.pages.day.checks.c;
+ctx.d.pages.day.checks.other=true;
 ctx.d.pages.day.memos[0].replies={r:{text:'はい'}};
 part('var keepPages = {};','D.stf   = d.stf');
 part('_syncBase = syncSigMap(Object.assign({}, D, {pages:d.pages', '/* slot_cathsub');
@@ -134,10 +165,36 @@ ctx.saveD();
 releasePage(); await new Promise(r=>setImmediate(r));
 releaseFull(); await new Promise(r=>setImmediate(r));
 assert.equal(writes.length,2);
-assert.deepEqual(Object.keys(writes[0].body),['checks']);
-assert.equal(writes[1].body['pages/day/checks'].c,true);
+assert.deepEqual(Object.keys(writes[0].body),['checks/b']);
+assert.equal(writes[1].body['pages/day/checks/c'],true);
 assert.equal(writes[1].body['pages/next/note'],'あ');
 assert.ok(!Object.keys(writes[1].body).some(k=>k.includes('memos')));
+assert.equal(ctx.D.pages.day.checks.other,true);
 assert.equal(ctx.D.pages.day.memos[0].replies.r.text,'はい');
 assert.equal(ctx._savePageWriting || ctx._saveWriting,false);
 console.log('日ごとの保存と全体保存の重なり OK');
+
+// 申し送りの新規投稿は、初回読み取り後にほかの投稿が増えても再計算する。
+part('function _finishPostMemo(job)', 'function memoPostResult(');
+let postResult;
+const newPost={ds:'day',user:ctx.currentUser,mk:'memos',entry:{uid:'a',ts:3,text:'う'}};
+Object.assign(ctx,{_memoPosting:newPost,memoPostResult(job,ok){postResult=ok;}});
+ctx.fbDB={ref(path){
+  assert.equal(path,'/data/pages/day/memos');
+  return {transaction(fn,cb,local){
+    assert.equal(local,false);
+    assert.equal(fn(null).length,1);
+    const earlier={uid:'b',ts:1,text:'あ',replies:{r:{text:'い'}}};
+    assert.deepEqual([...fn({2:earlier})],[earlier,newPost.entry]);
+    assert.equal(fn([newPost.entry]),undefined);
+    return Promise.resolve({committed:true});
+  }};
+}};
+ctx._finishPostMemo(newPost);
+await new Promise(r=>setImmediate(r));
+assert.equal(postResult,true);
+ctx.fbDB={ref:()=>({transaction:()=>Promise.reject(new Error('denied'))})};
+ctx._finishPostMemo(newPost);
+await new Promise(r=>setImmediate(r));
+assert.equal(postResult,false);
+console.log('新規投稿の再計算と保存失敗 OK');
