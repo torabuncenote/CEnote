@@ -9,6 +9,13 @@ const env={DATABASE_URL:'https://demo.firebaseio.com',PROJECT_ID:'demo',READER_I
 const plan={enabled:true,uid:'sample',device:'12345678-0000-4000-8000-0123456789ab',binding:'a'.repeat(64),start:Date.now()-10000,stop:Date.now()+4*86400000};
 const old=globalThis.fetch;
 try{
+ let sends=0;
+ globalThis.fetch=async()=>{sends++;return new Response('{}')};
+ const delivery=remote(env,'fake','fcm');
+ assert.equal(await delivery.send('sample',plan.device,1,Date.now()),'retry');
+ assert.equal(sends,0);
+ assert.equal(await delivery.send('sample',plan.device,1,plan.stop),'ok');
+ assert.equal(sends,1);
  for(const status of [301,302,303,307,308]){
   let calls=0;
   globalThis.fetch=async(url,options)=>{
