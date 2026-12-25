@@ -896,6 +896,14 @@ textarea.brd-ed-in{resize:vertical}
 @media (max-width:768px){.pnav .pnav-today{display:none}.btn.pnav-today-m{display:inline-flex;align-items:center}}
 /* 「本日へ」もタイムラインも文字を出す（2026-11-29 本人。掲示板のボタンを外して幅が空いた。375px で1行に収まる）。ごく狭い端末だけタイムラインを絵にする */
 @media (max-width:359px){.pg-hd:has(.pnav-today-m) #sched-btn .hd-btn-text{display:none}}
+.oc-person-table{width:100%;border-collapse:collapse;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+.oc-person-table caption{text-align:left;font-weight:700;padding:6px 0}
+.oc-person-table th,.oc-person-table td{padding:7px 3px;border-bottom:1px solid var(--bdr)}
+.oc-person-table thead{background:var(--ac-bg)}
+.evt-chip:has(.evt-done:checked) .evt-chip-body{text-decoration:line-through;opacity:.7}
+.evt-done{width:18px;height:18px;flex:none;cursor:pointer;accent-color:var(--gr)}
+.evt-chip .evt-chip-body{min-width:0;overflow-wrap:anywhere}
+.evt-chip .evt-time{white-space:pre-line;font-variant-numeric:tabular-nums}
 .evt-chip{display:inline-flex;align-items:center;gap:2px;border-radius:6px;padding:2px 4px 2px 10px;font-size:12px;font-weight:700;max-width:100%}
 .evt-chip-body{background:none;border:none;padding:2px 0;font:inherit;font-weight:700;cursor:pointer;text-align:left;display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
 .evt-chip-body:disabled{cursor:default}
@@ -5139,6 +5147,7 @@ function fbInit() {
               return; /* Dを空オブジェクトで上書きしない */
             }
             /* 開いている連絡表の中身が変わったか（入力中で描き直しを見送ったとき、後で描き直すかの判定に使う） */
+            var prevRanges = curDs ? pageSig(evtRangesOn(curDs)) : '';
             var prevPageSig = (curDs && D.pages && D.pages[curDs]) ? pageSig(D.pages[curDs]) : null;
             /* saveDPage の待ち行列にある（まだ送っていない）ページは変更欄だけを残す。受信した d には
                その変更がまだ入っていないので、そのまま差し替えると送る直前に手元の変更が消える（症例行は
@@ -5316,7 +5325,7 @@ function fbInit() {
               if (!isEditingInPage && !justSaved) renderPage(curDs);
               /* 見送った場合も、開いている連絡表が本当に変わっていれば後で描き直す
                  （自分の保存のエコーは中身が同じなので何もしない） */
-              else if (pageSig(D.pages[curDs]) !== prevPageSig) markPageRenderPending();
+              else if (pageSig(D.pages[curDs]) !== prevPageSig || pageSig(evtRangesOn(curDs)) !== prevRanges) markPageRenderPending();
             }
             refreshLendIfOpen(); /* 掲示板の貸出返却の台帳を開いていれば、他の人の記録も反映する */
             refreshSupReqIfOpen(); /* 物品請求を開いていれば、他の人の請求・発注・受取も反映する */
@@ -5760,6 +5769,7 @@ document.addEventListener('click', function(e) {
 });
 
 function doLogout() {
+  ocPerson = '';
   if (!confirm('ログアウトしますか？ この端末に残る作業中のデータを削除します。未同期の入力は復元できません。')) return;
   clearTimeout(_idleTimer);
   clearTimeout(_idleWarnTimer);
@@ -7386,11 +7396,18 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/25-221';
+var APP_VERSION = 'Ver.2026/12/25-222';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/25-222', date:'2026-12-25', title:'OCの個人別集計と連絡表の改善', items:[
+    {t:'imp', d:'OC集計で個人別の一覧を見たり、担当者を選んで明細・合計・CSVを絞り込めます。'},
+    {t:'imp', d:'削除や完了チェックの取り消し前に確認を追加しました。'},
+    {t:'new', d:'イベントの完了を全員で共有できます。期間イベントは全期間まとめて完了します。'},
+    {t:'imp', d:'同じ日に割り当て済みのPHSをほかの枠の候補から外しました。'},
+    {t:'imp', d:'イベントと各時間帯を早い順・遅い順に切り替えられます。'}
+  ]},
   { ver:'Ver.2026/12/25-221', date:'2026-12-25', title:'スマホへの通知', items:[
     {t:'new', notify:true, img:'img/whatsnew/push-device.jpg', alt:'この端末だけの設定', cap:'①②にチェックを入れて③「設定を保存」', d:'新しい投稿やタスク、担当の変更を、自分のスマホへの通知で受け取れるようになりました。「⚙ 設定」の「プッシュ通知」で登録します。初めは何も届きません（使う人だけの機能です）。病棟の共有PC・共有タブレットでは登録しないでください。くわしくは「ヘルプ」の使い方「スマホへの通知」へ'}
   ]},
@@ -9545,6 +9562,7 @@ function plOffer(ds, name, to){
 function plCancelOffer(ds, name){
   if (!can('duty')) return;
   var p = plFix(ds); var pp = p.people[name]; if (!pp || !pp.offer) return;
+  if (!confirm('応援の申し出を取り消しますか？')) return;
   pp.offer = '';
   saveD(); renderPlacementBoard(ds, D.pages[ds], !can('duty'));
   writeLog('応援の提供を取り下げ', fmtJ(ds)+' '+name);
@@ -9788,7 +9806,7 @@ function plMenu(ds, name){
     if (v === 'cancelOffer') { ov.remove(); plCancelOffer(ds, name); return; }
     if (v.indexOf('offer:') === 0) { ov.remove(); plOffer(ds, name, v.slice(6)); return; }
     ov.remove();
-    if (v === 'pool') plMove(ds, name, {kind:'pool'});
+    if (v === 'pool') { if (confirm('現在の割り当てを解除しますか？')) plMove(ds, name, {kind:'pool'}); }
     else if (v.indexOf('sur:')  === 0) plMove(ds, name, {kind:'surplus', side:v.slice(4)});
     else if (v.indexOf('zone:') === 0) plMove(ds, name, {kind:'zone', zone:v.slice(5)});
     else if (v.indexOf('role:') === 0) {
@@ -9910,6 +9928,7 @@ function pl2Apply(ds, name, spec, other){
   var dat = D.pages[ds]; if (!dat || !name || !spec) return;
   if (other === name) other = '';
   var fromSpec = pl2SpecOf(plSpot(ds, name));
+  if (spec.kind==='pool' && fromSpec.kind!=='pool' && !confirm('現在の割り当てを解除しますか？')) return;
   if (!other && pl2SameSpec(fromSpec, spec)) { _pl2Pick = null; renderPlacementBoard(ds, dat, false); return; }
   var before = {
     placement:  JSON.parse(JSON.stringify(dat.placement  || null)),
@@ -9936,7 +9955,7 @@ function pl2Apply(ds, name, spec, other){
   if (dutyTouched) safeRenderPage();
   writeLog('人員配置変更', fmtJ(ds) + ' ' + msg);
   toast(msg, 'ok', 8000, { label:'取り消す', fn:function(){
-    if (!can('duty')) return;
+    if (!can('duty') || !confirm('この配置変更を取り消しますか？')) return;
     var dat2 = D.pages[ds]; if (!dat2) return;
     dat2.placement = before.placement; dat2.duties = before.duties; dat2.extra_free = before.extra_free;
     saveD();
@@ -10250,6 +10269,7 @@ function saveOpsCfg(ds) {
   toast('テンプレートを保存しました（' + updated + 'ページに適用）。', 'ok');
 }
 function resetOpsCards(ds) {
+  if (!confirm('業務カードを初期状態に戻しますか？')) return;
   var dat = D.pages[ds]; if (!dat) return;
   dat.ops_cards = null;
   saveD(); renderPage(ds);
@@ -10276,28 +10296,27 @@ function addOpsCard(ds, cid) {
 }
 function removeOpsCard(ds, cid) {
   var dat = D.pages[ds]; if (!dat) return;
-  /* ops_cardsが未設定（テンプレ表示中）のとき、テンプレをコピーしてから削除 */
-  if (dat.ops_cards === null || dat.ops_cards === undefined) {
-    dat.ops_cards = (D.opsCfg && D.opsCfg.length ? D.opsCfg.slice() : []);
-  }
-  var idx = dat.ops_cards.indexOf(cid);
+  /* 確認を取り消したときはテンプレートとの連動も維持する。 */
+  var cards = dat.ops_cards == null ? (D.opsCfg || []).slice() : dat.ops_cards;
+  var idx = cards.indexOf(cid);
   if (idx === -1) return;
-  /* オペ・カテは入力済みの症例が消えるので先に確認する（PSG・フリーは1枚ぶんの
-     入力しか無いので従来どおり確認なし）。残したままカードだけ消すと、画面に無い
+  /* 入力済みの症例が消えるので先に確認する。残したままカードだけ消すと、画面に無い
      症例がヘッダーの件数・消し込みバー・集計に出続けてしまうため、消すなら一緒に消す。 */
   if (cid === 'mw') {
     var mwFilled = mwItems(dat).filter(mwItemFilled).length;
-    if (mwFilled && !confirm('入力済みの6MW ' + mwFilled + '件も一緒に削除します。よろしいですか？')) return;
+    if (!confirm('入力済みの6MW ' + mwFilled + '件も一緒に削除します。よろしいですか？')) return;
     if (dat.ops) delete dat.ops.mw_items;
   }
   if (cid === 'ope' || cid === 'cath') {
     var kindLabel = (cid === 'ope' ? 'オペ' : 'カテ');
     var filledN = 0;
     normArr(dat.ops && dat.ops[cid + '_items']).forEach(function(it){ if (opsItemFilled(it)) filledN++; });
-    if (filledN && !confirm('入力済みの' + kindLabel + '症例 ' + filledN + '件も一緒に削除します。よろしいですか？')) return;
+    if (!confirm('入力済みの' + kindLabel + '症例 ' + filledN + '件も一緒に削除します。よろしいですか？')) return;
     if (dat.ops) delete dat.ops[cid + '_items'];
     if (filledN) writeLog(kindLabel + 'カード削除', fmtJ(ds) + ' 症例' + filledN + '件も削除');
   }
+  if (['mw','ope','cath'].indexOf(cid)<0 && !confirm('この業務カードを削除しますか？')) return;
+  dat.ops_cards=cards;
   dat.ops_cards.splice(idx, 1);
   /* PSGを取り消したら装着・外し等のデータも消し、翌日に連動した「PSG取り外し」チェックも解除する */
   if (cid === 'psg') {
@@ -10781,6 +10800,30 @@ function renderOpsDetailBody(allRows) {
   return h;
 }
 
+var ocPerson = '';
+function ocPersonTable(rows) {
+  var totals = new Map();
+  rows.forEach(function(row){
+    var o = row.pg.ocData;
+    if (!totals.has(o.staff)) totals.set(o.staff, [0,0,0,0]);
+    var t = totals.get(o.staff);
+    t[0]++;
+    if (o.done) t[ocKind(o) === OC_KIND_LEFTOVER ? 2 : 1]++;
+    if (o.nenkyu) t[3]++;
+  });
+  var names = Array.from(totals.keys()).sort(function(a,b){ return a.localeCompare(b,'ja'); });
+  var html = '<label>担当者 <select id="oc-person" class="fi" style="width:auto;max-width:75%" onchange="ocPerson=this.value;renderOCSummary()"><option value="">全員</option>';
+  if (ocPerson && !totals.has(ocPerson)) names.push(ocPerson);
+  names.forEach(function(n){
+    html += '<option'+(ocPerson===n?' selected':'')+' value="'+escH(n)+'">'+escH(n)+'</option>';
+  });
+  html += '</select></label><div style="overflow:auto;margin:8px 0"><table class="oc-person-table"><caption>個人別集計</caption><thead><tr><th>担当者</th><th>担当日数</th><th>出動</th><th>残り当番</th><th>年休</th></tr></thead><tbody>';
+  names.forEach(function(n){
+    if (ocPerson && n!==ocPerson) return;
+    html += '<tr><th>'+escH(n)+'</th><td>'+(totals.get(n)||[0,0,0,0]).join('</td><td>')+'</td></tr>';
+  });
+  return html+'</tbody></table></div>';
+}
 function renderOCSummary() {
   var el = document.getElementById('oc-sum-body');
   if (!el) return;
@@ -10791,7 +10834,8 @@ function renderOCSummary() {
     if (!pg || !pg.ocData || !pg.ocData.staff) return;
     rows.push({ds:ds, pg:pg});
   });
-  var h = sumCtlHTML('oc');
+  var h = sumCtlHTML('oc') + (rows.length || ocPerson ? ocPersonTable(rows) : '');
+  if (ocPerson) rows = rows.filter(function(r){ return r.pg.ocData.staff === ocPerson; });
   if (!rows.length) {
     el.innerHTML = h + '<div class="pool-empty" style="padding:20px 0">'+escH(rng.label)+'にOC担当の記録がありません</div>';
     return;
@@ -13168,7 +13212,7 @@ function eduSetBulk(name, keys, lv, onlyUnrated) {
 }
 /* 取り消し：変える前の写しに戻す（写しが null なら記録ごと消す＝押す前は記録なし）。 */
 function eduRestore(name, snaps) {
-  if (!canEdu()) return;
+  if (!canEdu() || !confirm('到達度の変更を取り消しますか？')) return;
   eduEnsure(name);
   var paths = [];
   Object.keys(snaps).forEach(function (key) {
@@ -13791,12 +13835,14 @@ function openEduLvPicker(name, key) {
       var l = parseInt(b.getAttribute('data-lv'), 10), r = eduGet(name, key);
       if (!(r && eduLvClamp(catId, r.lv) === l)) eduSet(name, key, l); /* 今と同じ段階なら何もしない */
     } else if (b.getAttribute('data-act') === 'clear') {
+      if (!confirm('未評価に戻しますか？')) return;
       eduSet(name, key, 0);
     }
   });
   ov.addEventListener('change', function (e) {
     var cb = e.target.closest('input[data-act="goal"]');
     if (!cb) return;
+    if (!cb.checked && !confirm('目標を外しますか？')) { cb.checked=true; return; }
     if (cb.checked) eduAddGoal(name, key, fy); else eduRemoveGoal(name, key);
     draw();
   });
@@ -13832,6 +13878,7 @@ function eduItemRemove(kind, i) {
   if (!eduItemMasterOk()) return;
   var list = eduItemsOf(kind);
   if (list[i] == null) return;
+  if (!confirm('この教育項目をマスタから外しますか？')) return;
   list.splice(i, 1); saveD(); renderEduItemList(kind);
 }
 function eduItemMove(kind, i, d) {
@@ -14251,6 +14298,7 @@ function wdMoveUndo(isHd, ds, t){
   if (!can('cl') || _offlineMode) return;
   var ns = _clNsOf(isHd), pg = D.pages[ds], m = pg && pg[ns.mv], k = wdMvKey(t);
   if (!m || !m[k]) return;
+  if (!confirm('振替を取り消しますか？')) return;
   var to = m[k].to;
   delete m[k]; if (!Object.keys(m).length) delete pg[ns.mv];
   saveDPage(ds);
@@ -14716,7 +14764,7 @@ function renderCal() {
     /* 期間イベント：カレンダーは期間中の毎日に印を付け、月の一覧にはその月で出ている最初の日だけ期間付きで出す（初日を外した期間も消えない） */
     var rgsD = evtRangesOn(ds);
     var hasEvt = dayEvts.length > 0 || rgsD.length > 0;
-    var listEvts = dayEvts.map(function(nm){ var tl = evtTimeLabel(evtMetaOf(D.pages[ds], nm)); return tl ? tl + ' ' + nm : nm; });
+    var listEvts = evtSorted(dayEvts,D.pages[ds]).map(function(nm){ var tl = evtTimeLabel(evtMetaOf(D.pages[ds], nm)); return tl ? tl + ' ' + nm : nm; });
     rgsD.forEach(function(r){ if (!shownRng[r.id]) { shownRng[r.id] = 1; listEvts.push(r.n + '（' + evtRangeLabel(r) + '）'); } });
     if (listEvts.length) evtRows.push({d:d, ds:ds, w:w, evts:listEvts});
     var cls = 'cd' + (w===0?' sun':w===6?' sat':'') + (ds===today?' tod':'') +
@@ -15251,7 +15299,9 @@ function renderPhsList() {
   document.getElementById('phs-ar').style.display = ok ? 'flex' : 'none';
 }
 function addPhs() { if(!can('phs'))return; var v=document.getElementById('in-phs').value.trim(); if(!v)return; D.phs.push(v); document.getElementById('in-phs').value=''; renderPhsList(); saveD(); if(curDs)safeRenderPage(); }
-function rmPhs(i) { if(!can('phs'))return; D.phs.splice(i,1); renderPhsList(); saveD(); if(curDs)safeRenderPage(); }
+function rmPhs(i) {
+  if (!confirm('このPHS番号を削除しますか？')) return;
+  if(!can('phs'))return; D.phs.splice(i,1); renderPhsList(); saveD(); if(curDs)safeRenderPage(); }
 
 /* ===== タブレット台帳マスタ ===== */
 function renderTabletList() {
@@ -15291,7 +15341,9 @@ function openOcFlowModal() {
     + body;
   ov.appendChild(md); document.body.appendChild(ov);
 }
-function rmTablet(i) { if(!can('mst'))return; D.tablets.splice(i,1); renderTabletList(); saveD(); if(curDs)safeRenderPage(); }
+function rmTablet(i) {
+  if (!confirm('このタブレットを削除しますか？')) return;
+  if(!can('mst'))return; D.tablets.splice(i,1); renderTabletList(); saveD(); if(curDs)safeRenderPage(); }
 
 /* ===== HDタブレット台帳マスタ（D.hdTablets） =====
    透析室のタブレットはCEのものとは別の端末なので台帳を分ける。UI・権限はCE版と完全に同型にして、
@@ -15320,6 +15372,7 @@ function addHdTablet() {
   D.hdTablets.push(v); el.value=''; renderHdTabletList(); saveD(); if(curDs)safeRenderPage();
 }
 function rmHdTablet(i) {
+  if (!confirm('このHDタブレットを削除しますか？')) return;
   if(!can('mst'))return;
   D.hdTablets.splice(i,1); renderHdTabletList(); saveD(); if(curDs)safeRenderPage();
   /* マスタから削除しても、過去ページの hdTabletLogs に残っている貸出記録は消さない（記録を消さないため） */
@@ -15385,6 +15438,7 @@ function addDly() {
   document.getElementById('in-dly').value=''; renderDlyList(); saveD(); if(curDs)safeRenderPage(); document.getElementById('in-dly').focus();
 }
 function rmDly(i) {
+  if (!confirm('この毎日の業務を削除しますか？')) return;
   if(!can('dm'))return;
   /* 削除位置より後ろの共通業務と、その後ろに続く曜日別業務がまとめて1つ前へ詰まる */
   remapDlyChecks(function(k){ return k===i ? null : (k>i ? k-1 : k); });
@@ -15479,6 +15533,7 @@ function addHdDly() {
   document.getElementById('in-hd-dly').value=''; renderHdDlyList(); saveD(); if(curDs)safeRenderPage(); document.getElementById('in-hd-dly').focus();
 }
 function rmHdDly(i) {
+  if (!confirm('このHDの毎日の業務を削除しますか？')) return;
   if(!can('dm'))return;
   remapHdDlyChecks(function(k){ return k===i ? null : (k>i ? k-1 : k); });
   D.hdDly.splice(i,1);
@@ -15604,6 +15659,7 @@ function togWdNotif(i, enabled) {
   D.wd[selWd]=arr; saveD();
 }
 function rmWdly(i) {
+  if (!confirm('この曜日別業務を削除しますか？')) return;
   if(!can('wm'))return;
   var oldArr=(D.wd[selWd]||[]).slice();
   D.wd[selWd].splice(i,1);
@@ -15752,6 +15808,7 @@ function renderHdWdlyList() {
 }
 function addHdWdly() { if(!can('wm'))return; var v=document.getElementById('in-hd-wdly').value.trim(); if(!v)return; if(!D.hdWd[_hdSelWd])D.hdWd[_hdSelWd]=[]; D.hdWd[_hdSelWd].push(v); document.getElementById('in-hd-wdly').value=''; renderHdWdlyList(); saveD(); if(curDs)safeRenderPage(); document.getElementById('in-hd-wdly').focus(); }
 function rmHdWdly(i) {
+  if (!confirm('このHDの曜日別業務を削除しますか？')) return;
   if(!can('wm'))return;
   var oldArr=(D.hdWd[_hdSelWd]||[]).slice();
   D.hdWd[_hdSelWd].splice(i,1);
@@ -15848,6 +15905,7 @@ function addWdDept() {
   D.wdDepts.push(v); el.value = ''; renderWdDeptList(); saveD();
 }
 function rmWdDept(i) {
+  if (!confirm('この部署を削除しますか？')) return;
   if (!can('wm')) return;
   D.wdDepts.splice(i, 1); renderWdDeptList(); saveD();
   /* マスタから削除しても、既に各業務のsubsに入っている名前や過去のsubChecks実績はそのまま
@@ -16015,6 +16073,7 @@ function excludeHolidayCalc(ds) {
 }
 function restoreHolidayCalc(ds) {
   if (!can('mst')) return;
+  if (!confirm('休日の指定を解除しますか？')) return;
   if (D.holidayOv) delete D.holidayOv[ds];
   saveD();
   renderHolidayMaster();
@@ -16348,6 +16407,7 @@ function srqReqSubmit(ym, name, day, code, note) {
 function srqReqCancel(ym, name, day) {
   var cur = srqRecObj(ym, name), k = String(day);
   if (!cur.req || !cur.req[k]) return;
+  if (!confirm('勤務希望の申請を取り下げますか？')) return;
   delete cur.req[k]; if (!Object.keys(cur.req).length) delete cur.req;
   saveDPaths([['shiftReq', ym, name, 'req', k]]);
   writeLog('勤務希望の申請', ym + ' ' + name + ' ' + day + '日：取り下げ');
@@ -16767,6 +16827,7 @@ function addShiftReqCode() {
   shiftReqCodes().push(v); el.value = ''; renderShiftReqCodeList(); saveD();
 }
 function rmShiftReqCode(i) {
+  if (!confirm('この勤務希望コードを削除しますか？')) return;
   if (!can('mst')) return;
   D.shiftReqCodes.splice(i, 1); renderShiftReqCodeList(); saveD();
   /* マスタから外しても、過去に提出済みの希望（D.shiftReq に文字列で残る）は消えない・変わらない */
@@ -17041,6 +17102,7 @@ function addHdTreat(inputId) {
   D.hdTreatments.push(v); el.value = ''; renderHdTreatList(); saveD();
 }
 function rmHdTreat(i) {
+  if (!confirm('この特殊治療を削除しますか？')) return;
   if (!treeEditOk()) return;
   D.hdTreatments.splice(i, 1); renderHdTreatList(); saveD();
   /* マスタから削除しても、過去ページの hdCount.sp に入っている治療名はそのまま残す（記録を消さないため）。
@@ -17779,6 +17841,7 @@ function openDevStModal(ds, it, task, wrapEl, devId) {
   var clr = document.getElementById('dev-st-clear');
   if (clr) clr.onclick = function(){
     var pg = D.pages[ds];
+    if (!confirm('機器の状態を解除しますか？')) return;
     if (pg && pg.devChecks && pg.devChecks[sid] && pg.devChecks[sid][devId] && pg.devChecks[sid][devId].st) {
       delete pg.devChecks[sid][devId];
       saveDPage(ds); writeLog('機器の状態を解除', fmtJ(ds) + ' ' + task + ' ' + u.n);
@@ -18150,7 +18213,7 @@ function mvSupKind(ki, d){
 }
 function rmSupKind(ki){
   if (!supMstOk()) return;
-  var m = supMasterForWrite(), k = m[ki]; if (!k) return;
+  var m = supMasterOf(), k = m[ki]; if (!k) return;
   if (!confirm('種類「' + k.kind + '」' + (k.items.length ? 'と品名 ' + k.items.length + ' 件' : '') + 'を削除しますか？\n（これまでの症例の記録は消えません）')) return;
   m.splice(ki, 1);
   supMasterSave(m); renderSupMaster();
@@ -18181,7 +18244,7 @@ function renameSupItem(ki, ii){
 }
 function rmSupItem(ki, ii){
   if (!supMstOk()) return;
-  var m = supMasterForWrite(), it = m[ki] && m[ki].items[ii]; if (!it) return;
+  var m = supMasterOf(), it = m[ki] && m[ki].items[ii]; if (!it) return;
   if (!confirm('「' + it.n + '」を削除しますか？\n（これまでの症例の記録は消えません）')) return;
   m[ki].items.splice(ii, 1);
   supMasterSave(m); renderSupMaster();
@@ -18372,6 +18435,7 @@ function addDutyMaster() {
   document.getElementById('in-duty-name').focus();
 }
 function rmDutyMaster(idx) {
+  if (!confirm('この担当枠を削除しますか？')) return;
   if(!can('mst'))return; /* セクションは data-perm="mst"。関数側でも揃える */
   if (!D.dutyCfgMaster) D.dutyCfgMaster = getDutyMaster();
   D.dutyCfgMaster.splice(idx, 1);
@@ -19112,6 +19176,7 @@ function evtMetaOf(dat, name) {
   if (!m) return { s: '', e: '', staff: [], times: [] };
   var times = normArr(m.t).filter(function(x){ return x && (x.s || x.e); }).map(function(x){ return { s: x.s || '', e: x.e || '' }; });
   if (!times.length && (m.s || m.e)) times = [{ s: m.s || '', e: m.e || '' }];
+  times.sort(function(a,b){return evtCompare(a.s||a.e,b.s||b.e);});
   return { s: m.s || '', e: m.e || '', staff: normArr(m.staff).filter(Boolean), times: times };
 }
 function evtSlotLabel(x) { return x.s ? (x.s + (x.e ? '〜' + x.e : '')) : (x.e ? '〜' + x.e : ''); }
@@ -19126,7 +19191,7 @@ function evtTimeRowHTML(x) {
     + '<button type="button" class="evt-trow-x" aria-label="この時間を消す" title="この時間を消す">×</button></div>';
 }
 function evtChipInnerHTML(name, m, extra) {
-  var t = evtTimeLabel(m);
+  var t = m.times && m.times.length ? m.times.map(evtSlotLabel).join('\n') : evtTimeLabel(m);
   return (t ? '<span class="evt-time">' + escH(t) + '</span> ' : '') + escH(name) + (extra || '')
     + (m.staff && m.staff.length ? '<span class="evt-stf-lbl">' + ico('user', 14) + ' ' + m.staff.map(escH).join('、') + '</span>' : '');
 }
@@ -19135,11 +19200,112 @@ function evtStaffChoices(cur) {
   (cur || []).forEach(function(n){ if (all.indexOf(n) < 0) all.push(n); }); /* 名簿から外れた人も、付いていれば残す */
   return all;
 }
+var evtDesc = false;
+function evtCompare(a,b){
+  if (!a || !b) return Number(!a)-Number(!b);
+  return (evtDesc ? -1 : 1)*a.localeCompare(b);
+}
+function evtSorted(names,dat){
+  function key(n){ var t=evtMetaOf(dat,n).times[0]; return t && (t.s||t.e); }
+  return names.slice().sort(function(a,b){ return evtCompare(key(a),key(b)); });
+}
+function evtCheckHTML(ds,name,rid,done,ok){
+  var label = (rid ? '全期間をまとめて完了' : '完了') + '：' + name;
+  return '<input type="checkbox" class="evt-done" aria-label="'+escH(label)+'" title="'+escH(label)+'" data-ds="'+ds+'" data-name="'+escH(name)+'" data-range="'+escH(rid)+'"'+(done?' checked':'')+(ok?'':' disabled')+' onchange="evtSetDone(this)">'+(rid?'<small style="white-space:nowrap">全期間</small>':'');
+}
+/* 解除時のみ。キャンセルならブラウザがチェックを復元し change も起きない。 */
+document.addEventListener('click',function(e){
+  var el=e.target;
+  if (el.closest && el.closest('button.ops-staff-chip-x,button[data-act="rmstf"]')) {
+    if (!confirm('この人を担当から外しますか？')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    return;
+  }
+  if (!el.matches || !el.matches('input[type=checkbox]:is(.memo-done-cb,[data-ck],[data-dev],[data-dep],[data-chk],#oc-nenkyu,.psg-fusen-wrap input,#dcm-cks input,#dcm-absent,#hdst-absent,#hdst-ward)')) return;
+  if (!el.checked && !confirm('このチェックを外しますか？')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+  }
+},true);
+/* ともに変更されうる欄を最新値で照合する。未確定の内容は D に入れず、受信側で反映する。 */
+function sharedEdit(path,allowed,change){
+  var user=currentUser;
+  function ready(){ return !!user && user===currentUser && !_offlineMode && _fbDataLoaded && !_staleApp && allowed(); }
+  if (!ready() || !_fbConnected) {
+    toast('同期を確認できません。接続後にもう一度操作してください','warn');
+    return Promise.resolve(false);
+  }
+  return fbDB.ref(path).transaction(function(raw){
+    if (ready() && raw) return change(raw);
+  },undefined,false).then(function(result){
+    if (!ready()) return false;
+    if (!result.committed) { toast('他の端末で変更されました。最新の内容を確認してください','warn'); return false; }
+    memoCacheConfirmed();
+    return true;
+  }).catch(function(){
+    if (user===currentUser) toast('保存を確認できません。最新の内容を確認してください','warn');
+    return false;
+  });
+}
+function evtSetDone(cb){
+  var ds=cb.dataset.ds, name=cb.dataset.name, rid=cb.dataset.range, pg=D.pages[ds];
+  if (!can('pg') || !pg || (!cb.checked && !confirm((rid?'全期間の':'')+'「'+name+'」の完了を取り消しますか？'))) {
+    cb.checked=!cb.checked; return;
+  }
+  if (FB_ON && fbDB && !_offlineMode) {
+    var target=cb.checked, key=fbSafeKey(name);
+    cb.disabled=true;
+    sharedEdit(rid?'/data/evtRanges':'/data/pages/'+ds,function(){return can('pg');},function(raw){
+      if (rid) {
+        var range=normArr(raw).find(function(x){return x && x.id===rid;});
+        if (!range || range.n!==name || range.from>ds || range.to<ds || (range.skip||{})[ds]) return;
+        range.done=target;
+      } else {
+        var shift=normArr((D.evts[ds.slice(0,7)]||{})[Number(ds.slice(8))]);
+        if (normArr(raw.events).indexOf(name)<0 && shift.indexOf(name)<0) return;
+        raw.evtMeta=raw.evtMeta||{};
+        var meta=Object.assign({},raw.evtMeta[key]);
+        if (target) meta.done=true; else delete meta.done;
+        if (Object.keys(meta).length) raw.evtMeta[key]=meta; else delete raw.evtMeta[key];
+      }
+      return raw;
+    }).then(function(ok){
+      if(ok) writeLog(target?'イベント完了':'イベント完了取消',fmtJ(ds)+' '+name+(rid?'（全期間）':''));
+      if(cb.isConnected) { cb.disabled=!can('pg'); if(!ok) { cb.checked=!target; markPageRenderPending(); } }
+    });
+    return;
+  }
+  if (rid) {
+    var ranges=evtRangesAll(), rec=ranges.find(function(x){return x.id===rid;});
+    if (!rec) { renderPage(ds); return; }
+    rec.done=cb.checked;
+    D.evtRanges=ranges;
+  } else {
+    if (evtDayNames(ds).indexOf(name)<0) { renderPage(ds); return; }
+    var k=fbSafeKey(name);
+    pg.evtMeta=pg.evtMeta||{};
+    var m=Object.assign({},pg.evtMeta[k]);
+    if (cb.checked) m.done=true; else delete m.done;
+    if (Object.keys(m).length) pg.evtMeta[k]=m; else delete pg.evtMeta[k];
+  }
+  writeLog(cb.checked?'イベント完了':'イベント完了取消',fmtJ(ds)+' '+name+(rid?'（全期間）':''));
+  saveD();
+}
+function evtFlipOrder(btn) {
+  var ds=btn.dataset.ds, pg=D.pages[ds], area=btn.closest('#evt-area');
+  if (!pg || !area) return;
+  evtDesc=!evtDesc;
+  /* CE・HDの編集と削除は外側に委譲しているので、子だけを差し替える。 */
+  var tmp=document.createElement('div');
+  tmp.innerHTML=evtAreaHTML(ds,pg,evtDayNames(ds));
+  area.replaceChildren(...tmp.firstElementChild.childNodes);
+  renderCal();
+}
 function evtAreaHTML(ds, dat, allEvts) {
   var h = '<div id="evt-area" style="margin-bottom:14px">';
   h += '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">';
   var ok = can('pg');
   if (allEvts.length) {
+    allEvts=evtSorted(allEvts,dat);
+    h += '<button type="button" class="btn btn-g" data-ds="'+ds+'" onclick="evtFlipOrder(this)">'+(evtDesc?'↓ 遅い順':'↑ 早い順')+'</button>';
     for (var ei = 0; ei < allEvts.length; ei++) {
       var nm = allEvts[ei];
       var isHd = evtKindOf(dat, nm) === 'hd';
@@ -19147,6 +19313,7 @@ function evtAreaHTML(ds, dat, allEvts) {
       var bg  = isHd ? 'var(--pu-bg)' : 'var(--or-bg)';
       var m = evtMetaOf(dat, nm);
       h += '<div class="evt-chip" style="background:'+bg+';border:1.5px solid '+col+';color:'+col+'" title="'+(isHd?'HDで登録されたイベント':'CEで登録されたイベント')+'">';
+      h += evtCheckHTML(ds,nm,'',dat.evtMeta && dat.evtMeta[fbSafeKey(nm)] && dat.evtMeta[fbSafeKey(nm)].done,ok);
       h += '<button class="evt-chip-body" data-ds="'+ds+'" data-evt="'+escH(nm)+'" data-action="editEvt"'+(ok?'':' disabled')+' style="color:'+col+'">' + (isHd ? ico('dialyzer', 13) : ico('calendar-event', 13)) + evtChipInnerHTML(nm, m) + '</button>';
       if (ok) h += '<button data-ds="'+ds+'" data-evt="'+escH(nm)+'" data-action="removeEvt" class="evt-chip-x" style="color:'+col+'" aria-label="消す">×</button>';
       h += '</div>';
@@ -19159,6 +19326,7 @@ function evtAreaHTML(ds, dat, allEvts) {
     var bg  = isHd ? 'var(--pu-bg)' : 'var(--or-bg)';
     var m = { s: '', e: '', staff: normArr(r.staff).filter(Boolean) };
     h += '<div class="evt-chip evt-range-chip" style="background:'+bg+';border:1.5px dashed '+col+';color:'+col+'" title="期間のイベント（'+evtRangeLabel(r)+'）">';
+    h += evtCheckHTML(ds,r.n,r.id,r.done,ok);
     h += '<button class="evt-chip-body" data-ds="'+ds+'" data-rid="'+escH(r.id)+'" data-action="editEvtRange"'+(ok?'':' disabled')+' style="color:'+col+'">' + (isHd ? ico('dialyzer', 13) : ico('calendar-event', 13)) + evtChipInnerHTML(r.n, m, '<span style="font-weight:400;font-size:11px">（'+evtRangeLabel(r)+'）</span>') + '</button>';
     if (ok) h += '<button data-ds="'+ds+'" data-rid="'+escH(r.id)+'" data-action="removeEvtRange" class="evt-chip-x" style="color:'+col+'" aria-label="消す">×</button>';
     h += '</div>';
@@ -19226,6 +19394,9 @@ function addEvtPrompt(ds, edit) {
     timesBox.onclick = function(e){
       var x = e.target.closest('.evt-trow-x'); if (!x) return;
       var row = x.closest('.evt-trow');
+      if (row.querySelector('input').value || row.querySelector('.evt-te').value) {
+        if (!confirm('この時間帯を削除しますか？')) return;
+      }
       if (timesBox.querySelectorAll('.evt-trow').length > 1) row.remove();
       else row.querySelectorAll('input').forEach(function(i){ i.value = ''; });
       syncTimeRows();
@@ -19252,7 +19423,10 @@ function addEvtPrompt(ds, edit) {
     var b = e.target.closest('.evt-stf-btn'); if (!b) return;
     var n = stfList[+b.getAttribute('data-i')]; if (n == null) return;
     var k = picked.indexOf(n);
-    if (k >= 0) picked.splice(k, 1); else picked.push(n);
+    if (k >= 0) {
+      if (m0.staff.indexOf(n)>=0 && !confirm('イベント担当から外しますか？')) return;
+      picked.splice(k, 1);
+    } else picked.push(n);
     b.classList.toggle('on', k < 0);
   };
   var nameEl = document.getElementById('evt-add-name');
@@ -19274,6 +19448,7 @@ function addEvtPrompt(ds, edit) {
     var k = fbSafeKey(name); if (!k) return;
     pg.evtMeta = pg.evtMeta || {};
     var rec = {};
+    if (pg.evtMeta[k] && pg.evtMeta[k].done) rec.done=true;
     if (times.length) { if (times[0].s) rec.s = times[0].s; if (times[0].e) rec.e = times[0].e; }
     if (times.length > 1) rec.t = times.map(function(x){ var o = {}; if (x.s) o.s = x.s; if (x.e) o.e = x.e; return o; });
     if (staff.length) rec.staff = staff.slice();
@@ -19428,7 +19603,7 @@ function evtRename(ds, oldName, newName) {
   return true;
 }
 function removeEvt(ds, evtName) {
-  if(!can('pg')) return;
+  if (!can('pg') || !confirm('「'+evtName+'」を削除しますか？')) return;
   var dat = D.pages[ds]; if (!dat) return;
   /* ページ独自イベントから削除 */
   if (dat.events) {
@@ -21098,6 +21273,7 @@ function mkRepEdAdd(btn) {
   mkRepEdSync(ed);
 }
 function mkRepEdDel(btn) {
+    if (!confirm('この代表番号を外しますか？')) return;
   var ed = btn.closest('.mk-rep-ed'), ln = btn.closest('.mk-rep-line');
   if (ed.querySelectorAll('.mk-rep-line').length > 1) ln.remove();
   else { ln.querySelector('.mk-rep-sel').value = '__manual'; var m = ln.querySelector('.mk-rep-man'); m.value = ''; m.style.display = ''; ln.querySelector('.mk-rep-lbl').value = ''; }
@@ -21649,7 +21825,7 @@ function mkCatDel(i) {
   var cats = D.makers.cats;
   var c = cats[i]; if (!c) return;
   var n = mkCountByCat(c.id);
-  if (n > 0 && !confirm('このカテゴリには' + n + '件登録されています。削除すると' + n + '件は「未分類」に移動します。よろしいですか？')) return;
+  if (!confirm('このカテゴリには' + n + '件登録されています。削除すると' + n + '件は「未分類」に移動します。よろしいですか？')) return;
   if (n > 0) {
     D.makers.list.forEach(function(r){ if (r.cat === c.id) r.cat = ''; });
     (D.makers.reps || []).forEach(function(o){ if (o.cat === c.id) o.cat = ''; }); /* 代表番号の選び直しも一緒に未分類へ */
@@ -22951,14 +23127,14 @@ function renderMwBlocks(ds, box, locked) {
       var last = box.querySelectorAll('.mw-blk'); last = last[last.length - 1]; if (last && last.scrollIntoView) last.scrollIntoView({block:'nearest'});
     } else if (act === 'del') {
       var rid = blkOf(b), arr = mwLiveArr(ds2), it = mwFind(ds2, rid); if (!it) return;
-      if (mwItemFilled(it) && !confirm('この6MWの記録を削除しますか？')) return;
+      if (!confirm('この6MWの記録を削除しますか？')) return;
       arr.splice(arr.indexOf(it), 1);
       renderMwBlocks(ds2, box, false); mwAfterChange(ds2, true);
       writeLog('6MWを削除', fmtJ(ds2));
     } else if (act === 'done') {
       var it3 = mwFind(ds2, blkOf(b)); if (!it3) return;
       if (it3.done) {
-        if (it3.endTime && !confirm('終了を取り消しますか？（終了時刻も消えます）')) return;
+        if (!confirm('終了を取り消しますか？（終了時刻も消えます）')) return;
         delete it3.done; delete it3.endTime; delete it3.doneBy;
         writeLog('6MWの終了を取り消す', fmtJ(ds2));
       } else {
@@ -23752,6 +23928,7 @@ function roboEdToggle(k) {
   var g = roboEdGet(); if (!g) return;
   var x = roboPoolMap()[k]; if (!x) return;
   var j = -1; g.r.imgs.forEach(function(y, q){ if (y.k === k) j = q; });
+  if (j >= 0 && !confirm('この配置から図を外しますか？')) return;
   if (j >= 0) g.r.imgs.splice(j, 1);
   else if (g.r.imgs.length >= ROBO_IMG_MAX_N) { toast('1つの配置に付けられる図は' + ROBO_IMG_MAX_N + '枚までです', 'warn'); return; }
   else g.r.imgs.push(x);
@@ -23778,6 +23955,7 @@ function roboEdMove(k, d) {
 function roboEdRemove(k) {
   if (!supMstOk()) return;
   var g = roboEdGet(); if (!g || !g.r.imgs[k]) return;
+  if (!confirm('この配置から図を外しますか？')) return;
   var x = g.r.imgs.splice(k, 1)[0];
   roboSave(g.a); renderRoboImgsEditor();
   writeLog('マスタ編集', 'ロボット配置図を外した：' + g.r.n + (x.cap ? '「' + x.cap + '」' : ''));
@@ -24428,12 +24606,33 @@ function opsStaffCandidates(ds){
   return { duty: duty, all: all };
 }
 
-/* 業務終了トグル：押した行はその場に残す（並べ替えはしない。終了時の見た目は
-   .ops-item-wrap.ops-item-done で薄く表示するのみ）。
-   終了時：時刻が未設定なら今の時刻を、担当者が誰も居なければ自分を自動で追加する。
-   取り消し時：終了時刻か担当者に値があるときだけ確認する。キャンセルすれば
-   doneフラグだけ外し、endTime/doneBy/staff は残す（何も入っていなければ確認なしで外す）。 */
-function opsToggleDone(items, idx) {
+/* 取消と付随データの削除を区別する。確認中に描き直された画面には書かない。 */
+function undoChoice(anchor,title,fields,apply){
+  if (!fields) { if (confirm(title)) apply(false); return; }
+  var dlg=document.createElement('dialog');
+  dlg.style.cssText='max-width:min(92vw,380px);padding:18px;border:1px solid var(--bdr);border-radius:14px;color:var(--txt);background:var(--sur)';
+  dlg.innerHTML='<form method="dialog" style="display:grid;gap:12px"><strong>'+escH(title)+'</strong>'
+    +'<button class="btn btn-g" value="cancel" autofocus>キャンセル</button>'
+    +'<button class="btn btn-p" value="keep">'+escH(fields)+'を残して取り消す</button>'
+    +'<button class="btn btn-d" value="clear">'+escH(fields)+'も消す</button></form>';
+  dlg.onclose=function(){
+    dlg.remove();
+    if (dlg.returnValue!=='keep' && dlg.returnValue!=='clear') return;
+    if (!anchor.isConnected) { toast('画面が更新されました。もう一度確認してください','warn'); return; }
+    apply(dlg.returnValue==='clear');
+  };
+  document.body.appendChild(dlg); dlg.showModal();
+}
+function opsDoneRequest(anchor,items,i,apply){
+  var it=items[i];
+  if (!it.done) { apply(false); return; }
+  var snap=JSON.stringify(it);
+  undoChoice(anchor,'終了を取り消しますか？',it.endTime!=null || opsItemStaff(it).length?'終了時刻と担当者':'',function(clear){
+    if (JSON.stringify(items[i])!==snap) { toast('記録が変わりました','warn'); return; }
+    apply(clear);
+  });
+}
+function opsToggleDone(items, idx, clear) {
   var it = items[idx];
   it.done = !it.done;
   _lookJustDone = it.done ? it : null; clearTimeout(opsToggleDone._lkTO); opsToggleDone._lkTO = setTimeout(function(){ _lookJustDone = null; }, 1500);
@@ -24451,30 +24650,15 @@ function opsToggleDone(items, idx) {
       toast('✅ 終了時刻を記録しました（' + schedMinToHM(it.endTime) + '）。担当者は自動入力できなかったため手動で追加してください', 'warn');
     }
   } else {
-    var hasRecord = it.endTime != null || opsItemStaff(it).length > 0;
-    if (hasRecord && !confirm('終了時刻と担当者も消しますか？')) {
-      toast('↩ 終了を取り消しました（終了時刻・担当者は残しています）', 'warn');
-      return;
-    }
-    delete it.endTime; delete it.doneBy; delete it.staff;
-    toast('↩ 終了を取り消しました（担当者と終了時刻もクリアしました）', 'warn');
+    if (clear) { delete it.endTime; delete it.doneBy; delete it.staff; }
+    toast('終了を取り消しました','warn');
   }
 }
-/* 症例中止トグル：終了と排他（両方同時には立たない）。
-   ONにするとき：終了時刻か担当者が既に入っていれば、それらを消してよいか確認する
-   （opsToggleDoneの取り消し時とまったく同じ流儀）。キャンセルなら何もしない
-   （opsToggleDoneと違い、確認前にフラグを反転させない——中止は「予定通りできなかった」
-   という取り返しの要らない記録なので、慎重側に倒す）。
-   OFFにするとき：cancelledを消すだけ（他の記録には触れない）。
-   戻り値はtrue=実際に切り替わった／false=キャンセルで何もしていない
-   （呼び出し側はfalseならログ・保存をしない）。 */
 function opsToggleCancel(items, idx) {
   var it = items[idx];
+  if (it.cancelled && !confirm('中止を取り消しますか？')) return false;
   if (!it.cancelled) {
-    /* 担当者（staff）は消さない——中止でも「誰が担当する予定だったか」は人員配置を
-       後から振り返るときの手がかりになるため。したがって確認を出すのは、実際に失われる
-       終了時刻が入っているときだけでよい（担当者だけの行で確認を出すと、何も消えないのに
-       引き止めることになる）。 */
+    if (it.endTime == null && !confirm('この症例を中止にしますか？')) return false;
     if (it.endTime != null && !confirm('終了時刻を消して中止にしますか？（担当者は残ります）')) return false;
     it.cancelled = true;
     it.done = false; delete it.endTime; delete it.doneBy;
@@ -24832,7 +25016,9 @@ function renderPage(ds) {
   /* OC events */
   (function(ds){
     var os=document.getElementById('oc-staff'), on2=document.getElementById('oc-note');
-    if(os){os.onchange=function(){this.classList.toggle('set',!!this.value);D.pages[ds].ocData.staff=this.value;saveD();refreshPool(ds);updateCloseBar(ds);};}
+    if(os){os.onchange=function(){var prev=D.pages[ds].ocData.staff;
+      if (prev && !this.value && !confirm('OC担当者を外しますか？')) {this.value=prev;return;}
+      this.classList.toggle('set',!!this.value);D.pages[ds].ocData.staff=this.value;saveD();refreshPool(ds);updateCloseBar(ds);};}
     if(on2){var t;on2.oninput=function(){var v=this.value;clearTimeout(t);t=setTimeout(function(){D.pages[ds].ocData.note=v;saveD();},600);};}
     /* OC対応チェック・時間・年休。
        done の書き換えは必ず ocSetDone(ds,val) を通す（保存・チェックボックス同期・翌日ルール通知・
@@ -24853,16 +25039,20 @@ function renderPage(ds) {
           ocSetDone(ds,true,kind);
           return;
         }
-        /* 手動でOFF：入力済みの時間を巻き添えで消さないよう確認してから消す */
-        if(od.startTime||od.endTime||od.nenkyu){
-          if(confirm('入力済みの対応時間・年休も消しますか？\n（キャンセルすると時間はそのまま残ります）')){
-            od.startTime=''; od.endTime=''; od.nenkyu=false;
+        var hasData=od.startTime||od.endTime||od.nenkyu;
+        syncOcKindCheckboxes(ds);
+        var snap=JSON.stringify(od);
+        undoChoice(this,'OCの対応済みを取り消しますか？',hasData?'対応時間と年休':'',function(clear){
+          var live=D.pages[ds] && D.pages[ds].ocData;
+          if (JSON.stringify(live)!==snap) { toast('記録が変わりました','warn'); return; }
+          if(clear){
+            live.startTime=''; live.endTime=''; live.nenkyu=false;
             if(ocStartTime) ocStartTime.value='';
-            if(ocEndTime)   ocEndTime.value='';
-            if(ocNenkyu)    ocNenkyu.checked=false;
+            if(ocEndTime) ocEndTime.value='';
+            if(ocNenkyu) ocNenkyu.checked=false;
           }
-        }
-        ocSetDone(ds,false);
+          ocSetDone(ds,false);
+        });
       };
     }
     bindOcKindCb(ocCbDispatch, OC_KIND_DISPATCH);
@@ -24875,8 +25065,8 @@ function renderPage(ds) {
     }
     /* 時刻の変更は操作ログに残す（2026-11-16）。PCの時刻欄は打ち込み途中でも change が来ることがあるので、前と同じなら残さない */
     function ocTimeLog(lbl, before, after){ if((before||'')!==(after||'')) writeLog('OCの'+lbl, fmtJ(ds)+' '+(before||'（なし）')+'→'+(after||'（なし）')); }
-    if(ocStartTime){ocStartTime.onchange=function(){var b=D.pages[ds].ocData.startTime;D.pages[ds].ocData.startTime=this.value;ocTimeLog('開始時刻',b,this.value);saveD();ocSyncFromTimes();};}
-    if(ocEndTime){ocEndTime.onchange=function(){var b=D.pages[ds].ocData.endTime;D.pages[ds].ocData.endTime=this.value;ocTimeLog('退勤時刻',b,this.value);saveD();ocSyncFromTimes();};}
+    if(ocStartTime){ocStartTime.onchange=function(){var b=D.pages[ds].ocData.startTime;if(b&&!this.value&&!confirm('時刻を消して対応済みを外しますか？')){this.value=b;return;}D.pages[ds].ocData.startTime=this.value;ocTimeLog('開始時刻',b,this.value);saveD();ocSyncFromTimes();};}
+    if(ocEndTime){ocEndTime.onchange=function(){var b=D.pages[ds].ocData.endTime;if(b&&!this.value&&!confirm('時刻を消して対応済みを外しますか？')){this.value=b;return;}D.pages[ds].ocData.endTime=this.value;ocTimeLog('退勤時刻',b,this.value);saveD();ocSyncFromTimes();};}
     if(ocNenkyu){ocNenkyu.onchange=function(){D.pages[ds].ocData.nenkyu=this.checked;writeLog(this.checked?'OCの年休を付けた':'OCの年休を外した',fmtJ(ds));saveD();};}
   })(ds);
 
@@ -26435,7 +26625,7 @@ function hdRosterMove(ds, name, spec){
     msg = name + ' さんを移動しました';
   }
   toast(msg, 'ok', 8000, { label:'取り消す', fn:function(){
-    if (!can('duty')) return;
+    if (!can('duty') || !confirm('この配置変更を取り消しますか？')) return;
     var dat2 = D.pages[ds]; if (!dat2) return;
     var dutiesChanged = JSON.stringify(dat2.duties||null)     !== JSON.stringify(before.duties);
     var freeChanged    = JSON.stringify(dat2.extra_free||null) !== JSON.stringify(before.extra_free);
@@ -27403,7 +27593,7 @@ function renderPageHD(ds) {
       } else if (act === 'hdwt-del') {
         var arr = hdWtEnsureArr(pg), i = arr.findIndex(function (it) { return it.id === rid; });
         if (i < 0) return;
-        if ((arr[i].tank || arr[i].staff.length) && !confirm('この' + hdWtUseLabel(arr[i].use) + 'の記録を消しますか？')) return;
+        if (!confirm('この' + hdWtUseLabel(arr[i].use) + 'の記録を消しますか？')) return;
         var gone = arr.splice(i, 1)[0];
         writeLog('病棟タンクを削除', fmtJ(ds) + ' ' + (gone.tank ? 'No' + gone.tank : 'タンク未選択') + '・' + hdWtUseLabel(gone.use));
       } else if (act === 'hdwt-tank' || act === 'hdwt-use') {
@@ -27443,7 +27633,7 @@ function renderPageHD(ds) {
       } else if (act === 'hdem-del') {
         var arr = hdEmEnsureArr(pg), i = arr.findIndex(function (it) { return it.id === rid; });
         if (i < 0) return;
-        if (hdEmFilled(arr[i]) && !confirm('この緊急透析の記録を消しますか？')) return;
+        if (!confirm('この緊急透析の記録を消しますか？')) return;
         arr.splice(i, 1);
         writeLog('緊急透析を削除', fmtJ(ds));
       } else if (act === 'hdem-ppl-rm') {
@@ -27521,6 +27711,7 @@ function renderPageHD(ds) {
         saveDPage(ds);
         refreshHdCountPanel(ds);
       } else if (action === 'hdcnt-sp-del') {
+    if (!confirm('この特殊治療を削除しますか？')) return;
         if (!can('ops')) return;
         var rowId = btn.getAttribute('data-row-id') || '';
         if (!rowId) { toast('治療行を特定できません。画面を更新してください', 'warn'); return; }
@@ -27604,6 +27795,7 @@ function renderPageHD(ds) {
         var row = (idx >= 0 && idx < arr.length) ? arr[idx] : null;
         if (!row || row.n === sel.value) return;
         var oldName = row.n || '', newName = sel.value || '';
+        if (oldName && !newName && !confirm('この特殊治療を外しますか？')) { sel.value=oldName; return; }
         row.n = newName;
         writeLog('特殊治療の' + (!oldName ? '追加' : (!newName ? '削除' : '変更')), fmtJ(ds) + ' ' + (oldName || '（なし）') + '→' + (newName || '（なし）'));
         var action = !oldName && newName ? 'added' : (oldName && !newName ? 'deleted' : (oldName && newName ? 'changed' : null));
@@ -29732,6 +29924,7 @@ function toggleMemoCarry(ds, mkey) {
   var f = findMemoByKey(ds, mkey);
   if (!f || f.m.done) return;
   var m = f.m;
+  if (m.carry && !confirm('繰り越しを取り消しますか？')) return;
   if (m.carry) delete m.carry; else m.carry = true;
   saveDPage(ds);
   writeLog(m.carry ? '申し送り繰越ON' : '申し送り繰越OFF', fmtJ(ds) + ' 「' + (m.text || '').slice(0, 30) + '」');
@@ -30000,6 +30193,49 @@ function buildDutyCard(ds, dat, d, locked, showPhs, phsLk, g) {
    担当のロック（can('duty')）で編集できない人には見るだけで開く。
    兼務は「いまの担当者」に付く印なので、担当者を変えるときは決定のあとにもう一度開いて付けてもらう（災害モードでも付けられない）。
    備考は #main の外なので initPHIGuard が効かない——決定のときに phiGuardText を明示的に通す。 */
+/* 通常枠・追加枠・自動割当で同じ日だけを調べる。既存の割当は変更しない。 */
+function phsKey(v){
+  return v && v!=='__free__' ? String(v).normalize('NFKC').replace(/[\s-]/g,'') : '';
+}
+function phsUsed(pg,v,slot,index){
+  var key=phsKey(v), nums=pg.phsNums||{};
+  return !!key && (Object.keys(nums).some(function(id){return id!==slot && phsKey(nums[id])===key;}) ||
+    normArr(pg.extra_free).some(function(e,i){return e && i!==index && phsKey(e.phs)===key;}));
+}
+function phsChoices(pg,old,slot,index){
+  return D.phs.filter(function(p){return p===old || !phsUsed(pg,p,slot,index);});
+}
+function phsChangeOK(pg,old,v,slot,index){
+  if (old===v) return true;
+  if (!can('phs')) return false;
+  if (phsUsed(pg,v,slot,index)) { toast('そのPHSはこの日の別の枠で使用中です','warn'); return false; }
+  return !phsKey(old) || !!phsKey(v) || confirm('PHSの割り当てを解除しますか？');
+}
+/* 通常枠と追加枠が別々の保存先なので、競合判定と更新は同じ日の中でまとめて行う。 */
+function phsCommit(ds,slot,index,old,v){
+  var row=slot==null && (D.pages[ds].extra_free||[])[index];
+  var initial=row && pageSig(row);
+  return sharedEdit('/data/pages/'+ds,function(){return can('phs') && can('duty');},function(pg){
+    if (phsUsed(pg,v,slot,index)) return;
+    if (slot==null) {
+      var live=(pg.extra_free||[])[index];
+      if (!live || pageSig(live)!==initial) return;
+      if (v) live.phs=v; else delete live.phs;
+    } else {
+      if (((pg.phsNums||{})[slot]||'')!==old || !getDutyCfg(pg).some(function(d){return d.id===slot;})) return;
+      pg.phsNums=pg.phsNums||{};
+      if (v) pg.phsNums[slot]=v; else delete pg.phsNums[slot];
+    }
+    return pg;
+  });
+}
+function extraPhsOptions(pg,ef,idx){
+  var h='<option value="">PHS番号 —</option>';
+  phsChoices(pg,ef.phs,null,idx).forEach(function(p){
+    h+='<option value="'+escH(p)+'"'+(p===ef.phs?' selected':'')+'>'+escH(p)+'</option>';
+  });
+  return h+'<option value="__free__"'+(ef.phs && D.phs.indexOf(ef.phs)<0?' selected':'')+'>自由記述...</option>';
+}
 function openDutyCardModal(ds, slotId) {
   var dat = D.pages[ds]; if (!dat || !slotId) return;
   var d = getDutyCfg(dat).filter(function(x){ return x.id === slotId; })[0]; if (!d) return;
@@ -30047,7 +30283,7 @@ function openDutyCardModal(ds, slotId) {
   }
   if (showPhs) {
     h += '<div class="hdst-sec"><div class="hdst-hd">' + ico('phone') + ' PHS番号</div><select class="ds2" id="dcm-phs" style="margin-bottom:0"' + phsDis + '><option value="">PHS番号 —</option>'
-      + D.phs.map(function(p){ return '<option value="' + escH(p) + '"' + (p === svp ? ' selected' : '') + '>' + escH(p) + '</option>'; }).join('')
+      + phsChoices(dat,svp,slotId).map(function(p){ return '<option value="' + escH(p) + '"' + (p === svp ? ' selected' : '') + '>' + escH(p) + '</option>'; }).join('')
       + '<option value="__free__"' + ((svp === '__free__' || phsCustom) ? ' selected' : '') + '>自由記述...</option></select>'
       + '<input type="text" class="ds2" id="dcm-phs-free" placeholder="PHS番号を入力..." value="' + escH(phsCustom ? svp : '') + '"' + phsDis
       + ' style="margin:5px 0 0;' + ((svp === '__free__' || phsCustom) ? '' : 'display:none') + '"></div>';
@@ -30066,7 +30302,7 @@ function openDutyCardModal(ds, slotId) {
     + '</div>';
 
   var ov = document.createElement('div'); ov.id = 'dcm-ov'; ov.className = 'ov';
-  ov.onclick = function(e){ if (e.target === ov) ov.remove(); };
+  ov.onclick = function(e){ if (e.target === ov && !md.inert) ov.remove(); };
   var md = document.createElement('div'); md.className = 'md dcm-md'; md.style.maxWidth = '440px'; md.style.maxHeight = 'calc(88vh / var(--ui-zoom,1))'; md.style.overflowY = 'auto';
   md.innerHTML = h;
   ov.appendChild(md); document.body.appendChild(ov);
@@ -30121,7 +30357,28 @@ function openDutyCardModal(ds, slotId) {
     var texts = [];
     if (n.note !== o.note && n.note) texts.push(n.note);
     if (n.phs !== o.phs && n.phs && n.phs !== '__free__' && D.phs.indexOf(n.phs) === -1) texts.push(n.phs);
-    var go = function(){ ov.remove(); dutyCardApply(ds, slotId, o, n, cpUse, coOpen); };
+    var go = function(){
+      var pg=D.pages[ds];
+      if (!pg || !can('duty')) return;
+      if (n.phs!==o.phs && ((pg.phsNums||{})[slotId]||'')!==o.phs) {
+        toast('PHSが変更されています。開き直してください','warn'); return;
+      }
+      if (!phsChangeOK(pg,o.phs,n.phs,slotId)) return;
+      if (o.who && !n.who && !confirm('担当者の割り当てを解除しますか？')) return;
+      if (n.phs!==o.phs && FB_ON && fbDB && !_offlineMode) {
+        if (md.inert) return;
+        md.inert=true;
+        phsCommit(ds,slotId,null,o.phs,n.phs).then(function(saved){
+          md.inert=false;
+          if (!saved || !ov.isConnected) return;
+          ov.remove();
+          n.phs=o.phs; /* 番号は確定済み。ほかの変更だけを通常保存する。 */
+          dutyCardApply(ds,slotId,o,n,cpUse,coOpen);
+          if (curDs===ds) markPageRenderPending();
+        });
+        return;
+      }
+      ov.remove(); dutyCardApply(ds, slotId, o, n, cpUse, coOpen); };
     if (texts.length) phiGuardText(texts.join('\n'), go, function(){ var ta = isFreeRole() ? roleFreeEl : noteEl; if (ta) ta.focus(); });
     else go();
   };
@@ -30210,6 +30467,8 @@ function buildDG(ds, dat, locked) {
           rx.style.cssText='background:none;border:none;cursor:pointer;color:var(--rd);font-size:11px;padding:0 0 0 2px;line-height:1';
           rx.textContent='×';
           rx.onclick=(function(sid){return function(){
+            if(!confirm('この担当枠とPHSの割り当てを削除しますか？')) return;
+            if(D.pages[ds].phsNums) delete D.pages[ds].phsNums[sid];
             var cfg=getDutyCfg(dat).filter(function(x){return x.id!==sid;});
             D.pages[ds].customDuties=cfg;
             var _an=D.pages[ds].duties&&D.pages[ds].duties[sid];
@@ -30247,7 +30506,7 @@ function buildDG(ds, dat, locked) {
           rstBtn2.className='btn btn-d btn-sm'; rstBtn2.type='button';
           rstBtn2.style.cssText='font-size:10px;padding:3px 6px;white-space:nowrap';
           rstBtn2.innerHTML=ico('arrow-back-up',12);  rstBtn2.title='テンプレートに戻す';
-          rstBtn2.onclick=function(){ D.pages[ds].customDuties=null; saveD(); renderPage(ds); };
+          rstBtn2.onclick=function(){ if(!confirm('担当枠をテンプレートに戻しますか？')) return; D.pages[ds].customDuties=null; saveD(); renderPage(ds); };
           tagRow.appendChild(rstBtn2);
         }
         if(duties.length>0){
@@ -30264,7 +30523,7 @@ function buildDG(ds, dat, locked) {
               var n=_duts[sid]; if(!n)return;
               plClearSpot(ds, n);
             });
-            D.pages[ds].customDuties=[]; D.pages[ds].duties={}; saveD(); renderPage(ds);
+            D.pages[ds].customDuties=[]; D.pages[ds].duties={}; D.pages[ds].phsNums={}; saveD(); renderPage(ds);
           };
           tagRow.appendChild(clrBtn2);
         }
@@ -30436,13 +30695,11 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
     html += '<select class="ds2'+(ef.name?' set':'')+'"'+(locked?' disabled':'')+' id="'+idPfx+'-name">'+opts+'</select>';
 
     if(showPhs){
-      var popts='<option value="">PHS番号 —</option>';
-      D.phs.forEach(function(p){ popts+='<option value="'+p+'"'+(p===ef.phs?' selected':'')+'>'+p+'</option>'; });
-      popts+='<option value="__free__"'+(ef.phs==='__free__'?' selected':'')+'>自由記述...</option>';
+      var popts=extraPhsOptions(dat,ef,idx);
       var isCustomP = ef.phs && ef.phs!=='__free__' && D.phs.indexOf(ef.phs)===-1;
       html += '<div class="pl2">'+ico('phone', 11)+' PHS番号</div>';
       html += '<select class="ps'+(ef.phs?' set':'')+'"'+((locked||phsLk)?' disabled':'')+' id="'+idPfx+'-phs">'+popts+'</select>';
-      html += '<input type="text" class="ds2" id="'+idPfx+'-phstxt" placeholder="PHS番号を入力..." value="'+(isCustomP?ef.phs:'')+'"'+((locked||phsLk)?' disabled':'')+' style="margin-top:4px;'+(isCustomP||ef.phs==='__free__'?'':'display:none')+'">';
+      html += '<input type="text" class="ds2" id="'+idPfx+'-phstxt" placeholder="PHS番号を入力..." value="'+(isCustomP?escH(ef.phs):'')+'"'+((locked||phsLk)?' disabled':'')+' style="margin-top:4px;'+(isCustomP||ef.phs==='__free__'?'':'display:none')+'">';
     }
 
     html += '<div class="pl2" style="margin-top:5px">'+ico('notes', 11)+' 備考</div>';
@@ -30463,11 +30720,37 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
 
         function saveEF(){ if(D.pages[ds].extra_free) saveD(); }
 
-        if(nameSel) nameSel.onchange=function(){ D.pages[ds].extra_free[idx2].name=this.value; this.classList.toggle('set',!!this.value); saveEF(); refreshPool(ds); };
+        if(nameSel) nameSel.onchange=function(){ var old=D.pages[ds].extra_free[idx2].name;
+          if (old && !this.value && !confirm('担当者を外しますか？')) {this.value=old;return;}
+          D.pages[ds].extra_free[idx2].name=this.value; this.classList.toggle('set',!!this.value); saveEF(); refreshPool(ds); };
         if(roleSel) roleSel.onchange=function(){ D.pages[ds].extra_free[idx2].role=this.value; if(roleFreeTxt) roleFreeTxt.style.display=this.value==='自由記述'?'':'none'; saveEF(); };
         if(roleFreeTxt) roleFreeTxt.oninput=function(){ D.pages[ds].extra_free[idx2].roleFreeText=this.value; clearTimeout(roleFreeTxt._t); roleFreeTxt._t=setTimeout(saveEF,600); };
-        if(phsSel) phsSel.onchange=function(){ var v=this.value; this.classList.toggle('set',!!v); if(phsTxt){ phsTxt.style.display=v==='__free__'?'':'none'; if(v!=='__free__') phsTxt.value=''; } D.pages[ds].extra_free[idx2].phs=v==='__free__'?'__free__':v; if(v!=='__free__') saveEF(); };
-        if(phsTxt) phsTxt.oninput=function(){ D.pages[ds].extra_free[idx2].phs=this.value; clearTimeout(phsTxt._t); phsTxt._t=setTimeout(saveEF,600); };
+        function setExtraPhs(v){
+          var pg=D.pages[ds], row=pg && pg.extra_free && pg.extra_free[idx2];
+          if (!row || !can('duty') || !can('phs')) return;
+          if (phsChangeOK(pg,row.phs,v,null,idx2)) {
+            if (FB_ON && fbDB && !_offlineMode && row.phs!==v) {
+              phsSel.disabled=phsTxt.disabled=true;
+              phsCommit(ds,null,idx2,row.phs,v).then(function(){
+                if (curDs===ds) markPageRenderPending();
+              });
+              return;
+            }
+            row.phs=v; saveEF();
+          }
+          pg.extra_free.forEach(function(item,i){
+            var sel=document.getElementById('ef-'+i+'-phs');
+            if (sel && item) sel.innerHTML=extraPhsOptions(pg,item,i);
+          });
+          phsSel.classList.toggle('set',!!row.phs);
+          phsTxt.style.display=phsSel.value==='__free__'?'':'none';
+          phsTxt.value=phsSel.value==='__free__' && row.phs!=='__free__'?row.phs:'';
+        }
+        if(phsSel) phsSel.onchange=function(){
+          if (this.value==='__free__') { phsTxt.style.display=''; phsTxt.focus(); }
+          else setExtraPhs(this.value);
+        };
+        if(phsTxt) phsTxt.onchange=function(){ setExtraPhs(this.value.trim()); };
         if(noteTxt) noteTxt.oninput=function(){ D.pages[ds].extra_free[idx2].note=this.value; clearTimeout(noteTxt._t); noteTxt._t=setTimeout(saveEF,600); };
         if(cbsWrap) cbsWrap.addEventListener('change',function(e){
           var cb=e.target; if(cb.type!=='checkbox') return;
@@ -30482,7 +30765,8 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
 }
 
 function removeExtraFree(ds, idx) {
-  if (!D.pages[ds].extra_free) return;
+  if (!can('duty') || !D.pages[ds].extra_free) return;
+  if (!confirm('この追加枠と入力内容を削除しますか？')) return;
   D.pages[ds].extra_free.splice(idx, 1);
   saveD();
   renderExtraFrees(ds, D.pages[ds], D.pages[ds].extra_free,
@@ -30907,13 +31191,13 @@ function buildOPS(ds,dat,locked) {
         /* 終了にした瞬間、入室時間がOC・空欄なら実際の時刻を聞く（後で入れるも可） */
         if(!locked) doneBtn.onclick=(function(i2){return function(){
           var was=!!items[i2].done, snapD=opsRowSnap(items[i2]);
-          opsToggleDone(items,i2); opsRowLog(ds, key, snapD, items[i2]); saveItems(); renderItems();
+          opsDoneRequest(this,items,i2,function(clear){ opsToggleDone(items,i2,clear); opsRowLog(ds, key, snapD, items[i2]); saveItems(); renderItems(); });
           if(!was && items[i2].done && withTime && opsItemTimeMissing(items[i2])) openTimeFix(i2);
         };})(idx);
 
         /* 削除ボタン */
         var delBtn=document.createElement('button'); delBtn.className='ops-item-del'; delBtn.textContent='×'; delBtn.title='この行を削除'; delBtn.type='button'; delBtn.disabled=!!locked;
-        if(!locked) delBtn.onclick=(function(i2){return function(){if(items.length<=1){items[0]={dept:'',cat:'',sel:'',txt:'',time:'',timeTxt:'',order:'',sup:[],_rid:opsNewRid()};}else{items.splice(i2,1);}saveItems();renderItems();};})(idx);
+        if(!locked) delBtn.onclick=(function(i2){return function(){if(!confirm('この症例を削除しますか？'))return;if(items.length<=1){items[0]={dept:'',cat:'',sel:'',txt:'',time:'',timeTxt:'',order:'',sup:[],_rid:opsNewRid()};}else{items.splice(i2,1);}saveItems();renderItems();};})(idx);
         itemWrap.appendChild(row);
         /* 終了・削除は終了時刻と同じ行にまとめる（buildItemMetaRows 側で組む）。
            ツリー版は🏷行が「急患・中止」になる（スコープはポップアップへ移した） */
@@ -31182,7 +31466,7 @@ function buildOPS(ds,dat,locked) {
         var doneBtn = document.createElement('button');
         doneBtn.type='button'; doneBtn.className='ops-done-btn'+(item.done?' on':'');
         doneBtn.textContent=item.done?'✅ 済':'終了'; doneBtn.title=item.done?'タップで業務終了を取り消す':'業務終了にする'; doneBtn.disabled=!!locked;
-        if(!locked) doneBtn.onclick=(function(i2){return function(){var snapD=opsRowSnap(items[i2]);opsToggleDone(items,i2);opsRowLog(ds, key, snapD, items[i2]);saveItems();renderItems();};})(idx);
+        if(!locked) doneBtn.onclick=(function(i2){return function(){var snapD=opsRowSnap(items[i2]);opsDoneRequest(this,items,i2,function(clear){ opsToggleDone(items,i2,clear);opsRowLog(ds, key, snapD, items[i2]);saveItems();renderItems(); });};})(idx);
 
         /* 削除ボタン */
         var delBtn = document.createElement('button');
@@ -31212,6 +31496,7 @@ function buildOPS(ds,dat,locked) {
               if (timeNowBtn2) timeNowBtn2.onclick = function(){ var now=opsRoundNowTime(); items[idx2].time = combineItemTime(now.h, now.m); saveItems(); renderItems(); };
             }
             delBtn2.onclick = function(){
+              if(!confirm('この症例を削除しますか？')) return;
               if(items.length<=1){ items[0]={sel:'',txt:'',time:'',timeTxt:'',order:'',sup:[],_rid:opsNewRid()}; }
               else { items.splice(idx2,1); }
               saveItems(); renderItems();
@@ -32790,6 +33075,7 @@ function unlinkStf(idx) {
   if (!isAdmin) return;
   var name = D.stf[idx];
   if (!name || !D.stfLinks) return;
+  if (!confirm('アカウントとの紐付けを解除しますか？')) return;
   delete D.stfLinks[name];
   saveD();
   renderStfList();
@@ -32874,6 +33160,7 @@ function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt,mvIn) {
   if(!locked && !onceDs){
     (function(ds,idx,div,cb){
       function toggle(){
+        if(cb.checked && !confirm('「'+task+'」の完了を取り消しますか？')) return;
         cb.checked=!cb.checked;
         if(!D.pages[ds][ckF])D.pages[ds][ckF]={};
         D.pages[ds][ckF][ckK]=cb.checked;
@@ -32882,6 +33169,7 @@ function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt,mvIn) {
         writeLog(cb.checked?ns.logDone:ns.logUndo, fmtJ(ds)+' '+task);
       }
       cb.onchange=function(){
+        if(!cb.checked && !confirm('「'+task+'」の完了を取り消しますか？')) { cb.checked=true; return; }
         if(!D.pages[ds][ckF])D.pages[ds][ckF]={};
         D.pages[ds][ckF][ckK]=cb.checked;
         div.classList.toggle('dn',cb.checked);
@@ -33826,6 +34114,7 @@ function taskCycleStatus(id) {
      一緒に書き換わり、保存失敗時に画面が元に戻らない。必ずコピーしてから変更する。 */
   var t = Object.assign({}, cur);
   var next = TASK_ST[(TASK_ST.indexOf(t.status||'todo') + 1) % 3];
+  if (cur.status==='done' && !confirm('完了を取り消しますか？')) return;
   t.status = next;
   t.doneAt = next === 'done' ? Date.now() : 0;
   t.updatedTs = Date.now();
@@ -33878,6 +34167,7 @@ function memoCycleStatus(id) {
   var cur = _memosData[id]; if (!cur) return;
   var m = Object.assign({}, cur); /* キャッシュを直接書き換えるとロールバックが効かない */
   var next = TASK_ST[(TASK_ST.indexOf(m.status||'todo') + 1) % 3];
+  if (cur.status==='done' && !confirm('完了を取り消しますか？')) return;
   m.status = next;
   m.doneAt = next === 'done' ? Date.now() : 0;
   m.updatedTs = Date.now();
@@ -34407,6 +34697,7 @@ function exportOcCsv() {
   sumDsList().forEach(function(ds){
     var pg = D.pages[ds];
     if (!pg||!pg.ocData||!pg.ocData.staff) return;
+    if (ocPerson && pg.ocData.staff !== ocPerson) return;
     var oc = pg.ocData, w = new Date(ds).getDay(), pt = ds.split('-');
     /* 対応時間は画面表示（renderOCSummary）と同じ式で出す。
        旧 oc.time はどこからも書き込まれないレガシー項目で、これだけを見ると列が常に空になる */
@@ -37312,6 +37603,7 @@ function brdChkToggle(id) {
   if (_brdChk == null) _brdChk = {};
   var p = _boardData[id]; if (!p) return;
   var on = brdUnchecked(Object.assign({ _id: id }, p));
+  if (!on && !confirm('掲示板の確認を取り消しますか？')) return;
   if (on) _brdChk[id] = Date.now(); else delete _brdChk[id];
   brdChkLsSave();
   renderBoard();
@@ -38645,8 +38937,9 @@ function mvSrCat(i, d) {
 }
 function rmSrCat(i) {
   if (!can('mst')) return;
-  var cats = srCatsForWrite(), c = cats[i]; if (!c) return;
+  var cats = srCats(), c = cats[i]; if (!c) return;
   if (!confirm('カテゴリ「' + c.n + '」を消しますか？（このカテゴリの請求・よく使う物品は「未分類」になります。消えません）')) return;
+  D.supReqCats=cats;
   cats.splice(i, 1);
   writeLog('物品請求のカテゴリ削除', c.n);
   srCatsSaved();
@@ -38839,6 +39132,7 @@ function srCancel(id) {
 function srUncancel(id) {
   if (srBlocked()) return;
   var r = srGet(id); if (!r || !srIsMine(r.reqUid)) return;
+  if (!confirm('取り消した請求を元に戻しますか？')) return;
   var rec = Object.assign({}, r); delete rec.id; delete rec.cxl;
   srSave(id, rec);
   writeLog('物品請求の取消をやめる', r.n);
@@ -39744,6 +40038,7 @@ function pinBoard(id, pin) {
 }
 
 function toggleBoardResolved(id, val) {
+  if (!val && !confirm('解決済みを取り消しますか？')) return;
   var p = _boardData[id]; if (!p) return;
   var isMine = currentUser && p.uid === currentUser.uid;
   if (!adminLike() && !isMine) return;
@@ -39967,6 +40262,31 @@ function autoAssignDuties(ds) {
 function closeAAModal() {
   var el = document.getElementById('modal-auto-assign'); if (el) el.classList.add('hd');
 }
+function phsAutoFill(dat,proposals){
+  var changed=false;
+  proposals.forEach(function(p){
+    var id=p.slot.id, v=SLOT_PHS_MAP[id];
+    if (!v || (dat.duties||{})[id]!==p.name || (dat.phsNums||{})[id] || phsUsed(dat,v,id)) return;
+    dat.phsNums=dat.phsNums||{}; dat.phsNums[id]=v; changed=true;
+  });
+  return changed;
+}
+function saveAutoWithPhs(days){
+  if (!FB_ON || !fbDB || _offlineMode) {
+    days.forEach(function(d){ if (D.pages[d.ds]) phsAutoFill(D.pages[d.ds],d.slots); });
+    saveD(); return;
+  }
+  var user=currentUser;
+  saveD(function(ok){
+    if (!ok || user!==currentUser) return;
+    days.forEach(function(d){
+      if (!d.slots.some(function(p){return !!SLOT_PHS_MAP[p.slot.id];})) return;
+      sharedEdit('/data/pages/'+d.ds,function(){return can('duty');},function(pg){
+        phsAutoFill(pg,d.slots); return pg;
+      });
+    });
+  });
+}
 function doAutoAssign() {
   var el = document.getElementById('modal-auto-assign');
   if (!el || !el._pending || !el._pending.proposals.length) { closeAAModal(); return; }
@@ -39976,12 +40296,10 @@ function doAutoAssign() {
   if (!dat.phsNums) dat.phsNums = {};
   proposals.forEach(function(p){
     dat.duties[p.slot.id] = p.name;
-    /* 対応するスロットにPHS内線番号を自動セット（未設定の場合のみ） */
-    if (SLOT_PHS_MAP[p.slot.id] && !dat.phsNums[p.slot.id]) dat.phsNums[p.slot.id] = SLOT_PHS_MAP[p.slot.id];
   });
   dat.autoAssigned = true;
+  saveAutoWithPhs([{ds:ds,slots:proposals}]);
   renderPage(ds);
-  saveD();
   closeAAModal();
   writeLog('自動割り当て', fmtJ(ds)+' '+proposals.map(function(p){ return p.slot.label+'→'+p.name; }).join(', '));
 }
@@ -40081,11 +40399,9 @@ function doApplyMonthAutoAssign(allProposals) {
     if (!dat.phsNums) dat.phsNums = {};
     day.slots.forEach(function(p){
       dat.duties[p.slot.id] = p.name; total++; dat.autoAssigned = true;
-      /* 対応するスロットにPHS内線番号を自動セット（未設定の場合のみ） */
-      if (SLOT_PHS_MAP[p.slot.id] && !dat.phsNums[p.slot.id]) dat.phsNums[p.slot.id] = SLOT_PHS_MAP[p.slot.id];
     });
   });
-  saveD();
+  saveAutoWithPhs(allProposals);
   renderCal();
   if (curDs && D.pages[curDs]) safeRenderPage();
   writeLog('月次自動割り当て', allProposals[0].ds.slice(0,7)+' '+total+'件');
