@@ -4980,7 +4980,7 @@ function fbInit() {
         _saveQueuedCallbacks.forEach(function(cb){ try { cb(false, 'ログアウト'); } catch(e){} }); _saveQueuedCallbacks = [];
         Object.keys(_savePageCallbacks).forEach(function(ds){ (_savePageCallbacks[ds]||[]).forEach(function(cb){ try { cb(false, 'ログアウト'); } catch(e){} }); });
         _savePageCallbacks = {}; _savePageQueue = {}; _savePageWriting = false; _hdTreatMailInFlight = {};
-        _memoSending = {}; _memoReplyMediaBuf = {}; _draftStore = {}; _memoCarryDay = '';
+        _memoPosting = null; _memoSending = {}; _memoReplyMediaBuf = {}; _draftStore = {}; _memoCarryDay = '';
         _fbEverConn = false; _fbConnected = false; /* 接続状態フラグをリセット */
         hideSyncOverlay(false); updateOfflineBanner(); /* 覆い・オフラインの帯を次の人に残さない */
         homeDragAbort(); _homePref = null; _brdChk = null; _brdChkLoading = false; _homeEdit = false; _homeHtml = ''; _homeFailToast = false; /* 次の人にトップの設定を残さない */
@@ -5160,11 +5160,7 @@ function fbInit() {
             });
             D.pages = d.pages ? Object.assign({}, d.pages) : {};
             Object.keys(keepPages).forEach(function(k){
-              var page = Object.assign({}, D.pages[k] || {});
-              Object.keys(keepPages[k]).forEach(function(f){
-                if (keepPages[k][f] === null) delete page[f]; else page[f] = keepPages[k][f];
-              });
-              D.pages[k] = page;
+              D.pages[k] = syncMergePage(D.pages[k], keepPages[k]);
             });
             D.stf   = d.stf   || DEF_STF.slice();
             D.phs   = d.phs   || DEF_PHS.slice();
@@ -12372,15 +12368,44 @@ var _saveQueued  = null;  /* 書き込み中に溜まった変更 {経路:値}�
    null にすると次の保存は全経路を送る（古いセッションの上書きを直すときに使う）。 */
 var _syncBase = null;
 var SYNC_META = { _appSeq:1, _savedAt:1, _sessionId:1, _lastWriter:1 };
-/* 連絡表は日付の下の欄まで分ける。チェックや症例の保存に古い申し送りを含めない。
-   Firebase が残さない空の返信スレッドは、未設定と同じ扱いにする。 */
+/* 連絡表の独立した項目だけを分けて送る。古い端末が別のチェック・症例・OC担当を
+   戻さないようにする。症例の行や機器の実施者と時刻は一つのまとまりを保つ。 */
 function syncPageFields(ds, page, map) {
-  Object.keys(page || {}).forEach(function(k){
-    var v = page[k];
-    if (v == null || (/^(memos|hdMemos|memoCarry|hdMemoCarry)$/.test(k) && !Object.keys(v).length)) return;
+  function add(path, v, depth) {
+    if (v == null) return; /* 数字キーを Firebase が配列で返したときの穴も除く */
+    if (typeof v === 'object') {
+      var keys = Object.keys(v);
+      if (!keys.length) return; /* 描画で作った空欄を送ると、他端末の新しい値を削除してしまう */
+      if (depth && keys.every(function(k){ return k && k.indexOf('/') === -1; })) {
+        keys.forEach(function(k){ add(path + '/' + k, v[k], depth - 1); });
+        return;
+      }
+    }
     var t = JSON.stringify(v);
-    if (t !== undefined) map['pages/' + ds + '/' + k] = t;
+    if (t !== undefined) map[path] = t;
+  }
+  Object.keys(page || {}).forEach(function(k){
+    var depth = /^(checks|hdChecks|wdMvChecks|hdWdMvChecks|ocData|ops)$/.test(k) ? 1 :
+      /^(dutyChecks|subChecks|devChecks)$/.test(k) ? 2 : 0;
+    add('pages/' + ds + '/' + k, page[k], depth);
   });
+}
+/* 受信した原本は比較基準に使う。保存待ちの経路のみ、親のコピーに重ねる。 */
+function syncMergePage(received, patch) {
+  var page = Object.assign({}, received || {});
+  Object.keys(patch).forEach(function(path){
+    var parts = path.split('/'), target = page;
+    for (var i = 0; i < parts.length - 1; i++) {
+      var k = parts[i];
+      if (k === '__proto__') return;
+      target[k] = Object.assign({}, target[k] || {});
+      target = target[k];
+    }
+    var key = parts[parts.length - 1];
+    if (key === '__proto__') return;
+    if (patch[path] === null) delete target[key]; else target[key] = patch[path];
+  });
+  return page;
 }
 /* 1日分の更新と、受信時に保存待ちの欄だけを戻す処理で共用。 */
 function syncPagePatch(ds, page) {
@@ -12792,7 +12817,7 @@ function saveDPaths(paths) {
 
 /* 未保存変更がある状態でタブを閉じようとしたとき警告 */
 window.addEventListener('beforeunload', function(e) {
-  if (_savePending || _saveWriting || _savePageWriting || Object.keys(_savePageQueue).length || Object.keys(_memoSending).length) { e.preventDefault(); e.returnValue = ''; }
+  if (_savePending || _saveWriting || _savePageWriting || Object.keys(_savePageQueue).length || _memoPosting || Object.keys(_memoSending).length) { e.preventDefault(); e.returnValue = ''; }
 });
 
 /* ===== LOCK ===== */
@@ -27913,6 +27938,7 @@ function bindMemoInput(ds){
   var btn = document.getElementById('memo-send-btn');
   var ta  = document.getElementById('memo-new');
   if(btn) btn.onclick = function(){ postMemo(ds); };
+  if(btn && _memoPosting) { btn.disabled=true; btn.textContent='送信中...'; }
   if(ta)  ta.addEventListener('keydown', function(e){
     if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); postMemo(ds); }
     /* メンション候補ナビゲーション */
@@ -29701,7 +29727,13 @@ function postMemo(ds) {
   _doPostMemo(ds);
 }
 
+var _memoPosting = null;
 function _doPostMemo(ds) {
+  if (_memoPosting || !can('memo')) return;
+  if (FB_ON && fbDB && !_offlineMode && (!_fbDataLoaded || _staleApp || !_fbConnected)) {
+    toast('同期を確認できません。入力を残しています。接続後に再送してください','warn');
+    return;
+  }
   var ta = document.getElementById('memo-new');
   if (!ta) return;
   var text = ta.value.trim();
@@ -29711,8 +29743,6 @@ function _doPostMemo(ds) {
     if (!can('pg')) { toast('🔒 このページはまだ作成されていません。管理者に連絡してください。', 'warn'); return; }
     D.pages[ds] = {duties:{},phsNums:{},checks:{},memo:'',memos:[],ops:{},ocData:{}};
   }
-  ensureMemos(D.pages[ds]);
-
   var sendBtn = document.getElementById('memo-send-btn');
   if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '送信中...'; }
 
@@ -29729,9 +29759,11 @@ function _doPostMemo(ds) {
   var cyEl = document.getElementById('memo-carry');
   if (cyEl && cyEl.checked) entry.carry = true;
 
+  var job = _memoPosting = { ds:ds, user:currentUser, mk:memoKey(), draft:mainDraftKey(ds),
+    entry:entry, buf:buf, local:_offlineMode || !FB_ON || !fbDB };
   if (!buf.length) {
     /* メディアなし → 即保存 */
-    _finishPostMemo(ds, entry, text, sendBtn);
+    _finishPostMemo(job);
     return;
   }
 
@@ -29743,7 +29775,7 @@ function _doPostMemo(ds) {
       if (!url && !fallback) {
         /* Storage未接続かつ300KB超でbase64フォールバックも不可 → このメディアはスキップ */
         pending--;
-        if (pending === 0) _finishPostMemo(ds, entry, text, sendBtn);
+        if (pending === 0) _finishPostMemo(job);
         return;
       }
       entry.media.push({
@@ -29755,24 +29787,65 @@ function _doPostMemo(ds) {
         data:        url ? null : fallback /* base64フォールバック時 */
       });
       pending--;
-      if (pending === 0) _finishPostMemo(ds, entry, text, sendBtn);
+      if (pending === 0) _finishPostMemo(job);
     });
   });
 }
 
-function _finishPostMemo(ds, entry, text, sendBtn) {
-  ensureMemos(D.pages[ds]).push(entry);
-  saveDPage(ds);
+/* 送信開始時の日付・CE/HDに固定し、他端末の投稿・返信が増えていたら最新の一覧に追記する。 */
+function _finishPostMemo(job) {
+  function active() {
+    return _memoPosting === job && currentUser === job.user && can('memo') && D.pages[job.ds];
+  }
+  function failed(){ memoPostResult(job,false); }
+  if (!active() || (!job.entry.text && !job.entry.media.length)) { failed(); return; }
+  if (job.local) {
+    var page = D.pages[job.ds];
+    page[job.mk] = normArr(page[job.mk]).concat([job.entry]);
+    saveDPage(job.ds,function(ok){
+      if (!ok) page[job.mk] = page[job.mk].filter(function(m){ return m !== job.entry; });
+      memoPostResult(job,ok);
+    });
+    return;
+  }
+  if (!fbDB || !_fbConnected || _offlineMode) { failed(); return; }
+  try {
+    fbDB.ref('/data/pages/' + job.ds + '/' + job.mk).transaction(function(raw){
+      if (!active() || !_fbDataLoaded || _staleApp || _offlineMode) return;
+      var list = normArr(raw);
+      if (list.some(function(m){ return m && memoKeyOf(m) === memoKeyOf(job.entry); })) return;
+      return list.concat([job.entry]);
+    },undefined,false).then(function(result){ memoPostResult(job,result.committed); },failed);
+  } catch(e) { failed(); }
+}
+function memoPostResult(job,ok) {
+  if (_memoPosting !== job) return;
+  _memoPosting = null;
+  if (currentUser !== job.user) return;
+  var sendBtn = document.getElementById('memo-send-btn');
+  if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '送信'; }
+  if (!ok) {
+    toast('申し送りを保存できませんでした。入力を残しています。接続を確認して再送してください','warn',8000);
+    return;
+  }
+  var ds=job.ds, entry=job.entry, text=entry.text, draft=_draftStore[job.draft];
+  memoCacheConfirmed();
   writeLog('申し送り投稿', fmtJ(ds) + ' 「' + (text||'[画像/動画]').slice(0,30) + (text.length>30?'...':'') + '」');
   usageAct('memo_post');
-  var ta = document.getElementById('memo-new');
-  if (ta) ta.value = '';
-  var cy = document.getElementById('memo-carry'); if (cy) cy.checked = false; /* 繰り越しは既定OFFに戻す */
-  _memoMediaBuf = [];
+  if (draft && (draft.vals['memo-new'] || '').trim() === text) {
+    delete draft.vals['memo-new']; delete draft.checks['memo-carry'];
+  }
+  _memoMediaBuf = _memoMediaBuf.filter(function(m){ return job.buf.indexOf(m) === -1; });
   renderMemoMediaPreview();
-  if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '送信'; }
-  renderMemos(ds, D.pages[ds], !can('memo'));
-  updateCloseBar(ds);
+  if (curDs === ds && mainDraftKey(ds) === job.draft && D.pages[ds]) {
+    var ta = document.getElementById('memo-new');
+    if (ta && ta.value.trim() === text) {
+      ta.value = '';
+      var cy = document.getElementById('memo-carry'); if (cy) cy.checked = false;
+    }
+    renderMemos(ds, D.pages[ds], !can('memo'));
+    updateCloseBar(ds);
+  }
   /* @メンション通知 */
   var mentioned = extractMentions(text, entry.name);
   if (mentioned.length) {
