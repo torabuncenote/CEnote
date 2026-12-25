@@ -1385,16 +1385,16 @@ function kbAiErrMsg(e) {
    職員・医師・メーカーの名前は先に伏せ字になっているので、残る氏名の赤は患者の名前の疑いがある
    （2026-12-06 本番777件で数えると、止まるのは5件だけ） */
 function kbPhiBad(text) {
-  if (typeof detectPHI !== 'function') return false;
-  var res = detectPHI(text || '');
+  if (typeof detectPHIStrict !== 'function') return false;
+  var res = detectPHIStrict(text || '');
   return (res.red || []).length > 0;
 }
 /* 質問を外へ送ってよいか。伏せ字の後の質問で見て、赤が1つでもあれば（氏名も含む）送らない。
    職員・医師の名前は先に伏せ字になるので、残る赤は患者情報の疑いがある */
 function kbPhiQ(q) {
-  if (typeof detectPHI !== 'function') return false;
+  if (typeof detectPHIStrict !== 'function') return false;
   if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
-  var res = detectPHI(kbMask(KB.ctx, q));
+  var res = detectPHIStrict(kbMask(KB.ctx, q));
   return (res.red || []).length > 0;
 }
 function kbAsk(q) {
