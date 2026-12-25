@@ -12,7 +12,7 @@
 //   width / height   画面の大きさ（既定 390×844＝スマホ）
 //   look / theme     見た目（std・glass・cafe・gauge）と明暗（light・dark）。既定は今まで・ライト
 //   setup   撮る前に画面で動かす文（await が使える）。架空の連絡表を作る・画面を開くなど
-//   marks   目印 [{sel:'CSSセレクタ', n?:番号, pad?:余白px}]。押す場所を赤い枠で囲み、番号の札を付ける
+//   marks   目印 [{sel:'CSSセレクタ', n?:番号, pad?:余白px, left?:true（番号を左上に出す。右の文字に重なるとき）}]。押す場所を赤い枠で囲み、番号の札を付ける
 //   clip    切り取る範囲 {sel:'CSSセレクタ', pad?:px} か {x,y,w,h}。無ければ画面全体
 //   wait    setup の後に待つ ms（既定 1500）
 //
@@ -73,7 +73,7 @@ try {
         if (m.n != null) {
           var t = document.createElement('div');
           t.textContent = m.n;
-          t.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;min-width:24px;height:24px;border-radius:12px;background:#E8392B;color:#fff;font:700 14px/24px sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.25);left:' + (b.right + p - 14) + 'px;top:' + (b.top - p - 12) + 'px';
+          t.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;min-width:24px;height:24px;border-radius:12px;background:#E8392B;color:#fff;font:700 14px/24px sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.25);left:' + (m.left ? b.left - p - 12 : b.right + p - 14) + 'px;top:' + (b.top - p - 12) + 'px';
           document.body.appendChild(t);
         }
       });

@@ -125,7 +125,7 @@ Object.assign(ctx,{
   window:{Notification:{}},Notification:{requestPermission:async()=>{permissions++;return 'granted';}},
   Response,setTimeout:()=>{},navigator:{serviceWorker:{ready:Promise.resolve({})}}
 });
-await ctx.pushSave({...p},true);
+await ctx.pushSave({...p},true,{},true);
 assert.equal(permissions,1);assert.equal(writes[0]['pushDevices/u/device'],'test');
 await ctx.pushSave({...p,mode:'off'},true);
 assert.equal(permissions,1);assert.equal(writes[1]['pushDevices/u'],null);
@@ -187,7 +187,9 @@ assert.equal(signouts,1);assert.equal(unregistrations,0);assert(ctx.pushKept());
 await ctx.pushCheckOwner('u');assert(ctx.pushPersonal());assert(!ctx.pushKept());
 await ctx.pushLogout();
 assert.equal(unregistrations,1);assert(!ctx.pushDevice());
-await ctx.pushSave({...p},true,{},false);
+// 共有端末では登録できない（何も書かない）。以前に共有として登録した端末は、自動ログアウトで外れる
+{const n=writes.length;await assert.rejects(ctx.pushSave({...p},true,{},false),e=>/共有PC/.test(e.userMessage));assert.equal(writes.length,n);assert(!ctx.pushDevice());}
+await ctx.pushSave({...p},true,{},true);store.delete('ce2_push_personal');
 await ctx.pushLogout(true);assert.equal(unregistrations,2);assert(!ctx.pushDevice());
 await ctx.pushSave({...p},true,{},true);
 await ctx.pushLogout(true);await ctx.pushCheckOwner('other');assert(!ctx.pushDevice());
