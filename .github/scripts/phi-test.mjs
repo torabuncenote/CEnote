@@ -71,7 +71,15 @@ ID:5678 除水量に注意
 高橋部長から依頼のあった資料
 橋本さんが休みなので藤井さんと交代します
 師長さんから機器の使い方の質問あり
-担当者様より、プログラマの更新連絡`.split('\n');
+担当者様より、プログラマの更新連絡
+佐藤健一技士が穿刺を担当
+石川県の透析施設へ見学
+高田製薬の穿刺針
+福田工業の透析装置
+患者の大野市からの転院
+石田担当で穿刺
+前田準備、入室は9時
+松本内科から透析の紹介`.split('\n');
 const YELLOW = `田中さんが血圧低下で中止
 田中さん
 血圧低下で中止|2
@@ -88,6 +96,10 @@ const YELLOW = `田中さんが血圧低下で中止
 Pt高橋、シャント音弱い
 西村さんPCI後、止血確認
 512号室へ人工呼吸器を搬入
+松田蒼空 血圧低下
+上野凪さん、穿刺困難
+患者の石田凪咲が転倒
+山田太郎 技士確認
 カルテ番号 5678`.split('\n').reduce((r, s) => { if (s.endsWith('|2')) r.push(r.pop() + '\n' + s.slice(0, -2)); else r.push(s); return r; }, []);
 const RED = `原太郎さんの透析
 患者は原田花子
@@ -115,7 +127,15 @@ const RED = `原太郎さんの透析
 S30.5.3 の患者
 1955年5月3日生
 大久保 正 ドライウェイト変更
-松田一夫 K値6.8`.split('\n');
+松田一夫 K値6.8
+患者 山田太郎 CE立ち会い
+患者名 松田蒼空
+患者：石田凪咲
+患者管理番号 12345678
+患者受付番号 12345678
+受付番号 12345678
+カルテ製造番号 12345678
+患者 20261201`.split('\n');
 const lv = r => r.red.length ? 'red' : r.yellow.length ? 'yellow' : 'none';
 const bad = [];
 for (const [list, exp] of [[NONE, 'none'], [YELLOW, 'yellow'], [RED, 'red']]) for (const t of list) {
@@ -131,9 +151,17 @@ assert.ok(ex.includes('<mark class="phi-hit r">佐藤太郎</mark>') && !ex.incl
 const longT = 'あ'.repeat(200) + '田中様 穿刺困難' + 'い'.repeat(200), le = ctx.phiExcerptHTML(ctx.detectPHI(longT));
 assert.ok(le.includes('田中様</mark>') && le.length < 250, '長い文は前後だけ');
 /* 説明（操作ログに残る）に名前・番号を入れない */
-for (const t of [...YELLOW, ...RED]) { const r = ctx.detectPHI(t); assert.ok(!/佐藤|田中|花子|12345678|445566/.test([...r.red, ...r.yellow].join())); }
+for (const t of [...YELLOW, ...RED]) { const r = ctx.detectPHI(t); assert.ok(!/佐藤|田中|花子|蒼空|12345678|445566/.test([...r.red, ...r.yellow].join())); }
 /* AIへ送る前の確認は、以前止めていた文を今も止める＋新しい赤も止める */
 for (const t of ['高田製薬の件', '304号室の方', '心不全のカンファ', '20261201', 'カルテ番号 5678', ...RED]) assert.ok(ctx.detectPHIStrict(t).red.length, 'AI側が緩んでいる：' + t);
 const kb = fs.readFileSync(path.join(root, 'kb.js'), 'utf8');
-assert.ok(!/detectPHI\b/.test(kb), 'kb.js（AIへ送る側）は detectPHIStrict を使うこと');
+/* kb.js：detectPHIStrict が無ければ以前の detectPHI、どちらも無い・壊れているときは「送らない」 */
+const ki = kb.indexOf('function kbPhiRed('), kf = kb.slice(ki, kb.indexOf('\n}', ki) + 2);
+const gate = env => { const c = vm.createContext(env); vm.runInContext(kf, c); return c.kbPhiRed('文'); };
+const R = { red: ['x'] }, N = { red: [] };
+assert.equal(gate({}), true, '判定が無いのに送ってしまう');
+assert.equal(gate({ detectPHI: () => R }), true); assert.equal(gate({ detectPHI: () => N }), false);
+assert.equal(gate({ detectPHIStrict: () => R, detectPHI: () => N }), true, 'AI側が緩い判定を使っている');
+assert.equal(gate({ detectPHIStrict: () => { throw new Error('x'); } }), true);
+assert.ok(!/detectPHI(?:Strict)?\(/.test(kb), 'kb.js の判定は kbPhiRed だけを通すこと');
 console.log(`OK 警告なし${NONE.length}・確認${YELLOW.length}・止める${RED.length}件`);

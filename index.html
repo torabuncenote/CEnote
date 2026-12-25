@@ -29287,7 +29287,11 @@ var PHI_DISEASE = /糖尿病|高血圧|心不全|心房細動|狭心症|心筋�
 /* 職員と同じ姓のとき（「中村さん、穿刺お願いします」は職員への依頼）は、患者さんの状態を表す言葉だけを手がかりにする */
 var PHI_STATE = /血圧(?!計|測)|低血糖|血糖値|除水|ドライウェイト|DW|シャント(?:閉塞|音|不全|トラブル)|穿刺困難|自己抜針|抜針事故|転倒|嘔吐|出血|週\s*[1-7]\s*回|透析(?:中止|拒否|条件)/;
 var PHI_VENDOR = /メーカー|業者|営業|代理店|来院|来訪|来られ|立会|立ち会|デモ|納品|修理|勉強会|研修|学会|セミナー|講演|委員会/;
-var PHI_JOB_AFTER = /^[ 　]*(?:先生|医師|Dr|ドクター|技士|看護師|師長|主任|係長|課長|部長|教授|院長|薬剤師|技師|Ns|CE)/;
+/* 名前のすぐ後ろ（空白なし）に付く職名。空白をはさんだ職名（「山田太郎 技士確認」）は名前に付いたものと限らないので、フルネームのときは確認を出す */
+var PHI_JOB = '(?:先生|医師|Dr(?![A-Za-z])|ドクター|技士|看護師|師長|主任|係長|課長|部長|教授|院長|薬剤師|技師|Ns(?![A-Za-z])|CE(?![A-Za-z]))';
+var PHI_JOB_AFTER = new RegExp('^' + PHI_JOB), PHI_JOB_SPACED = new RegExp('^[ 　]+' + PHI_JOB);
+/* 姓のあとに続いても名ではない漢字（地名・会社・業務の言葉）。名の一覧に無い名を拾うときに除く */
+var PHI_NOT_GIVEN = /(?:[県市町村区郡駅式型製社店部科課室院校橋川山島町線寺]|製薬|電機|電気|工業|商事|商会|医療|薬品|化学|大学|内科|外科|地区|方面|担当|対応|確認|交代|交換|報告|連絡|依頼|指示|実施|記録|記載|作成|訪問|立会|不在|欠勤|出勤|当番|日勤|準夜|夜勤|宿直|早退|休暇|年休|本人|以外|経由|宛|側|分|用|他|等|様|氏|殿|君)$/;
 
 /* 登録済みの人の名前（職員・メーカー担当者・勤務表とその日の名簿の人＝ヘルプを含む） */
 function phiKnownNames() {
@@ -29319,6 +29323,12 @@ function phiMaskKnown(text, names) {
   });
   return text;
 }
+/* 名にはならない、よく使う業務の言葉か（姓のあとに続いた漢字の判定用） */
+var PHI_COMMON = {};
+('手術 看護 処置 業務 予定 検査 装着 件数 術式 種別 備考 管理 点検 入力 更新 設定 変更 削除 追加 保存 送信 受信 準備 清潔 滅菌 消毒 洗浄 補充 調整 修正 承認 許可 禁止 機材 装置 設備 機器 配置 搬送 呼吸 循環 観察 測定 採血 注射 輸血 ' +
+ '病棟 外来 部署 診療 職員 新人 研修 会議 委員 勉強 朝礼 合同 全体 定例 臨時 緊急 通常 定期 待機 巡視 在庫 発注 納品 貸出 返却 修理 故障 保守 校正 回収 開催 参加 出席 欠席 中止 延期 材料 本院 分院 本日 昨日 明日 今日 今朝 午前 午後 ' +
+ '曜日 時間 可能 場合 一緒 次第 回診 移行 酸素 療法 造影 面談 見学 施設 回答 調査 窓口 機械 営業 症例 運転 遅出 早出 転院 使用 原因 不明 注意 経過 様子 状態 状況 問題 対策 説明 来院 来訪 初回 次回 前回 終了 開始 完了 至急 再検 両名 二人 三人 番 前 後 中 内 外 上 下 時 日 月 年 件 台 名 番目').split(' ').forEach(function(w){ PHI_COMMON[w] = true; });
+function phiCommonWord(w) { return !!PHI_COMMON[w] || !!PHI_COMMON[w.slice(0, 2)] && w.length > 2; }
 /* t の i から名（下の名前）が始まるなら、その長さを返す。spaced＝姓との間に空白がある */
 function phiGivenLen(t, i, spaced) {
   var rest = t.slice(i, i + 6), m, j;
@@ -29365,14 +29375,22 @@ function detectPHI(text) {
     var e = i + sn.length, sp = /^[ 　・]{0,2}/.exec(n.slice(e, e + 2))[0].length;
     var gl = phiGivenLen(n, e + sp, sp > 0);
     if (gl) {
-      if (!PHI_JOB_AFTER.test(n.slice(e + sp + gl, e + sp + gl + 6))) add('red', 'フルネーム（氏名）と思われる文字', i, e + sp + gl);
+      var aft = n.slice(e + sp + gl, e + sp + gl + 7);
+      if (!afterPt && PHI_JOB_SPACED.test(aft)) add('yellow', 'フルネーム（氏名）と思われる文字', i, e + sp + gl);
+      else if (afterPt || !PHI_JOB_AFTER.test(aft)) add('red', 'フルネーム（氏名）と思われる文字', i, e + sp + gl);
       i = e + sp + gl - 1; continue;
     }
     var tail = n.slice(e, e + 5), isStaff = staff.some(function(x){ return x.indexOf(sn) === 0; });
     var hon = /^[ 　]*(様(?!子|式|々|相|態)|殿|氏(?!名))/.exec(tail), san = /^[ 　]*(?:さん|くん|ちゃん)/.exec(tail);
     if (hon) { add('yellow', '氏名＋「様」と思われる文字', i, e + hon[0].length); i = e; continue; }
     if (san) { if (aboutPatient(i, e, isStaff)) add('yellow', '氏名＋「さん」と診療の言葉', i, e + san[0].length); i = e; continue; }
-    if (afterPt && !isStaff && !(n.charAt(e) && K.test(n.charAt(e))) && !PHI_JOB_AFTER.test(tail) && !/^[A-Z](?![A-Za-z])/.test(tail)) { add('yellow', '「患者」のあとの氏名と思われる文字', i, e); i = e - 1; }
+    /* 一覧に無い名（姓＋漢字1〜3文字で切れている）。「患者：」「患者名」の直後なら止め、患者さんのことを書いていそうなら確認 */
+    var un = sn.length > 1 || afterPt ? /^[ 　]?([々一-鿿]{1,3})(?=[ 　\n。、,.，．・（(「」)）:：\/]|さん|くん|ちゃん|[はがのをに]|$)/.exec(n.slice(e, e + 7)) : null;
+    if (un && !PHI_NOT_GIVEN.test(un[1]) && !PHI_JOB_AFTER.test(un[1]) && !PHI_CLIN.test(un[1]) && !PHI_DISEASE.test(un[1]) && !phiCommonWord(un[1])) {
+      if (/(?:患者(?:名|氏名)?[ 　]*[:：]|患者(?:氏)?名|(?:Pt|pt|PT)[ 　]*[:：])[ 　]*$/.test(before)) { add('red', 'フルネーム（氏名）と思われる文字', i, e + un[0].length); i = e + un[0].length - 1; continue; }
+      if (afterPt || aboutPatient(i, e + un[0].length, isStaff)) { add('yellow', '氏名と思われる文字と診療の言葉', i, e + un[0].length); i = e + un[0].length - 1; continue; }
+    }
+    if (afterPt && !isStaff && !(n.charAt(e) && K.test(n.charAt(e))) && !PHI_JOB_AFTER.test(tail.replace(/^[ 　]+/, '')) && !/^[A-Z](?![A-Za-z])/.test(tail)) { add('yellow', '「患者」のあとの氏名と思われる文字', i, e); i = e - 1; }
   }
   /* 一覧に無い姓・カタカナの名前は、敬称が付いているときだけ見る */
   var covered = function(s, e){ return res.hits.some(function(h){ return s < h.e && h.s < e; }); };
@@ -29402,8 +29420,9 @@ function detectPHI(text) {
   while ((m = re.exec(t))) {
     if (m[0].length !== 8 || covered(m.index, m.index + 8)) continue;
     var pre = t.slice(Math.max(0, m.index - 14), m.index).split('\n').pop();
-    var isId = /(?:^|[^A-Za-z])ID\s*[:：#]?\s*$/i.test(pre);
-    if (/(?:管理|請求書?|伝票|製造|注文|発注|受付|見積|契約|資産|機器|部品)\s*(?:番号|No|ID)?[.．:：#\s]*(?:ID|No)?[.．:：#\s]*$|(?:シリアル|型番|ロット|LOT|S\/N|SN|JAN|REF)[^0-9]{0,6}$/i.test(pre)) continue; /* 機器・書類の番号 */
+    var isPt = /患者|診察|受診|カルテ|(?:^|[^A-Za-z])Pt/i.test(pre); /* 患者さんの番号と分かる書き方なら、下の「機器・書類の番号」「日付」の例外を使わない */
+    var isId = isPt || /(?:^|[^A-Za-z])ID\s*[:：#]?\s*$/i.test(pre);
+    if (!isPt && /(?:管理|請求書?|伝票|製造|注文|発注|見積|契約|資産|機器|部品)\s*(?:番号|No|ID)?[.．:：#\s]*(?:ID|No)?[.．:：#\s]*$|(?:シリアル|型番|ロット|LOT|S\/N|SN|JAN|REF)[^0-9]{0,6}$/i.test(pre)) continue; /* 機器・書類の番号 */
     if (!isId && /[A-Za-z]$/.test(pre) && !/(?:^|[^A-Za-z])(?:No|Pt)$/i.test(pre)) continue; /* AB12345678 のような型番 */
     if (!isId && /^20[2-3][0-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])$/.test(m[0])) continue; /* 20261225 のような日付 */
     add('red', '8桁の患者ID', m.index, m.index + 8);
