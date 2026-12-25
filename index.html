@@ -5147,6 +5147,7 @@ function fbInit() {
               return; /* Dを空オブジェクトで上書きしない */
             }
             /* 開いている連絡表の中身が変わったか（入力中で描き直しを見送ったとき、後で描き直すかの判定に使う） */
+            var prevOc = curTab === 'sum' && _curSumTab === 'oc' ? ocVisibleRecords() : null;
             var prevRanges = curDs ? pageSig(evtRangesOn(curDs)) : '';
             var prevPageSig = (curDs && D.pages && D.pages[curDs]) ? pageSig(D.pages[curDs]) : null;
             /* saveDPage の待ち行列にある（まだ送っていない）ページは変更欄だけを残す。受信した d には
@@ -5327,6 +5328,7 @@ function fbInit() {
                  （自分の保存のエコーは中身が同じなので何もしない） */
               else if (pageSig(D.pages[curDs]) !== prevPageSig || pageSig(evtRangesOn(curDs)) !== prevRanges) markPageRenderPending();
             }
+            if (prevOc !== null && prevOc !== ocVisibleRecords()) renderOCSummary(true);
             refreshLendIfOpen(); /* 掲示板の貸出返却の台帳を開いていれば、他の人の記録も反映する */
             refreshSupReqIfOpen(); /* 物品請求を開いていれば、他の人の請求・発注・受取も反映する */
             if (typeof kbOnData === 'function') kbOnData(); /* ナレッジ：次に探すときに作り直す（kb.js を読み込んだ後だけ） */
@@ -10824,9 +10826,20 @@ function ocPersonTable(rows) {
   });
   return html+'</tbody></table></div>';
 }
-function renderOCSummary() {
-  var el = document.getElementById('oc-sum-body');
-  if (!el) return;
+/* 期間内のOCだけを比較。入力途中の日付は表の再描画から切り離す。 */
+function ocVisibleRecords() {
+  return JSON.stringify(sumDsList().filter(function(ds){
+    var oc = D.pages[ds] && D.pages[ds].ocData;
+    return oc && oc.staff;
+  }).map(function(ds){ return [ds, D.pages[ds].ocData]; }));
+}
+function renderOCSummary(live) {
+  var body = document.getElementById('oc-sum-body');
+  if (!body) return;
+  if (live !== true || !body.querySelector('#oc-results')) {
+    body.innerHTML = sumCtlHTML('oc') + '<div id="oc-results"></div>';
+  }
+  var el = body.querySelector('#oc-results');
   var rng = sumRange();
   var rows = [];
   sumDsList().forEach(function(ds){
@@ -10834,7 +10847,7 @@ function renderOCSummary() {
     if (!pg || !pg.ocData || !pg.ocData.staff) return;
     rows.push({ds:ds, pg:pg});
   });
-  var h = sumCtlHTML('oc') + (rows.length || ocPerson ? ocPersonTable(rows) : '');
+  var h = rows.length || ocPerson ? ocPersonTable(rows) : '';
   if (ocPerson) rows = rows.filter(function(r){ return r.pg.ocData.staff === ocPerson; });
   if (!rows.length) {
     el.innerHTML = h + '<div class="pool-empty" style="padding:20px 0">'+escH(rng.label)+'にOC担当の記録がありません</div>';
