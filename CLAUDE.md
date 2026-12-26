@@ -90,6 +90,7 @@ var D = {
   eduProgress: {},  // 教育到達度 { 氏名: { 項目key: {lv,by,ts,hist[],goalFy?} } }。詳細は下記「実績・教育到達度」節
   eduCfg: { ceEdu:false }, // オペ・カテ症例行に教育者欄を出すか（既定OFF）
   eduItems: { ward:[], device:[], hd:[] }, // 教育到達度6分類のうち病棟外回り/機器管理/透析の細目マスタ（新設・空スタート）
+  shiftImpCfg: {},  // 勤務表の取り込みの区分けライン {helpAfter:職員の一番下の人}（一番上から全員ヘルプの表だけ {helpFrom:一番上の人}）。「Shift Import」節
   hdShiftTimes: {}, // HD遅出の勤務時間 { '遅1':{s:'11:00',e:'19:45'}, … }。読み出しは hdShiftTime(code)（無ければ HD_SHIFT_TIME_DEF）
   evtRanges: [],    // 期間イベント [{id, n, from, to, kind?:'hd', skip?:{日付:true}, by, ts}]。1日ずつの events / D.evts とは別に持ち、表示のときだけ合わせる（evtRangesOn(ds)）
   hnEduItems: [],   // 本院ヘルプへの分院ルールの説明項目 [{id:'he_…', t:'項目'}]（教育担当・管理者が編集）
@@ -736,7 +737,7 @@ dat.placement = {
 - **担当枠への書き込みも必ず `plMove` を通す**（`poolAssign` のタップ割り当て、担当カードのポップアップ（`dutyAssign`）・ドロップを含む）。`dat.duties` へ直接書くと台帳側の `spot` が古い値のまま残り、`plSpot` は duties を優先するので画面は正しく見えるのに台帳だけ食い違う。`plDerive` も担当枠・フリー枠に居る人の `spot` を空に正規化する。
 - **書き込みは必ず `plMove(ds, name, spec)` を通す。** `spec` は `{kind:'duty',slot}` / `{kind:'free'}` / `{kind:'pool'}` / `{kind:'surplus',side}` / `{kind:'zone',zone,side}` / `{kind:'hdrole',role}`。冒頭で `plClearSpot()` を呼び、担当枠・フリー枠・台帳のすべてから外してから入れるので、**1人が2か所に居る状態は原理的に作れない**。担当カードのポップアップ（`dutyAssign`）・担当カードへのドロップ・配置盤のドラッグ・タップ割り当ての4経路すべてがここを通る（クリアだけは `dutyAssign` が枠を空にして台帳から外す）。
 - **担当枠（`dat.duties`）とフリー枠（`dat.extra_free`）だけは従来どおりそこが正本**。担当表・公平性・マイ担当・CSVがすべて `dat.duties` を読んでいるため。`plSpot()` が duties/extra_free を先に見て「いま担当枠にいる」と答えるので、台帳と二重管理にはならない。**`placement.people[name].spot` に担当枠IDを入れてはいけない**（正本が2つになる）。
-- **ヘルプ（他部署からの応援）は `base:'help'`。** 勤務表の下部にある「サポート」欄は**2行1組**——見出し行（col2 が `SUPPORT_ROW_RE` に一致）の日付セルに**名前**、そのすぐ下の行の同じ日付セルに**役割**（HDのコード）が入る（スタッフ行が「職員番号行→氏名行」の2行組なのと同じ）。実データではこの組が2つ並ぶ。`parseShiftSheet` がこれを読み `D.shift[ym][名前][日]={shift:役割, help:true}` として取り込み、`getShiftForDay().help` → `plDerive` の順で名簿に載る（役割があればHD側のその持ち場、無ければCEの未割当）。役割は `plHdRole()` を通すので「休」等は役割にならない。**`getShiftForDay` ではヘルプを CE/OC/HD のどの枠にも入れないこと** — HDの役割コードを持つので、素通しすると通常のHD勤務者として二重に数えられ、HD担当表にも分院スタッフとして並ぶ。**`D.stf` には登録しない**（分院のスタッフではないため）。1セル複数名は「、・,／改行」で区切り、**空白では割らない**（「田中 太郎」を2人に割ってしまう）。手入力は配置盤の「＋追加」モーダル下部の欄（`addHelpStaffFromModal`）から——名前と一緒にHDの役割も選べ、選べばそのままHD担当表のその枠に入る（あとからメニューで選び直す2手を避けるため）。**手で足した人には `manual:true` を立て、`plResync` の「除外」候補から外すこと** — 勤務表に載っていないのは当たり前なので、取り込み直しのたびに消えてしまう。ここは職員名を入れる欄なので**氏名パターンの黄色警告では止めない**（メーカー担当者名と同じ判断。`phiHasBlock` の対象＝患者IDなどだけ弾く）。`validateShiftData` の「名簿に未登録」警告もヘルプには出さない。
+- **ヘルプ（他部署からの応援）は `base:'help'`。** 入り口は勤務表のサポート欄・区分けラインより下の人（「Shift Import」節）・手入力の3つ。勤務表の下部にある「サポート」欄は**2行1組**——見出し行（col2 が `SUPPORT_ROW_RE` に一致）の日付セルに**名前**、そのすぐ下の行の同じ日付セルに**役割**（HDのコード）が入る（スタッフ行が「職員番号行→氏名行」の2行組なのと同じ）。実データではこの組が2つ並ぶ。`parseShiftSheet` がこれを読み `D.shift[ym][名前][日]={shift:役割, help:true}` として取り込み、`getShiftForDay().help` → `plDerive` の順で名簿に載る（役割があればHD側のその持ち場、無ければCEの未割当）。役割は `plHdRole()` を通すので「休」等は役割にならない。**`getShiftForDay` ではヘルプを CE/OC/HD のどの枠にも入れないこと** — HDの役割コードを持つので、素通しすると通常のHD勤務者として二重に数えられ、HD担当表にも分院スタッフとして並ぶ。**`D.stf` には登録しない**（分院のスタッフではないため）。1セル複数名は「、・,／改行」で区切り、**空白では割らない**（「田中 太郎」を2人に割ってしまう）。手入力は配置盤の「＋追加」モーダル下部の欄（`addHelpStaffFromModal`）から——名前と一緒にHDの役割も選べ、選べばそのままHD担当表のその枠に入る（あとからメニューで選び直す2手を避けるため）。**手で足した人には `manual:true` を立て、`plResync` の「除外」候補から外すこと** — 勤務表に載っていないのは当たり前なので、取り込み直しのたびに消えてしまう。ここは職員名を入れる欄なので**氏名パターンの黄色警告では止めない**（メーカー担当者名と同じ判断。`phiHasBlock` の対象＝患者IDなどだけ弾く）。`validateShiftData` の「名簿に未登録」警告もヘルプには出さない。
 - **本院へのヘルプは `PL_ZONES` の `honin`（🏥本院へ）。** 分院の勤務表の「本院」「宿直」等（`shiftHnCode` が決める `D.shift[ym][氏名][日].hn`）を `getShiftForDay().hn` → `plDerive` が拾い、**分院の勤務コードがあっても無くても** `spot:'honin'`・`hn:コード` で置く（上段「本院」＋下段 CE・A1 の行は本院でのその勤務なので、素通しすると分院の未割当・HD担当表に並ぶ）。担当枠・フリー枠に入れてあればそちらが勝つ。手で移すこともできる（普通のゾーンと同じ `plMove`）。**分院の外に居るので人数にも余剰にも数えない**——判定は `plAway(sp)` 1つで、`plCounts`（当日N名）・配置ボードの CE/HD 名・旧配置盤の列見出し・`plSurplusNames`（担当表の余剰列）がこれで外す。担当表・CSV には HD 勤務者でも `plPlaceLabel` が「🏥本院」を出す。固定済みの日は `plResync` が `hn` の付け外しも「勤務コード変更」として拾う。
 - **名簿は書き込むまで導出、書き込んだら固定**。`plPeople(ds)` は `placement.fixed` が立っていれば `people` を、立っていなければ `plDerive(ds)`（勤務表＋旧フィールド）を返す。**判定に「人が1人以上いること」を混ぜないこと** — 全員を名簿から外した日が導出へフォールバックして勤務表から全員復活する（Firebaseは空オブジェクトを保存しないので再読込後も同じ経路に落ちる）。同じ理由で `plFix` の再スナップショット条件も `!p.fixed` だけを見る。
 - **読み取りのために `plFix()` を呼ばないこと。** `plFix` は名簿を固定する副作用を持つので、表示・ダイアログの初期値取得には `plPeople(ds)[name]` を使う。以前 `plEditMemo` がこれを誤り、メモを開いて閉じただけでその日が勤務表に追随しなくなっていた。
@@ -961,6 +962,11 @@ dat.placement = {
 
 ### 業務集計サブタブ（renderOpsSummary）
 
+**手術の種類（2026-12-26 本人：ロボットか腹腔鏡かで見たい）**：種類は `opsTypeOf(中カテゴリ, 術式名, 呼び名)` が唯一の判定で、`opsDetailRows()` の各行の `type` に入る。ふつうは中カテゴリそのまま。術式名に「ロボット」とあれば中カテゴリが違ってもロボット（`opsItemIsRobot` と同じ）、中カテゴリの無い行（以前の形・自由入力）は術式名の「腹腔鏡」で読み取り、どちらでもなければ `OPS_TYPE_NONE`（「（種類なし）」、並びは最後）。読み取った分の呼び名はマスタに合わせる（`opsTypeNames`）。
+- 数えるのは `opsTypeAgg(rows, 並び)` だけ（オペ／カテ → 種類 → 科＋術式）。**術式名だけで合算しない**——低位前方切除術は腹腔鏡下にもロボット支援下にもある。中止は件数に入れず `cx` に分け、表示は `opsCntLabel(n, cx)`（「2件・中止1」）。明細の4枚のカード・まとめの見出し・日別CSVも同じ決まり（以前は中止を含めていた）。
+- 表示は `opsTypeBlockHTML(rows)`（日別は全部、明細は絞り込んだ行）。開閉は `_opsTypeOpen`（非永続。紙では全部開く）、`onclick` には `_opsTypeKeys` の番号だけを渡す。絞り込みは `_opsDetFilter.type`（`opsTypeKey`＝`オペ|ロボット支援下`。オペとカテに同じ「その他」があるため種別を付ける）、初期値は `opsDetFilterDef()`。
+- CSV：日別は右側に「中止」と種類ごとの列、明細は「種類」列、`exportOpsTypeCsv()` は種類・術式ごとの件数。
+
 `_opsSumView`（`'day'|'detail'`、既定 `'day'`）で日別ビュー（既存・週/月別グラフ＋日別テーブル・印刷対象）と明細ビューを切替。明細ビューは `opsDetailRows()`（期間内の全 `ope_items`/`cath_items` を `{ds,kind,dept,cat,name,startMin,endMin,dur,staff,sup,done,emergency,scope,cancelled}` に平坦化、`opsItemFilled` で採否を揃える——中止行も除外せずそのまま含める）と `_opsDetFilter`（種別/科/担当者/使用物品/終了済/急患/スコープ/中止/グルーピング）を `renderOpsDetailBody()` が描画。集計カードは科別・術式別TOP10・担当者別（所要時間の平均は入室と終了が両方揃った行のみ算入）・使用物品別（カテには使用物品欄が無いため常にオペのみ）の4枚。CSVは `exportOpsCsv()` が `_opsSumView` で `exportOpsDetailCsv()` に分岐する。
 
 ### 担当表の色分け（dutyColorFor）
@@ -1100,6 +1106,15 @@ Fixed bar at the bottom of the screen, shown only while a day page is open — `
 **Excelの読み込みは SheetJS 0.20.3 を公式CDN（`cdn.sheetjs.com`）から読む。** 0.18.5 で npm/cdnjs への公開が止まり、修正版（CVE-2023-30533 細工したファイルでの prototype 汚染・CVE-2024-22363 ReDoS）は公式CDNにしか無い。**cdnjs の 0.18.5 に戻さないこと。** 版を上げるときは、勤務表とメーカー連絡先の取り込み結果が旧版と一致するかを架空のExcelで比べる。EmailJS も `@4.4.1` のように版を固定する（`@4` のままだと配布元の更新がそのまま全員の画面に入る）。
 
 `parseShiftSheet(wb, fileName)` parses Excel → `D.shift[ym][name][day] = { shift, hd, oc }`. **The month comes from the sheet name first** (`202611`, `分202611`…): the in-sheet date (C2) is copied from the previous year's sheet and its year is sometimes left unchanged (the 2026 original had 2027 inside the 202611 sheet), so when the sheet name has a valid YYYYMM it wins and the preview shows a ⚠ line if the in-sheet date disagreed. The in-sheet date is used only when the sheet name has no year-month. `doSaveSIM()` protects days with existing duty assignments from being overwritten. Shift codes: `'CE'` (clinical engineer on duty), `'OC'` (on-call flag), HD day codes `['M','A1','A2',...]`, HD night codes `['準','準夜']`.
+
+**区分けライン（ここから下はヘルプ、`D.shiftImpCfg = {helpAfter}`、2026-12-26 本人）**：サポート行に書かれていなくても、線より下の人は全員 `{shift:役割|'ヘルプ', help:true}` で入れる。線を引かなければ今までどおり。
+- 人の読み取りは `simReadRows(grid, colToDay, start, lineRow)`（画面にもDにも触らない。`lineRow`＝線のすぐ下の人の行、-1＝なし）。`parseShiftSheet` は表を `_sim` に置くだけで、線を動かすたびに `simRender()` が読み直して確認画面と `parsedShiftData` を作り直す。人の行かどうかは `simIsPerson`（すぐ上に職員番号、または日付のセルに数字以外の文字。「CE勤務者数」などの集計の行を外すため）。
+- 線より下の1日分は `simHelpCell`：HDの役割コード・準夜→その役割、CE・「ヘルプ」など→`'ヘルプ'`、休み・空→来ない日、本院での勤務（`shiftHnCode`）・OC・知らない文字→入れずに確認画面へ出す（黙って捨てない）。**職員番号・OC・宿直の印は付けない**（OC欄の自動入力・`D.stfNo` に混ざるため）。同じ名前が線の上にもいれば職員の行だけを使う。
+- **線は行番号ではなく「職員の一番下の人」の名前で覚える**（人の増減で1段ずれると、職員がヘルプに化けるため）。取り込む前にマスタの勤務表インポートの欄（`renderShiftLineCfg`／`saveShiftLineCfg`、`adminLike()`）で名簿から選んでおける（本人：取り込むたびに決めたくない）。`simLineFind(people, cfg)` は、その人が1人だけ見つかれば `ok`＝すぐ下に線を引いて確認なしで通す（下のヘルプの顔ぶれは見ない）。見つからない・2か所にあれば `lost` で、選び直すまで保存できない（`simNeedsLine`）。すぐ上に人がいない表だけ `helpFrom`（一番上の人）で覚え、その上に人が増えたら `check`。確認画面の「ここから下」で動かして保存すると同じ設定が変わる（`simLineCfg`、保存前に `simCfgNoteHTML` が知らせる）。改名は `renameStaffKeys` が付け替える。
+- 設定した人より下に新しい職員を足すとヘルプになる。名簿にいる人なら `simLineIssues` が確認事項に出す。
+- 担当を割り当てた日の保護はヘルプにも効く（その日は前の内容のまま）。名簿を固定した日は `plResync` で反映し、職員⇄ヘルプの変化は `plHelpChanged` が拾う（手で足した人は除く）。
+- 書けるのは管理者とデベロッパ（`'dev'`）。**本番でデベロッパが線を覚えさせるには `database.rules.json` の `shiftImpCfg` の反映が必要**（管理者は反映前でも使える）。
+- 試験は `node .github/scripts/ops-type-help-test.mjs`（CI でも実行）。
 
 ### 勤務希望（`D.shiftReq`）
 
