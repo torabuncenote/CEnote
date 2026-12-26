@@ -141,7 +141,7 @@ When adding a new top-level property to `D`, update **all five** of these locati
 
 #### ユーザー入力がFirebaseのキーになる箇所（保存が止まる事故の元）
 
-Firebase RTDB はキーに `. # $ [ ] /` を使えず、含まれると `set()` が **Promise の reject ではなく同期 throw** する。`_doFbWrite()` は try/catch していないので `_saveWriting = true` のまま中断し、以降の `saveD()` はすべて「書き込み中」と判断してキューに積むだけになる——**リロードするまでアプリ全体の保存が止まる**。localStorage には書けるので端末では正常に見え、他のスタッフに反映されていないことに気づけない。
+Firebase RTDB はキーに `. # $ [ ] /` を使えず、含まれると `set()` が **Promise の reject ではなく同期 throw** する。以前はこれで `_saveWriting = true` のまま中断し、**リロードするまでアプリ全体の保存が止まった**。いまは `trySend` が受け止めて壊れた経路だけを捨てる（下の「形の壊れた値で保存を止めない」）が、その項目は保存されないままなので、入り口での正規化は今までどおり要る。
 
 **対策は「入り口で `fbSafeKey()` を通す」に統一している。** 下流のキーを個別に守るのではなく、値が `D` に入る瞬間に正規化する（`透析/OPE` → `透析_OPE`）。こうすれば表示とキーが一致し続け、参照箇所を直して回る必要がない。
 
@@ -170,6 +170,18 @@ After `saveD()`, `_savingTs` suppresses listener-triggered re-renders for 2 seco
 #### 保存待ちのページは受信で上書きしない
 
 `/data` の受信時、`_savePageQueue` の待機分は `syncPagePatch` で前回の同期との差を取り、新しいページの該当欄だけに重ねる。受信データ自体に書き込むと未送信の変更を保存済みと誤認するので、`_syncBase` は必ず受信したままのページで作る。
+
+`_saveQueued`（全体保存の順番待ち。前の保存の返事を待つ間の変更）も同じで、`syncOverlayQueued(d, _saveQueued)` が受信した値に重ねてから `D` に入れる。重ねないと、待っている間に他の人の変更が届いただけで手元の変更が消え、続けて編集すると消えたまま確定する（2026-12-26 の点検で再現）。
+
+#### 受信すると空の欄は無くなる
+
+Firebase は空の `{}`・`[]`・null を保存しないので、描画のときに `dat.ocData = {}` と補っても、次の受信（自分の保存のエコーを含む）で `D.pages[ds]` ごと差し替わり、欄が無くなる。保存直後2秒は描き直さないので、**イベントの中で `D.pages[ds].欄.項目` を直に読み書きしないこと**——例外になり、入力がエラーも出さず保存されない（OC欄で起きていた）。その場で欄を作り直してから書く（OC欄は `live()`）。配列も同じで、最後の1件を消すと undefined になる（`normArr` を通す）。
+
+#### 形の壊れた値で保存を止めない
+
+キーに使えない文字があると SDK は Promise を返さず例外を投げる。`/data` への送信は必ず `trySend(body, ds)` を通し（`INVALID_DATA` の reject に変わる）、`sendWithoutInvalid` が壊れた経路だけを捨てて残りを送る。入口で `fbSafeKey()` を通すのが本命で、これは最後の受け皿。試験は `node .github/scripts/sync-guard-test.mjs`（CI でも実行）。
+
+業務マニュアルを引くのは `manualOf(task)` だけ（`D.manual` のキーは `fbSafeKey` 済み。業務名のまま引くと `/` を含む業務が空に見え、書き直しも捨てられる）。
 
 #### `saveDPage(ds)` — page-level partial write (limited use)
 
