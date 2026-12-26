@@ -18,6 +18,9 @@ Additional files:
 - `glass.js` — 見た目「液体ガラス」の描画（WebGL）。選んだ端末と試験ページだけが読み込む（下の「見た目」節）
 - `tools/glass-test.html` — 液体ガラスの重さを実機で確かめる試験ページ（架空のデータ。どこへも送らない。`#auto` を付けると2秒後に負荷テストを始め、結果を題名に書く）
 - `tools/shot.mjs` — お知らせ・使い方に添える画面の画像を、プレビュー（架空のデータ）で撮り、押す場所に赤い枠と番号の目印を付ける。設定は `tools/shots/*.json`、出力は `img/whatsnew/`（下の Changelog System 節）
+- `EDITING.md` — 海斗以外の職員（CE）が直すための短い説明書（2026-12-11。無料プランのAIにも渡せる大きさに保つ。流れ・確かめ方・版番号・守ること・AIへの頼み方）。決まりを変えたら CLAUDE.md と合わせて直す
+- `tools/excerpt.mjs` — AIに渡す「抜き出し」を作る（`node tools/excerpt.mjs 関数名 …`：関数の中身・直前の説明・呼んでいる関数・CLAUDE.md の関係する段落。`--find 言葉` でその言葉を含む関数を探す）
+- `.github/pull_request_template.md` — PR のひな形（確かめたことのチェック欄）
 - `AGENTS.md` — pointer file for other AI agents (Codex etc.): it references this CLAUDE.md as the single source of truth. Do **not** duplicate rules there — update only CLAUDE.md.
 
 ## Validation
@@ -27,6 +30,10 @@ node .github/scripts/validate.mjs
 ```
 
 Checks: merge conflict markers, inline JS syntax (`new Function()`), manifest.json validity, sw.js syntax, plus project-specific rules — the `D` five-location rule, permission checks going through `can()`, edu keys going through `eduKey()`, every subtab being registered in the print CSS, master-tab sections living inside a `.mgrp-body`, and **every function this file names actually existing in `index.html`**. **Run this before every commit.**
+
+**安全装置のチェック（2026-12-11）**：validate は、壊すと全員の保存が止まる守りが残っているかも関数の中身まで見る（`saveD`/`saveDPage`/`saveDPaths` の `_fbDataLoaded`・`_staleApp`、`_doFbWrite` の `_appSeq`、`_sendDataUpdate` の `regularDataUpdate`、`checkStaleApp`、起動時の `localNeedsLiveFlag()` → `showLocalGuard()`、`APP_VERSION` と変更履歴の一番上の一致）。守りの書き方を変えたら validate の `GUARDS` も直すこと。
+
+**PR の main との比較（`.github/scripts/pr-check.mjs`、CI では pull_request のときだけ）**：版番号が main より小さい・`index.html` を変えたのに版番号が同じ・原本（.xlsx/.xls/.csv/.docx）を含む、を落とす。`database.rules.json` を変えたら「本番への反映は手作業」と警告だけ出す。手元では `git fetch origin main && node .github/scripts/pr-check.mjs`。
 
 That last check exists because this file doubles as an index of "which function is the entry point" — a name left behind after the function was deleted sends the next reader (or agent) to call something that isn't there. It caught `updatePendingBadge()`, still listed in Key Functions while the Media Uploads section said the badge had been deleted outright. Names deliberately kept as a record of something removed (e.g. `poolHiddenReason`) are listed in the check's `IGNORE` set.
 
