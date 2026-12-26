@@ -5150,6 +5150,7 @@ function fbInit() {
               })();
               return; /* Dを空オブジェクトで上書きしない */
             }
+            if (_saveQueued && !_staleApp) syncOverlayQueued(d, _saveQueued); /* 送る順番を待っている手元の変更を消さない（この後の _syncBase にも入る＝二重には送らない） */
             /* 開いている連絡表の中身が変わったか（入力中で描き直しを見送ったとき、後で描き直すかの判定に使う） */
             var prevOc = curTab === 'sum' && _curSumTab === 'oc' ? ocVisibleRecords() : null;
             var prevRanges = curDs ? pageSig(evtRangesOn(curDs)) : '';
@@ -5512,7 +5513,7 @@ function openSP(task) {
   document.getElementById('sp-title').innerHTML = ico('clipboard-list', 14) + ' 業務マニュアル';
   document.getElementById('sp-task-name').textContent = task;
 
-  var entry  = (D.manual && D.manual[task]) ? D.manual[task] : null;
+  var entry  = manualOf(task) || null;
   var manual = entry ? (typeof entry === 'string' ? entry : entry.text||'') : '';
   var media  = entry ? (typeof entry === 'string' ? [] : (entry.media||[])) : [];
 
@@ -5636,8 +5637,7 @@ function delSPMedia(idx) {
 }
 
 function getSPEntry() {
-  if (!D.manual) D.manual = {};
-  var e = D.manual[_spTask];
+  var e = manualOf(_spTask);
   if (!e || typeof e === 'string') {
     return { text: (typeof e === 'string' ? e : ''), media: [] };
   }
@@ -5646,7 +5646,9 @@ function getSPEntry() {
 
 function saveSPEntry(entry) {
   if (!D.manual) D.manual = {};
-  D.manual[_spTask] = entry;
+  var key = fbSafeKey(_spTask);
+  if (key !== _spTask) delete D.manual[_spTask]; /* 端末にだけ残る以前の名前の分。残すと sanitizeManualKeys が古い方を選びうる */
+  D.manual[key] = entry;
   saveD();
   if(curDs&&D.pages[curDs]) safeRenderPage();
 }
@@ -5655,7 +5657,7 @@ function closeSP() {
   /* 編集中なら確認 */
   if (_spEditing) {
     var taEl = document.getElementById('sp-manual-ta');
-    var entry = (D.manual && D.manual[_spTask]);
+    var entry = manualOf(_spTask);
     var savedText = entry ? (typeof entry === 'string' ? entry : entry.text||'') : '';
     if (taEl.value !== savedText && taEl.value.trim() !== '') {
       if (!confirm('編集内容が保存されていません。閉じますか？')) return;
@@ -5673,7 +5675,7 @@ function toggleSPEdit() {
   var viewEl  = document.getElementById('sp-manual-view');
   var editBtn = document.getElementById('sp-edit-btn');
   var saveBtn2= document.getElementById('sp-save-btn');
-  var entry = (D.manual && D.manual[_spTask]);
+  var entry = manualOf(_spTask);
   taEl.value  = (entry && typeof entry === 'object') ? (entry.text || '') : (entry || '');
   viewEl.parentElement.style.display = 'none';
   taEl.style.display = '';
@@ -7397,11 +7399,19 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/25-224';
+var APP_VERSION = 'Ver.2026/12/26-225';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/26-225', date:'2026-12-26', title:'保存と同期の不具合を修正', items:[
+    {t:'fix', d:'連絡表で何かを保存した直後に入れたオンコールの担当者・備考・時刻・年休が、保存されないことがある問題を修正しました。'},
+    {t:'fix', d:'保存の途中でほかの人の変更が届くと、続けて入れた自分の変更が消えることがある問題を修正しました。'},
+    {t:'fix', d:'名前に「/」などを含む業務のマニュアルが空に見え、書き直しても保存されない問題を修正しました（以前に書いた内容は、そのまま見えるようになります）。'},
+    {t:'fix', d:'使えない文字を含む項目が1つあると、その端末の保存が再読み込みまで全部止まる問題を修正しました。その項目だけを除いて、ほかは保存します。'},
+    {t:'fix', d:'追加したフリー枠の最後の1つを削除しても、画面にカードが残る問題を修正しました。'},
+    {t:'fix', d:'名前や備考に「"」や「<」などの記号があると、備考が途中で切れたり表示が崩れたりする問題を修正しました。'}
+  ]},
   { ver:'Ver.2026/12/25-224', date:'2026-12-25', title:'患者さんの情報の確認を見直し', items:[
     {t:'imp', notify:true, img:'img/whatsnew/phi-stop.jpg', alt:'患者さんの情報があり送信できないときの画面', cap:'①「修正する」を押して、色の付いた部分を直す', d:'患者さんの情報の確認が、ふつうの業務の文では出にくくなりました。フルネーム・8桁の患者ID・カルテ番号・生年月日があると送信できません。「〇〇様」や、「〇〇さん」と診療の言葉（穿刺・血圧など）、号室があるときは確認が出ます。'},
     {t:'imp', notify:true, img:'img/whatsnew/phi-check.jpg', alt:'患者さんの情報かどうかを確かめる画面', cap:'①色の付いた部分を見て、職員やメーカーの人のことなら②「確認して送信」', d:'確認の画面で、引っかかった部分に色が付くようになりました。'}
@@ -12333,6 +12343,12 @@ function escJs(s) { return escH(String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\
 function fbSafeKey(s) { return String(s).replace(/[.#$\[\]/]/g, '_'); }
 
 /* Firebase RTDBキーに使えない文字を除去（. # $ [ ] /） */
+/* 業務名からマニュアルを引く唯一の口。保存先の名前は fbSafeKey 済み（「A / B」→「A _ B」）なので、
+   元の業務名のまま引くと、/ を含む業務のマニュアルが空に見え、書き直しも捨てられる */
+function manualOf(task) {
+  var m = D.manual || {}, k = fbSafeKey(task);
+  return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : Object.prototype.hasOwnProperty.call(m, task) ? m[task] : undefined;
+}
 function sanitizeManualKeys() {
   if (!D.manual) return;
   var dirty = Object.keys(D.manual).filter(function(k){ return /[.#$\[\]/]/.test(k); });
@@ -12418,6 +12434,29 @@ function syncMergePage(received, patch) {
     if (patch[path] === null) delete target[key]; else target[key] = patch[path];
   });
   return page;
+}
+/* 順番待ち（_saveQueued）の変更 {経路:値} を、受信した /data に重ねる。前の保存の返事を待っている間に
+   他の人の変更が届くと、待っている変更はまだサーバーにも SDK にも無いので、重ねずに D を差し替えると手元から消え、
+   続けて編集すると消えたまま確定する（_savePageQueue の keepPages と同じ理由）。
+   root は snap.val() の写しなので直接書き換えてよい。消して空になった親は、Firebase と同じく残さない。 */
+function syncOverlayQueued(root, changes) {
+  Object.keys(changes || {}).forEach(function(path){
+    var parts = path.split('/'), chain = [], o = root;
+    if (parts.indexOf('__proto__') >= 0) return;
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (!o[parts[i]] || typeof o[parts[i]] !== 'object') {
+        if (changes[path] === null) return; /* 消す相手がもう無い */
+        o[parts[i]] = {};
+      }
+      chain.push([o, parts[i]]);
+      o = o[parts[i]];
+    }
+    var key = parts[parts.length - 1];
+    if (changes[path] !== null) { o[key] = JSON.parse(JSON.stringify(changes[path])); return; }
+    delete o[key];
+    for (var j = chain.length - 1; j >= 0 && !Object.keys(chain[j][0][chain[j][1]]).length; j--) delete chain[j][0][chain[j][1]];
+  });
+  return root;
 }
 /* 1日分の更新と、受信時に保存待ちの欄だけを戻す処理で共用。 */
 function syncPagePatch(ds, page) {
@@ -12566,14 +12605,38 @@ function regularDataUpdate(data) {
    以後の保存がすべて失敗し続ける——それを起こさないための逃げ道。一時的な失敗が混じれば
    エラーとして返し、いつもの再試行に任せる（そのときも拒否された経路はまた捨てられるだけ）。 */
 var _deniedKeysShown = {};
+/* pushWrite の前に置く受け皿。キーに . # $ [ ] / があるなど形が壊れた値は、SDK が Promise を返さず例外を投げる。
+   そのままだと _saveWriting が立ったまま戻り、再読み込みまでこの端末の保存が全部止まる */
+function trySend(body, ds) {
+  try { return pushWrite(body, ds); }
+  catch (e) { return Promise.reject({ code: 'INVALID_DATA', message: String(e && e.message || e).slice(0, 200) }); }
+}
+/* 形の壊れた経路だけを捨てて、残りを1つずつ送る。捨てた場所は操作ログに残す（値は書かない） */
+function sendWithoutInvalid(body, ds) {
+  var bad = [], other = null;
+  return Promise.all(Object.keys(body).map(function(p) {
+    var one = {}; one[p] = body[p];
+    return trySend(one, ds).catch(function(e) { if (e && e.code === 'INVALID_DATA') bad.push(p); else other = e; });
+  })).then(function() {
+    var fresh = bad.filter(function(p){ return !_invalidShown[p]; });
+    if (fresh.length) {
+      fresh.forEach(function(p){ _invalidShown[p] = true; });
+      errCapture({ msg: 'save INVALID_DATA: ' + fresh.map(function(p){ return p.split('/').filter(function(x){ return !/^\d{4}-/.test(x); }).slice(0, 2).join('/'); }).join(', '), src: 'save' });
+      toast('保存できない文字を含む項目がありました。その項目だけ保存されていません（ほかの入力は保存済みです）', 'warn', 8000);
+    }
+    if (other) throw other;
+  });
+}
+var _invalidShown = {};
 function _sendDataUpdate(upd) {
   var body = isAdmin ? upd : regularDataUpdate(upd);
-  return pushWrite(body).catch(function(err) {
+  return trySend(body).catch(function(err) {
+    if (err && err.code === 'INVALID_DATA') return sendWithoutInvalid(body);
     if (isAdmin || !err || err.code !== 'PERMISSION_DENIED' || Object.keys(body).length < 2) throw err;
     var denied = [], other = null;
     return Promise.all(Object.keys(body).map(function(p) {
       var one = {}; one[p] = body[p];
-      return pushWrite(one).catch(function(e) {
+      return trySend(one).catch(function(e) {
         if (e && e.code === 'PERMISSION_DENIED') denied.push(p.split('/')[0]); else other = e;
       });
     })).then(function() {
@@ -12730,12 +12793,14 @@ function _doFbPageWrite(ds, attempt, callbacks) {
     var allCallbacks = callbacks.slice();
     Object.keys(_savePageCallbacks).forEach(function(k){ allCallbacks = allCallbacks.concat(_savePageCallbacks[k] || []); });
     _savePageQueue = {}; _savePageCallbacks = {};
+    _savePageWriting = false; /* 再試行から来たときは立ったまま。戻さないと以降のページ保存が全部待ち行列に積まれるだけになる */
     saveD(function(ok, mode, err){ allCallbacks.forEach(function(cb){ try { cb(ok, mode, err); } catch(e){} }); });
     return;
   }
   var pageData = D.pages && D.pages[ds];
   if (!pageData) {
     /* 書き込み対象がすでに消えている（削除済み）→ このpage writeは何もしない */
+    _savePageWriting = false;
     callbacks.forEach(function(cb){ cb(false, 'ページが見つかりません'); });
     var missingNext = null;
     for (var mk in _savePageQueue) { missingNext = mk; break; }
@@ -12745,10 +12810,10 @@ function _doFbPageWrite(ds, attempt, callbacks) {
   _savePageWriting = true;
   _savingTs = Date.now();
   var patch = syncPagePatch(ds, pageData);
-  var write;
-  try {
-    write = Object.keys(patch).length ? (typeof pushWrite==='function'?pushWrite(patch,ds):fbDB.ref('/data/pages/' + ds).update(patch)) : Promise.resolve();
-  } catch (e) { write = Promise.reject(e); } /* 同期例外でも待ち行列を止めない */
+  var write = Object.keys(patch).length ? trySend(patch, ds).catch(function(err) {
+    if (err && err.code === 'INVALID_DATA') return sendWithoutInvalid(patch, ds); /* 壊れた欄だけ捨てる。待ち行列も止めない */
+    throw err;
+  }) : Promise.resolve();
   write
     .then(function() {
       _savingTs = Date.now(); /* サーバーACK後も2秒間エコー抑制を延長（saveDと同様） */
@@ -15111,7 +15176,7 @@ function openPwChangeModal(){
     + '<button type="button" class="login-link" id="pw-forgot" style="margin-top:10px">今のパスワードを忘れた → 再設定メールを自分に送る</button>';
   ov.appendChild(md); document.body.appendChild(ov);
   var $ = function(id){ return document.getElementById(id); };
-  setTimeout(function(){ $('pw-cur').focus(); }, 50);
+  setTimeout(function(){ var e = $('pw-cur'); if (e) e.focus(); }, 50);
   $('pw-cancel').onclick = function(){ ov.remove(); };
   $('pw-forgot').onclick = function(){
     if (!real) { toast('プレビューなので送りません', 'ok'); return; }
@@ -18446,7 +18511,7 @@ function renderDutyMasterList() {
         var _ro=m.roleOpts&&m.roleOpts.length?m.roleOpts:['フリー','PSG解析','自由記述'];
         tags.push('役割: '+_ro.join('・'));
       }
-      el.innerHTML = '<span class="rn" style="font-size:11px">'+m.icon+' '+m.label+(tags.length?' <span style="color:var(--txt3);font-size:10px">('+tags.join('・')+')</span>':'')+'</span>'
+      el.innerHTML = '<span class="rn" style="font-size:11px">'+escH(m.icon||'')+' '+escH(m.label||'')+(tags.length?' <span style="color:var(--txt3);font-size:10px">('+escH(tags.join('・'))+')</span>':'')+'</span>'
         + '<button class="re2" onclick="editDutyMaster('+idx+')">' + ico('pencil', 14) + '</button>'
         + '<button class="rd2" onclick="rmDutyMaster('+idx+')">×</button>';
       l.appendChild(el);
@@ -20355,8 +20420,7 @@ function populatePoolStaffList(assigned, query) {
         if (isSelected) classes += ' selected';
         if (isAssigned) classes += ' disabled';
 
-        var safeNameJs = name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-        html += '<div class="' + classes + '" onclick="selectPoolStaffItem(\'' + safeNameJs + '\', ' + isAssigned + ')">';
+        html += '<div class="' + classes + '" onclick="selectPoolStaffItem(\'' + escJs(name) + '\', ' + !!isAssigned + ')">';
         if (isAssigned || isSelected) {
           html += '<span class="pool-staff-modal-check">✓</span>';
         } else {
@@ -23049,7 +23113,7 @@ function renameOpsChk(kind, i) {
    man を渡すと見出しに「📖 マニュアル」を置き、業務マニュアル（openSP、D.manual[man]）を開く——チェックリストの「···」と同じ画面 */
 var _opsChkOpen = {};
 function opsManualHas(name) {
-  var e = D.manual && D.manual[name];
+  var e = manualOf(name);
   return !!(e && (typeof e === 'string' ? e.trim() : ((e.text || '').trim() || normArr(e.media).length)));
 }
 function opsChkDetailsHTML(key, title, list, ck, locked, pre, man) {
@@ -24910,9 +24974,9 @@ function renderPage(ds) {
   h+='<div class="oc-card"><div class="oc-ttl">'+ico('phone-call', 14)+' オンコール（OC）担当'+(dlk?'<span class="slb lk">' + ico('lock', 14) + '</span>':'')+'</div>';
   h+='<div class="oc-row"><span class="oc-lbl">担当者</span><select class="oc-sel'+(dat.ocData.staff?' set':'')+'" id="oc-staff"'+(dlk?' disabled':'')+'>';
   h+='<option value="">— 担当者を選択 —</option>';
-  for(var i=0;i<D.stf.length;i++) h+='<option value="'+D.stf[i]+'"'+(dat.ocData.staff===D.stf[i]?' selected':'')+'>'+D.stf[i]+'</option>';
+  for(var i=0;i<D.stf.length;i++) h+='<option value="'+escH(D.stf[i])+'"'+(dat.ocData.staff===D.stf[i]?' selected':'')+'>'+escH(D.stf[i])+'</option>';
   h+='</select></div>';
-  h+='<div class="oc-row"><span class="oc-lbl">備考</span><textarea class="oc-txt" id="oc-note" placeholder="備考など..." rows="2"'+(dlk?' disabled':'')+'>'+(dat.ocData.note||'')+'</textarea></div>';
+  h+='<div class="oc-row"><span class="oc-lbl">備考</span><textarea class="oc-txt" id="oc-note" placeholder="備考など..." rows="2"'+(dlk?' disabled':'')+'>'+escH(dat.ocData.note||'')+'</textarea></div>';
   /* 対応チェックボックス。幅の読めない補足テキストは別行（.oc-hint）に逃がす
      （同じ行に入れて flex-shrink に任せると、チェックのラベルやボタンの文字自体が
      折り返ってしまう）。行そのものは .oc-done-row の flex-wrap で項目単位に折り返す。 */
@@ -25066,10 +25130,13 @@ function renderPage(ds) {
   /* OC events */
   (function(ds){
     var os=document.getElementById('oc-staff'), on2=document.getElementById('oc-note');
-    if(os){os.onchange=function(){var prev=D.pages[ds].ocData.staff;
+    /* いまの ocData の実体。Firebase は空の {} を保存しないので、描いたあとに受信すると（自分の保存のエコーでも）
+       D.pages[ds].ocData ごと無くなっている。直に読むと例外になり、入力が保存されないまま消える */
+    function live(){ var pg=D.pages[ds]; if(!pg) return null; return pg.ocData||(pg.ocData={}); }
+    if(os){os.onchange=function(){var od=live(); if(!od) return; var prev=od.staff;
       if (prev && !this.value && !confirm('OC担当者を外しますか？')) {this.value=prev;return;}
-      this.classList.toggle('set',!!this.value);D.pages[ds].ocData.staff=this.value;saveD();refreshPool(ds);updateCloseBar(ds);};}
-    if(on2){var t;on2.oninput=function(){var v=this.value;clearTimeout(t);t=setTimeout(function(){D.pages[ds].ocData.note=v;saveD();},600);};}
+      this.classList.toggle('set',!!this.value);od.staff=this.value;saveD();refreshPool(ds);updateCloseBar(ds);};}
+    if(on2){var t;on2.oninput=function(){var v=this.value;clearTimeout(t);t=setTimeout(function(){var od=live();if(!od)return;od.note=v;saveD();},600);};}
     /* OC対応チェック・時間・年休。
        done の書き換えは必ず ocSetDone(ds,val) を通す（保存・チェックボックス同期・翌日ルール通知・
        ダッシュボードチップ更新・管理者通知が1か所にまとまる） */
@@ -25083,7 +25150,7 @@ function renderPage(ds) {
     function bindOcKindCb(cb, kind){
       if(!cb) return;
       cb.onchange=function(){
-        var od=D.pages[ds].ocData;
+        var od=live(); if(!od) return;
         if(this.checked){
           /* 時間未入力でも手動で対応済みにできる（先にチェックして後から時間を入れる運用を残す） */
           ocSetDone(ds,true,kind);
@@ -25093,10 +25160,10 @@ function renderPage(ds) {
         syncOcKindCheckboxes(ds);
         var snap=JSON.stringify(od);
         undoChoice(this,'OCの対応済みを取り消しますか？',hasData?'対応時間と年休':'',function(clear){
-          var live=D.pages[ds] && D.pages[ds].ocData;
-          if (JSON.stringify(live)!==snap) { toast('記録が変わりました','warn'); return; }
+          var cur=live();
+          if (JSON.stringify(cur)!==snap) { toast('記録が変わりました','warn'); return; }
           if(clear){
-            live.startTime=''; live.endTime=''; live.nenkyu=false;
+            cur.startTime=''; cur.endTime=''; cur.nenkyu=false;
             if(ocStartTime) ocStartTime.value='';
             if(ocEndTime) ocEndTime.value='';
             if(ocNenkyu) ocNenkyu.checked=false;
@@ -25110,14 +25177,14 @@ function renderPage(ds) {
     /* 開始と退勤が両方そろったら対応済み、片方でも空なら対応済みを外す。
        種別が未選択のまま時間だけ入れた場合は出動対応として計上する（従来の挙動） */
     function ocSyncFromTimes(){
-      var od=D.pages[ds].ocData;
+      var od=live(); if(!od) return;
       ocSetDone(ds, !!(od.startTime && od.endTime));
     }
     /* 時刻の変更は操作ログに残す（2026-11-16）。PCの時刻欄は打ち込み途中でも change が来ることがあるので、前と同じなら残さない */
     function ocTimeLog(lbl, before, after){ if((before||'')!==(after||'')) writeLog('OCの'+lbl, fmtJ(ds)+' '+(before||'（なし）')+'→'+(after||'（なし）')); }
-    if(ocStartTime){ocStartTime.onchange=function(){var b=D.pages[ds].ocData.startTime;if(b&&!this.value&&!confirm('時刻を消して対応済みを外しますか？')){this.value=b;return;}D.pages[ds].ocData.startTime=this.value;ocTimeLog('開始時刻',b,this.value);saveD();ocSyncFromTimes();};}
-    if(ocEndTime){ocEndTime.onchange=function(){var b=D.pages[ds].ocData.endTime;if(b&&!this.value&&!confirm('時刻を消して対応済みを外しますか？')){this.value=b;return;}D.pages[ds].ocData.endTime=this.value;ocTimeLog('退勤時刻',b,this.value);saveD();ocSyncFromTimes();};}
-    if(ocNenkyu){ocNenkyu.onchange=function(){D.pages[ds].ocData.nenkyu=this.checked;writeLog(this.checked?'OCの年休を付けた':'OCの年休を外した',fmtJ(ds));saveD();};}
+    if(ocStartTime){ocStartTime.onchange=function(){var od=live();if(!od)return;var b=od.startTime;if(b&&!this.value&&!confirm('時刻を消して対応済みを外しますか？')){this.value=b;return;}od.startTime=this.value;ocTimeLog('開始時刻',b,this.value);saveD();ocSyncFromTimes();};}
+    if(ocEndTime){ocEndTime.onchange=function(){var od=live();if(!od)return;var b=od.endTime;if(b&&!this.value&&!confirm('時刻を消して対応済みを外しますか？')){this.value=b;return;}od.endTime=this.value;ocTimeLog('退勤時刻',b,this.value);saveD();ocSyncFromTimes();};}
+    if(ocNenkyu){ocNenkyu.onchange=function(){var od=live();if(!od)return;od.nenkyu=this.checked;writeLog(this.checked?'OCの年休を付けた':'OCの年休を外した',fmtJ(ds));saveD();};}
   })(ds);
 
   /* 申し送り投稿リストを描画 */
@@ -30374,7 +30441,7 @@ function buildDutyCard(ds, dat, d, locked, showPhs, phsLk, g) {
   /* ヘッダー（取っ手・アイコン・枠名）。休み枠へ移した人は枠から外れるので、誰が休みかをカードに残す
      （休みの付け外しは名前のボタンのポップアップから。外すと元の枠へ戻る） */
   var absentWho = (isAbsent && typeof dat.dutyAbsent[d.id] === 'string' && !sv) ? '<span style="font-size:11px;color:var(--rd);font-weight:400">（休：' + escH(dat.dutyAbsent[d.id]) + '）</span>' : '';
-  var html = '<div class="dl" style="display:flex;align-items:center;gap:6px"><span class="duty-drag-handle" style="cursor:grab;font-size:14px;user-select:none">☰</span><span>'+d.icon+'</span>'+d.label+absentWho+'</div>';
+  var html = '<div class="dl" style="display:flex;align-items:center;gap:6px"><span class="duty-drag-handle" style="cursor:grab;font-size:14px;user-select:none">☰</span><span>'+escH(d.icon||'')+'</span>'+escH(d.label||'')+absentWho+'</div>';
 
   /* 名前のボタン：担当者名・印（休／フリー以外の役割）・PHS・済んだ業務チェック・兼務・備考の文字。
      自由記述の役割は備考と同じ dutyNotes に入るので、役割の印として出し、備考の文字としては重ねて出さない */
@@ -30872,6 +30939,7 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
   /* 追加済みのフリーカードを全削除してdgに再追加 */
   var dg = document.getElementById('dg');
   if (!dg) return;
+  extras = normArr(extras); /* 最後の1枠を消すと、空の配列は Firebase に残らず undefined で来る */
   /* 既存のextra-freeカードを削除 */
   var old = dg.querySelectorAll('.dc-extra-free');
   for (var oi = 0; oi < old.length; oi++) dg.removeChild(old[oi]);
@@ -30883,7 +30951,7 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
 
     /* 担当者選択 */
     var opts = '<option value="">— 未割当 —</option>';
-    for(var j=0;j<D.stf.length;j++) opts+='<option value="'+D.stf[j]+'"'+(D.stf[j]===ef.name?' selected':'')+'>'+D.stf[j]+'</option>';
+    for(var j=0;j<D.stf.length;j++) opts+='<option value="'+escH(D.stf[j])+'"'+(D.stf[j]===ef.name?' selected':'')+'>'+escH(D.stf[j])+'</option>';
 
     var html = '<div class="dl" style="justify-content:space-between"><span>💉 フリー '+(idx+2)+'</span>';
     if(!locked) html += '<button type="button" class="ops-item-del" style="margin-left:auto" onclick="removeExtraFree(\''+ds+'\','+idx+')">×</button>';
@@ -30903,7 +30971,7 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
     var roleOpts = '';
     ['フリー','PSG解析','自由記述'].forEach(function(r){ roleOpts+='<option value="'+r+'"'+(ef.role===r?' selected':'')+'>'+r+'</option>'; });
     html += '<select class="ds2 set" id="'+idPfx+'-role"'+(locked?' disabled':'')+' style="margin-bottom:5px;font-size:11px;color:var(--txt3)">'+roleOpts+'</select>';
-    html += '<input type="text" id="'+idPfx+'-rolefree" class="ds2" placeholder="役割を入力..." value="'+(ef.roleFreeText||'')+'"'+(locked?' disabled':'')+(ef.role!=='自由記述'?' style="display:none;margin-bottom:5px"':' style="margin-bottom:5px"')+'>';
+    html += '<input type="text" id="'+idPfx+'-rolefree" class="ds2" placeholder="役割を入力..." value="'+escH(ef.roleFreeText||'')+'"'+(locked?' disabled':'')+(ef.role!=='自由記述'?' style="display:none;margin-bottom:5px"':' style="margin-bottom:5px"')+'>';
 
     html += '<select class="ds2'+(ef.name?' set':'')+'"'+(locked?' disabled':'')+' id="'+idPfx+'-name">'+opts+'</select>';
 
@@ -30916,7 +30984,7 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
     }
 
     html += '<div class="pl2" style="margin-top:5px">'+ico('notes', 11)+' 備考</div>';
-    html += '<input type="text" class="ds2" id="'+idPfx+'-note" placeholder="備考..." value="'+(ef.note||'')+'"'+(locked?' disabled':'')+'>';
+    html += '<input type="text" class="ds2" id="'+idPfx+'-note" placeholder="備考..." value="'+escH(ef.note||'')+'"'+(locked?' disabled':'')+'>';
 
     efCard.innerHTML = html;
     dg.appendChild(efCard);
@@ -30931,7 +30999,7 @@ function renderExtraFrees(ds, dat, extras, locked, showPhs, phsLk) {
         var noteTxt = document.getElementById(idPfx2+'-note');
         var cbsWrap = document.getElementById(idPfx2+'-cbs');
 
-        function saveEF(){ if(D.pages[ds].extra_free) saveD(); }
+        function saveEF(){ if(D.pages[ds] && D.pages[ds].extra_free) saveD(); }
 
         if(nameSel) nameSel.onchange=function(){ var old=D.pages[ds].extra_free[idx2].name;
           if (old && !this.value && !confirm('担当者を外しますか？')) {this.value=old;return;}
@@ -33346,7 +33414,7 @@ function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt,mvIn) {
   var lb=document.createElement('label'); lb.textContent=task;
 
   /* サイドピークボタン */
-  var hasManual = !!(D.manual && D.manual[task] && (typeof D.manual[task]==='string' ? D.manual[task].trim() : (D.manual[task].text||D.manual[task].media&&D.manual[task].media.length)));
+  var hasManual = !!(manualOf(task) && (typeof manualOf(task)==='string' ? manualOf(task).trim() : (manualOf(task).text||manualOf(task).media&&manualOf(task).media.length)));
   var peekBtn=document.createElement('button');
   peekBtn.className='cli-peek'+(hasManual?' has-manual':'');
   peekBtn.title='マニュアルを見る';
@@ -33870,7 +33938,7 @@ function renderAT() {
   }
   var selfIdx=selfName!==null?allS.indexOf(selfName):-1;
   var html='<table class="at"><thead><tr><th class="sh">日付</th>';
-  for(var si=0;si<allS.length;si++) html+='<th'+(si===selfIdx?' class="self-col"':'')+' style="min-width:48px;font-size:11px;white-space:nowrap">'+allS[si]+'</th>';
+  for(var si=0;si<allS.length;si++) html+='<th'+(si===selfIdx?' class="self-col"':'')+' style="min-width:48px;font-size:11px;white-space:nowrap">'+escH(allS[si])+'</th>';
   html+='<th style="min-width:48px;font-size:11px">余剰</th>';
   html+='</tr></thead><tbody>';
   for(var di=0;di<adates.length;di++){
@@ -33920,7 +33988,7 @@ function renderAT() {
     }
     /* 余剰人員列（ステータスゾーン内のスタッフも余剰扱い） */
     var surNames=dat?plSurplusNames(ds):[];
-    html+='<td style="font-size:10px;color:var(--txt3)">'+(surNames.join('<br>')||'')+'</td>';
+    html+='<td style="font-size:10px;color:var(--txt3)">'+surNames.map(escH).join('<br>')+'</td>';
     html+='</tr>';
   }
   html+='</tbody></table>';

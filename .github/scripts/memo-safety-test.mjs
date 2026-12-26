@@ -138,6 +138,8 @@ console.log('返信・別日移動・保存失敗・保存待ちの試験 OK');
 // チェックの送信中に別の操作が待機。同期受信→別日の全体保存→先の保存完了の順を固定する。
 part('var _savePending = false;', '/* /data 直下の項目ごとの書き込み権限');
 part('function _doFbWrite(data, attempt, callbacks)', '/* ===== D の一部だけを書く');
+part('function trySend(body, ds)','/* 形の壊れた経路だけを捨てて');
+ctx.pushWrite=(body,ds)=>ctx.fbDB.ref('/data/pages/'+ds).update(body);
 const writes=[];
 let releasePage, releaseFull;
 Object.assign(ctx,{
