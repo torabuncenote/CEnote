@@ -7442,11 +7442,14 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/26-226';
+var APP_VERSION = 'Ver.2026/12/26-227';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/26-227', date:'2026-12-26', title:'勤務希望のExcel出力を赤字に', items:[
+    {t:'imp', admin:true, d:'勤務希望をExcelに出力したとき、希望の文字（上段・下段）が赤で入るようにしました。あとから手で入れる勤務と見分けられます。'}
+  ]},
   { ver:'Ver.2026/12/26-226', date:'2026-12-26', title:'CE集計に手術の種類別を追加、勤務表の取り込みにヘルプの区分け', items:[
     {t:'new', img:'img/whatsnew/ops-type.jpg', alt:'CE集計の種類と術式の件数', cap:'①種類を押すと術式ごとの件数、②でその種類の明細が開きます', d:'CE集計に「種類と術式の件数」を追加しました。ロボット支援下・腹腔鏡下などの種類ごとの件数が並び、種類を押すと中の術式ごとの件数が見られます。'},
     {t:'imp', d:'CE集計の明細を、手術の種類で絞り込み・並べ替え・まとめ表示できるようにしました。'},
@@ -17141,7 +17144,7 @@ function mvShiftReqCode(i, d) {
    - AH2＝年・AN2＝月（数値）。C2 は =DATE(AH2,AN2,1) なので追従する
    - 3行目＝日付・4行目＝曜日・5行目（5〜6行の結合）＝祝日名。D列から2列ずつ31日ぶん（D〜BM）。
      テンプレでは値の直書きなので必ず書き直す。月末を超える日の列は空にして色も外す
-   - 7〜56行目＝25人ぶん。2行1組で C列の上＝職員番号・下＝氏名。希望は日付の左列に上段・下段で書く
+   - 7〜56行目＝25人ぶん。2行1組で C列の上＝職員番号・下＝氏名。希望は日付の左列に上段・下段の赤字で書く
    - 塗り（4〜56行目・日付ごとの2列）：土＝theme 8（accent5）tint 0.8／日・祝＝theme 9（accent6）tint 0.8
    - 58行目以降の日別 COUNTIF・BN列の個人集計は本体の文字を数える式なので触らない
    出力は対象月のシート1枚だけ（他の月の入力済みの中身を外に出さない）。他のシートを参照する式
@@ -17247,6 +17250,7 @@ function srqFillOf(kind) {
 }
 /* セルの書式は他のセルと共有されていることがあるので、書式オブジェクトを作り直してから塗る */
 function srqSetFill(cell, kind) { cell.style = Object.assign({}, cell.style, { fill: srqFillOf(kind) }); }
+function srqSetRed(cell) { cell.style = Object.assign({}, cell.style, { font: Object.assign({}, cell.style.font, { color: { argb: 'FFFF0000' } }) }); }
 /* テンプレ（ArrayBuffer）を対象月のデータで埋めた Workbook を返す。issues に書けなかったものを積む */
 function srqBuildWorkbook(X, buf, ym, issues) {
   var wb = new X.Workbook();
@@ -17294,8 +17298,11 @@ function srqBuildWorkbook(X, buf, ym, issues) {
         if (!code || !(dd >= 1 && dd <= days)) return;
         var col2 = SRQ_XL.firstCol + 2 * (dd - 1), mk = shiftReqMark(code);
         if (!mk.top && !mk.bot) { rawCodes[code] = 1; mk = { top: '', bot: code }; }
-        ws.getRow(rTop).getCell(col2).value = mk.top || null;
-        ws.getRow(rTop + 1).getCell(col2).value = mk.bot || null;
+        [[rTop, mk.top], [rTop + 1, mk.bot]].forEach(function (p) {
+          var c = ws.getRow(p[0]).getCell(col2);
+          c.value = p[1] || null;
+          if (p[1]) srqSetRed(c); /* 希望だと分かるように赤。あとから手で足す勤務は黒のまま */
+        });
       });
     });
     if (noNum.length) issues.push('職員番号が未登録：' + noNum.join('、') + '（スタッフ一覧で入れられます）');
