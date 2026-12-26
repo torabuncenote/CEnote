@@ -1841,6 +1841,8 @@ tr.hdr-absent .hdr-staff-n{color:var(--rd);text-decoration:line-through}
 .sum-card-sub{display:block;font-size:10.5px;color:var(--txt3);font-weight:400}
 /* 勤務表の取り込み：職員とヘルプの区分け */
 #sim-result{scroll-margin-top:16px}
+.sim-cfg-lbl{display:block;font-size:12px;font-weight:700;color:var(--txt2);margin-bottom:4px}
+#shift-line-cfg .fi{margin-bottom:4px}
 .sim-ppl-hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:700;color:var(--txt2);margin-bottom:6px}
 .sim-ppl-hd span{font-size:11px;color:var(--txt3)}
 .sim-ppl-note{font-size:11px;color:var(--txt3);line-height:1.6;margin:0 0 6px}
@@ -3351,6 +3353,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
             <div data-perm="adminlike">
               <div class="pt"><span class="hm-sic" data-ic="calendar"></span>勤務表インポート</div>
               <p style="font-size:11px;color:var(--txt3);margin-bottom:7px;line-height:1.5">分院の勤務表（CE勤務・OC。各日の連絡表に自動反映）と、本院の勤務表を取り込みます。</p>
+              <div id="shift-line-cfg"></div>
               <button class="btn btn-g btn-fw btn-sm" onclick="openSIM()"><span class="hm-sic" data-ic="clipboard-list"></span>勤務表を取り込む</button>
             </div>
           </div>
@@ -6804,7 +6807,7 @@ function renderManual() {
   S += step(2,'「勤務表を入力する」ボタンをクリック','スタッフ一覧の下にあります。');
   S += step(3,'Excelファイルを選択','ドラッグ＆ドロップまたは「ファイルを選択」。.xlsx / .xlsm に対応。');
   S += step(4,'読み込み結果を確認','CE勤務者・OC・イベントの件数と最初の7日分のプレビューが表示されます。');
-  S += step(5,'ヘルプの人が職員の下に並んでいるときは、線を引く','「職員とヘルプの区分け」の一覧で、最初のヘルプの人の「ここから下」を押します。その人から下が全員ヘルプとして入ります。次回も同じ位置で分け、境目の人が変わったときは確認が出ます。サポート行に書かれた人は、線が無くても今までどおりヘルプになります。');
+  S += step(5,'ヘルプの人が職員の下に並んでいる表のとき','「勤務表を取り込む」の上の「職員の一番下の人」を先に選んでおくと、その人より下を毎月自動でヘルプにします。確認画面の一覧で「ここから下」を押して決めることもでき、保存すると設定も変わります。設定した人が表にいないときは、保存の前に選び直しの案内が出ます。サポート行に書かれた人は、設定が無くても今までどおりヘルプになります。');
   S += step(6,'「この内容で保存する」をクリック','各日の連絡表にCE勤務者が表示されます。');
   S += warn('対象月のシートを開いた状態でExcelを保存してからアップロードしてください。別の月のシートが開いたままだと正しく読み込まれません。');
 
@@ -7449,7 +7452,7 @@ var APP_CHANGELOG = [
     {t:'imp', notify:true, d:'CE集計の明細を、手術の種類で絞り込み・並べ替え・まとめ表示できるようにしました。'},
     {t:'imp', d:'CE集計のCSVに手術の種類を追加しました。種類・術式ごとの件数だけのCSVも出せます。'},
     {t:'fix', d:'CE集計の「術式別」で、同じ名前の術式が腹腔鏡下とロボット支援下で合算されていたのを分けました。明細のカードとCSVの件数から中止を除き、中止は別に出します。'},
-    {t:'new', admin:true, img:'img/whatsnew/shift-help-line.jpg', alt:'職員とヘルプの区分け', cap:'①最初のヘルプの人の「ここから下」を押します', d:'勤務表の取り込みで「ここから下はヘルプ」の線を引けるようにしました。線より下の人は、サポート行に書かれていなくてもヘルプとして入ります。線の位置は次回も使われ、境目の人が変わったときは保存の前に確認が出ます。'},
+    {t:'new', admin:true, img:'img/whatsnew/shift-help-line.jpg', alt:'マスタの勤務表インポートの欄', cap:'①「職員の一番下の人」を選んでおきます', d:'マスタの「勤務表インポート」に「職員の一番下の人」の設定を追加しました。勤務表でその人より下に並んでいる人は、サポート行に書かれていなくても、毎月自動でヘルプとして入ります。設定した人が表にいないときは、保存の前に確認が出ます。'},
     {t:'fix', admin:true, d:'「勤務表から取り込み直す」で、職員とヘルプの扱いが変わった人も反映されるようにしました。'}
   ]},
   { ver:'Ver.2026/12/26-225', date:'2026-12-26', title:'保存と同期の不具合を修正', items:[
@@ -15148,6 +15151,7 @@ function stfAcctChipHTML(st){
     + '<span class="stf-sub">' + (u.lastLogin ? '最終ログイン ' + fmtTS(u.lastLogin) : '<b class="stf-wait">未ログイン</b>') + '</span>';
 }
 function renderStfList() {
+  renderShiftLineCfg();
   var l = document.getElementById('stf-list'); if (!l) return;
   if (!isAdmin) { l.innerHTML = ''; return; }
   if (!_stfAcct || (!_stfAcct.demo && Date.now() - _stfAcct.ts > 60000)) loadStfAcct();
@@ -20000,32 +20004,30 @@ function simHelpCell(numRow, row, ci) {
   if (HN_OFF_RE.test(lo) || /休|明け/.test(lo) || /^[\d.\s]+$/.test(lo)) return null;
   return {skip:lo};
 }
-/* 覚えた区分けライン（D.shiftImpCfg＝線のすぐ上の人 helpAfter とすぐ下の人 helpFrom の名前）を今回の表に当てはめる。
-   行番号で覚えると人の増減で1段ずれ、職員がヘルプに・ヘルプが職員になるので、名前で覚える。
-   2人とも居て隣どうしのときだけ、そのまま使う（ok）。それ以外は位置を仮に出して確かめてもらう（check）か、選び直してもらう（lost）。 */
+/* 設定した区分けライン（D.shiftImpCfg）を今回の表に当てはめる。
+   覚えるのは「職員の一番下の人」（helpAfter）だけ。その人が1人だけ見つかれば、すぐ下に線を引いてそのまま通す（ok）。
+   ヘルプの顔ぶれは毎月変わるので見ない（2026-12-26 本人：しばらく一番下の人は変わらない）。
+   行番号で覚えないのは、人の増減で1段ずれて職員がヘルプに化けるため。見つからない・2か所にあるときは止めて選び直してもらう（lost）。
+   一番上から全員ヘルプの表だけは、上に職員がいないので helpFrom（一番上の人）で覚える。 */
+function simLineName(n) { return fbSafeKey(String(n || '').replace(/[\u3000\s]+/g, ' ').trim()); } /* 表から読んだ名前と同じ書き方にそろえる */
 function simLineFind(people, cfg) {
-  var from = (cfg && cfg.helpFrom) || '', after = (cfg && cfg.helpAfter) || '';
-  if (!from) return {state:'none', row:-1, why:''};
-  var at = function(n){ var r = []; people.forEach(function(p, i){ if (n && p.name === n) r.push(i); }); return r; };
-  var f = at(from), a = at(after), i = f.length ? f[0] : -1, j = a.length ? a[0] : -1;
-  var q = function(n){ return '「' + n + '」'; };
-  if (f.length > 1 || a.length > 1) return {state:'lost', row:-1, why:'同じ名前（' + q(f.length > 1 ? from : after) + '）が2か所にあります。'};
-  if (i >= 0 && (after ? j === i - 1 && j >= 0 : i === 0)) return {state:'ok', row:people[i].row, why:''};
-  if (i >= 0 && j >= 0 && j < i) return {state:'check', row:people[i].row, why:'前回の境目（' + q(after) + 'と' + q(from) + '）の間に、' + people.slice(j + 1, i).map(function(p){ return q(p.name); }).join('') + 'がいます。'};
-  if (i >= 0 && j >= 0) return {state:'lost', row:-1, why:q(after) + 'と' + q(from) + 'の並びが前回と逆になっています。'};
-  if (i >= 0) return {state:'check', row:people[i].row, why:after ? '前回の線のすぐ上にいた' + q(after) + 'が見つかりません。' : '前回はいちばん上の人が' + q(from) + 'でしたが、今回はその上にも人がいます。'};
-  if (j >= 0) {
-    var below = people[j + 1];
-    return {state:'check', row:below ? below.row : people[j].row + 1, why:'前回の線のすぐ下にいた' + q(from) + 'が見つかりません。' + (below ? '' : '線より下には誰もいません。')};
-  }
-  return {state:'lost', row:-1, why:'前回の境目の人（' + (after ? q(after) + 'と' : '') + q(from) + '）が、この表に見つかりません。'};
+  var after = simLineName(cfg && cfg.helpAfter), from = after ? '' : simLineName(cfg && cfg.helpFrom), n = after || from;
+  if (!n) return {state:'none', row:-1, why:''};
+  var hit = [];
+  people.forEach(function(p, i){ if (p.name === n) hit.push(i); });
+  var who = after ? '職員の一番下の人に設定した「' + n + '」' : '前回いちばん上のヘルプだった「' + n + '」';
+  if (!hit.length) return {state:'lost', row:-1, why:who + 'が、この表に見つかりません。'};
+  if (hit.length > 1) return {state:'lost', row:-1, why:who + 'が、この表の' + hit.length + 'か所にあります。'};
+  var i = hit[0];
+  if (after) return {state:'ok', row:people[i + 1] ? people[i + 1].row : people[i].row + 1, why:''};
+  if (i === 0) return {state:'ok', row:people[0].row, why:''};
+  return {state:'check', row:people[i].row, why:who + 'の上に、今回は人がいます。'};
 }
-/* いまの線の位置から、覚える2人の名前を決める。線より下に誰もいなければ null（前回の設定を残す） */
+/* いまの線の位置から、覚える形を決める。すぐ上に人がいればその人、いなければ（一番上から全員ヘルプ）一番上の人 */
 function simLineCfg(people, lineRow) {
-  for (var i = 0; i < people.length; i++) {
-    if (people[i].row >= lineRow) return {helpFrom:people[i].name, helpAfter:i ? people[i - 1].name : ''};
-  }
-  return null;
+  if (lineRow < 0 || !people.length) return {};
+  var above = people.filter(function(p){ return p.row < lineRow; });
+  return above.length ? {helpAfter:above[above.length - 1].name} : {helpFrom:people[0].name};
 }
 function simReadRows(grid, colToDay, start, lineRow) {
   var result = {};
@@ -20364,6 +20366,27 @@ function parseShiftSheet(wb, fileName) {
 }
 
 /* ===== 区分けライン（ここから下はヘルプ） ===== */
+/* マスタの「職員の一番下の人」。取り込む前に決めておける。renderStfList の先頭から呼ぶ（名簿の追加・改名・受信に追随させるため） */
+function renderShiftLineCfg() {
+  var box = document.getElementById('shift-line-cfg');
+  if (!box) return;
+  var c = D.shiftImpCfg || {}, cur = c.helpAfter || '', names = D.stf.slice();
+  var h = '<label class="sim-cfg-lbl" for="shift-line-sel">職員の一番下の人</label><select id="shift-line-sel" class="fi" onchange="saveShiftLineCfg(this.value)"' + (adminLike() ? '' : ' disabled') + '>'
+    + '<option value="">設定しない</option>';
+  if (!cur && c.helpFrom) h += '<option value="__from" selected>一番上の「' + escH(c.helpFrom) + '」から全員ヘルプ</option>';
+  if (cur && names.indexOf(cur) === -1) h += '<option value="' + escH(cur) + '" selected>' + escH(cur) + '（名簿にいません）</option>';
+  names.forEach(function(n){ h += '<option value="' + escH(n) + '"' + (n === cur ? ' selected' : '') + '>' + escH(n) + '</option>'; });
+  h += '</select><p class="sim-ppl-note">分院の勤務表で、この人より下に並んでいる人を全員ヘルプとして取り込みます。職員を下に足したときは、ここも変えてください。</p>';
+  if (box._h !== h) { box._h = h; box.innerHTML = h; } /* 受信のたびに作り直すと、開いている選択欄が閉じる */
+}
+function saveShiftLineCfg(v) {
+  if (!adminLike() || v === '__from') return;
+  D.shiftImpCfg = v ? {helpAfter:v} : {};
+  saveD();
+  writeLog('勤務表の区分けライン', v ? '職員の一番下の人：' + v : '設定しない');
+  renderShiftLineCfg();
+  toast(v ? '「' + v + '」より下をヘルプとして取り込みます' : '区分けラインを使わない設定にしました', 'ok');
+}
 var _sim = null; /* 読み込んだ勤務表。線を動かすたびにここから読み直す */
 function simNeedsLine() { return !!(_sim && (_sim.state === 'check' || _sim.state === 'lost')); }
 function simSetLine(row) { if (!_sim) return; _sim.lineRow = row; _sim.state = 'ok'; _sim.why = ''; _sim.touched = true; simRender(); }
@@ -20374,18 +20397,32 @@ function simDaysLabel(p) {
   var cs = Object.keys(p.codes || {});
   return p.days ? p.days + '日（' + cs.map(function(c){ return c + ' ' + p.codes[c]; }).join('・') + '）' : '来る日なし';
 }
+/* いまの線がマスタの設定どおりか、保存すると設定が変わるのかを1行で出す */
+function simCfgNoteHTML() {
+  var old = D.shiftImpCfg || {}, t = '';
+  if (!_sim.touched) {
+    if (_sim.state === 'ok' && old.helpAfter) t = 'マスタの設定どおり「' + old.helpAfter + '」のすぐ下で分けています。';
+  } else {
+    var c = simLineCfg(_sim.people, _sim.lineRow);
+    if (c.helpAfter) t = c.helpAfter === old.helpAfter ? '' : '保存すると、マスタの「職員の一番下の人」が「' + c.helpAfter + '」になります。';
+    else if (c.helpFrom) t = '保存すると、次回も「' + c.helpFrom + '」が一番上なら全員をヘルプにします。';
+    else if (old.helpAfter || old.helpFrom) t = '保存すると、マスタの「職員の一番下の人」が「設定しない」になります。';
+  }
+  return t ? '<p class="sim-ppl-note">' + escH(t) + '</p>' : '';
+}
 function simPeopleHTML(people) {
   var line = _sim.lineRow, nHelp = 0, drawn = false;
   people.forEach(function(p){ if (p.help) nHelp++; });
   var h = '<div class="sim-ppl-hd">職員とヘルプの区分け<span>職員 ' + (people.length - nHelp) + '人・線より下のヘルプ ' + nHelp + '人</span></div>';
   if (simNeedsLine()) {
-    h += '<div class="sim-line-warn"><b>' + ico('alert-triangle', 14) + ' 前回の区分けラインをそのまま使えません</b><div>' + escH(_sim.why)
+    h += '<div class="sim-line-warn"><b>' + ico('alert-triangle', 14) + ' 区分けラインの位置を決められません</b><div>' + escH(_sim.why)
       + (_sim.state === 'check' ? '下の位置でよいか確かめてください。違うときは、最初のヘルプの人の「ここから下」を押します。' : '下の一覧で、最初のヘルプの人の「ここから下」を押してください。') + '</div>'
       + '<div class="sim-line-btns">' + (_sim.state === 'check' ? '<button type="button" class="btn btn-p btn-sm" onclick="simAcceptLine()">この位置でよい</button>' : '')
       + '<button type="button" class="btn btn-g btn-sm" onclick="simClearLine()">線を使わない</button></div></div>';
   } else if (line < 0) {
-    h += '<p class="sim-ppl-note">ヘルプの人が職員の下に並んでいる表では、最初のヘルプの人の「ここから下」を押すと、その人から下が全員ヘルプになります。次回も同じ位置で分けます。</p>';
+    h += '<p class="sim-ppl-note">ヘルプの人が職員の下に並んでいる表では、最初のヘルプの人の「ここから下」を押すと、その人から下が全員ヘルプになります。保存すると、すぐ上の人を「職員の一番下の人」として覚え、次回からは自動で分けます。</p>';
   }
+  h += simCfgNoteHTML();
   var lineHTML = '<div class="sim-line" id="sim-line"><span>ここから下はヘルプ</span><button type="button" class="btn btn-g btn-sm" onclick="simClearLine()">線を消す</button></div>';
   h += '<div class="sim-ppl" id="sim-ppl">';
   people.forEach(function(p){
@@ -20675,8 +20712,8 @@ function doSaveSIM() {
 
   /* 区分けライン：動かした・確かめたときだけ覚え直す。線を消したら設定も消す */
   if (_sim && _sim.touched) {
-    if (_sim.lineRow < 0) D.shiftImpCfg = {};
-    else D.shiftImpCfg = simLineCfg(_sim.people, _sim.lineRow) || D.shiftImpCfg || {};
+    D.shiftImpCfg = simLineCfg(_sim.people, _sim.lineRow);
+    renderShiftLineCfg();
   }
 
   saveD();
@@ -35300,6 +35337,8 @@ function downloadCsv(filename, rows) {
   rows.forEach(function(row){
     csv += row.map(function(c){
       var s = String(c==null?'':c);
+      /* 自由入力が = + - @ などで始まると、Excel が計算式として動かす。頭に ' を付けて文字として開かせる（数はそのまま） */
+      if (typeof c === 'string' && /^\s*[=+\-@＝＋－＠\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
       return (s.indexOf(',')!==-1||s.indexOf('\n')!==-1||s.indexOf('"')!==-1) ? '"'+s.replace(/"/g,'""')+'"' : s;
     }).join(',') + '\r\n';
   });

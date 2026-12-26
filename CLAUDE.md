@@ -90,7 +90,7 @@ var D = {
   eduProgress: {},  // 教育到達度 { 氏名: { 項目key: {lv,by,ts,hist[],goalFy?} } }。詳細は下記「実績・教育到達度」節
   eduCfg: { ceEdu:false }, // オペ・カテ症例行に教育者欄を出すか（既定OFF）
   eduItems: { ward:[], device:[], hd:[] }, // 教育到達度6分類のうち病棟外回り/機器管理/透析の細目マスタ（新設・空スタート）
-  shiftImpCfg: {},  // 勤務表の取り込みの区分けライン {helpFrom:線のすぐ下の人, helpAfter:すぐ上の人}。「Shift Import」節
+  shiftImpCfg: {},  // 勤務表の取り込みの区分けライン {helpAfter:職員の一番下の人}（一番上から全員ヘルプの表だけ {helpFrom:一番上の人}）。「Shift Import」節
   hdShiftTimes: {}, // HD遅出の勤務時間 { '遅1':{s:'11:00',e:'19:45'}, … }。読み出しは hdShiftTime(code)（無ければ HD_SHIFT_TIME_DEF）
   evtRanges: [],    // 期間イベント [{id, n, from, to, kind?:'hd', skip?:{日付:true}, by, ts}]。1日ずつの events / D.evts とは別に持ち、表示のときだけ合わせる（evtRangesOn(ds)）
   hnEduItems: [],   // 本院ヘルプへの分院ルールの説明項目 [{id:'he_…', t:'項目'}]（教育担当・管理者が編集）
@@ -1107,10 +1107,11 @@ Fixed bar at the bottom of the screen, shown only while a day page is open — `
 
 `parseShiftSheet(wb, fileName)` parses Excel → `D.shift[ym][name][day] = { shift, hd, oc }`. **The month comes from the sheet name first** (`202611`, `分202611`…): the in-sheet date (C2) is copied from the previous year's sheet and its year is sometimes left unchanged (the 2026 original had 2027 inside the 202611 sheet), so when the sheet name has a valid YYYYMM it wins and the preview shows a ⚠ line if the in-sheet date disagreed. The in-sheet date is used only when the sheet name has no year-month. `doSaveSIM()` protects days with existing duty assignments from being overwritten. Shift codes: `'CE'` (clinical engineer on duty), `'OC'` (on-call flag), HD day codes `['M','A1','A2',...]`, HD night codes `['準','準夜']`.
 
-**区分けライン（ここから下はヘルプ、`D.shiftImpCfg = {helpFrom, helpAfter}`、2026-12-26 本人）**：サポート行に書かれていなくても、線より下の人は全員 `{shift:役割|'ヘルプ', help:true}` で入れる。線を引かなければ今までどおり。
+**区分けライン（ここから下はヘルプ、`D.shiftImpCfg = {helpAfter}`、2026-12-26 本人）**：サポート行に書かれていなくても、線より下の人は全員 `{shift:役割|'ヘルプ', help:true}` で入れる。線を引かなければ今までどおり。
 - 人の読み取りは `simReadRows(grid, colToDay, start, lineRow)`（画面にもDにも触らない。`lineRow`＝線のすぐ下の人の行、-1＝なし）。`parseShiftSheet` は表を `_sim` に置くだけで、線を動かすたびに `simRender()` が読み直して確認画面と `parsedShiftData` を作り直す。人の行かどうかは `simIsPerson`（すぐ上に職員番号、または日付のセルに数字以外の文字。「CE勤務者数」などの集計の行を外すため）。
 - 線より下の1日分は `simHelpCell`：HDの役割コード・準夜→その役割、CE・「ヘルプ」など→`'ヘルプ'`、休み・空→来ない日、本院での勤務（`shiftHnCode`）・OC・知らない文字→入れずに確認画面へ出す（黙って捨てない）。**職員番号・OC・宿直の印は付けない**（OC欄の自動入力・`D.stfNo` に混ざるため）。同じ名前が線の上にもいれば職員の行だけを使う。
-- **線は行番号ではなく、すぐ上と下の2人の名前で覚える**（人の増減で1段ずれると、職員がヘルプに化けるため）。`simLineFind(people, cfg)` が、2人が隣どうしなら `ok`、片方がいない・間に人が入ったなら仮の位置で `check`、どちらもいない・並びが逆・同名が2か所なら `lost`。`check`／`lost` のあいだは保存できない（`simNeedsLine`）。覚え直すのは保存のとき、線を動かした・確かめたときだけ（`simLineCfg`）。改名は `renameStaffKeys` が付け替える。
+- **線は行番号ではなく「職員の一番下の人」の名前で覚える**（人の増減で1段ずれると、職員がヘルプに化けるため）。取り込む前にマスタの勤務表インポートの欄（`renderShiftLineCfg`／`saveShiftLineCfg`、`adminLike()`）で名簿から選んでおける（本人：取り込むたびに決めたくない）。`simLineFind(people, cfg)` は、その人が1人だけ見つかれば `ok`＝すぐ下に線を引いて確認なしで通す（下のヘルプの顔ぶれは見ない）。見つからない・2か所にあれば `lost` で、選び直すまで保存できない（`simNeedsLine`）。すぐ上に人がいない表だけ `helpFrom`（一番上の人）で覚え、その上に人が増えたら `check`。確認画面の「ここから下」で動かして保存すると同じ設定が変わる（`simLineCfg`、保存前に `simCfgNoteHTML` が知らせる）。改名は `renameStaffKeys` が付け替える。
+- 設定した人より下に新しい職員を足すとヘルプになる。名簿にいる人なら `simLineIssues` が確認事項に出す。
 - 担当を割り当てた日の保護はヘルプにも効く（その日は前の内容のまま）。名簿を固定した日は `plResync` で反映し、職員⇄ヘルプの変化は `plHelpChanged` が拾う（手で足した人は除く）。
 - 書けるのは管理者とデベロッパ（`'dev'`）。**本番でデベロッパが線を覚えさせるには `database.rules.json` の `shiftImpCfg` の反映が必要**（管理者は反映前でも使える）。
 - 試験は `node .github/scripts/ops-type-help-test.mjs`（CI でも実行）。

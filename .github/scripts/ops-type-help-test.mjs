@@ -21,7 +21,7 @@ const FN = ['escH', 'pad', 'fbSafeKey', 'normArr', 'opsIsRobotText', 'opsIsLapTe
   'opsTypeAgg', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemStaff', 'opsItemSup', 'opsItemFilled', 'opsItemsOf', 'opsItemScopeDr', 'opsItemScopeReq',
   'opsDetailRows', 'opsDetFilterDef', '_opsDetFilter', 'setOpsDetFilter', 'opsDetailFiltered', 'opsFreeCards', 'opsFreeFilled', 'exportOpsCsv', 'exportOpsDetailCsv', 'exportOpsTypeCsv',
   'HD_DAY_CODES', 'HD_SHIFT_ALIAS', 'HD_NIGHT_VALS', 'NIGHT_DUTY_VALS', 'SUPPORT_ROW_RE', 'HN_OFF_RE', 'normShiftCode', 'hdCodeNorm', 'plHdRole',
-  'shiftHnCode', 'shiftCellPair', 'SIM_WD_CHARS', 'simIsPerson', 'simHelpCell', 'simLineFind', 'simLineCfg', 'simReadRows', 'simNeedsLine', 'simLineIssues',
+  'shiftHnCode', 'shiftCellPair', 'SIM_WD_CHARS', 'simIsPerson', 'simHelpCell', 'simLineName', 'simLineFind', 'simLineCfg', 'saveShiftLineCfg', 'simReadRows', 'simNeedsLine', 'simLineIssues',
   'validateShiftData', 'dayHasDutyAssigned', 'doSaveSIM', 'getShiftForDay', 'plNewPerson', 'PL_ZONES', 'plZone', 'plDerive', 'plHelpChanged', 'hnEduPeople'];
 const csv = [], toasts = [], confirms = [];
 const ctx = vm.createContext({
@@ -29,7 +29,7 @@ const ctx = vm.createContext({
   sumDsList: () => Object.keys(ctx.D.pages).sort(), sumRange: () => ({ label: '期間' }), sumFileLabel: () => 'x', downloadCsv: (n, r) => csv.push([n, r]),
   opsItemStartMin: () => null, opsItemRobo: () => null, schedMinToHM: String, mwCount: () => 0, renderOpsSummary() {}, toast: m => toasts.push(m),
   confirm: m => { confirms.push(m); return true; }, autoSaveSnapshot() {}, saveFirebaseSnapshot() {}, saveD() {}, writeLog() {}, closeSIM() {}, safeRenderPage() {},
-  applyStaffAdjustments() {}, getDutyCfg: () => [], ensureStaffZone: () => ({ ce: {}, hd: {} }),
+  renderShiftLineCfg() {}, adminLike: () => ctx.admin, admin: true, applyStaffAdjustments() {}, getDutyCfg: () => [], ensureStaffZone: () => ({ ce: {}, hd: {} }),
 });
 // PL_ZONES は複数行なので終わりの ]; まで取る
 const src = FN.map(n => n === 'PL_ZONES' ? html.slice(html.indexOf('\nvar PL_ZONES = ['), html.indexOf('\n];', html.indexOf('\nvar PL_ZONES = [')) + 3) : grab(n)).join('\n');
@@ -87,6 +87,13 @@ ctx.exportOpsTypeCsv(); [, c] = csv.pop();
 assert.ok(c.some(r => r.join('|') === 'オペ|ロボット支援下|消化器外科|低位前方切除術|1|1'));
 ctx._opsSumView = 'detail'; ctx.exportOpsCsv(); [, c] = csv.pop();
 assert.equal(c[0][3], '種類'); assert.ok(c.slice(1).every(r => r[3] && r.length === c[0].length));
+// CSV：自由入力が計算式として動かない。数・ふつうの文字はそのまま
+let text = '';
+const dl = vm.createContext({ Blob: class { constructor(a) { text = a[0]; } }, URL: { createObjectURL: () => 'x', revokeObjectURL() {} }, setTimeout() {}, toast() {},
+  document: { createElement: () => ({ click() {}, style: {}, setAttribute() {} }), body: { appendChild() {}, removeChild() {} } } });
+vm.runInContext(grab('downloadCsv'), dl);
+dl.downloadCsv('x.csv', [['=HYPERLINK("a","b")', '+1+2', '-cmd', '@SUM(1)', ' =1', '＝1'], [-5, '-5', '3', 0, null, 'TUR-P']]);
+assert.equal(text.slice(1), `"'=HYPERLINK(""a"",""b"")",'+1+2,'-cmd,'@SUM(1),' =1,'＝1\r\n-5,-5,3,0,,TUR-P\r\n`);
 console.log('手術の種類別（合算しない・落とさない・中止は別・CSV） OK');
 
 /* ===== 2. 区分けライン ===== */
@@ -130,15 +137,21 @@ assert.ok(dup.people[2].dup); assert.deepEqual(dup.result['青木 一'], base.re
 // 覚えた線の当てはめ
 const find = (l, cfg) => { const p = ctx.simReadRows(sheet(l), C2D, 5, -1).people; const r = ctx.simLineFind(p, cfg); return [r.state, r.row < 0 ? '' : (p.find(x => x.row === r.row) || {}).name || '下に誰もいない', r.why]; };
 const cfg = plain(ctx.simLineCfg(base.people, line));
-assert.deepEqual(cfg, { helpFrom: '大野 五', helpAfter: '井上 二' });
+assert.deepEqual(cfg, { helpAfter: '井上 二' }, '覚えるのは職員の一番下の人だけ');
 assert.deepEqual(find(list, {}).slice(0, 2), ['none', '']); assert.equal(find(list, undefined)[0], 'none');
-assert.deepEqual(find([N, A, B, H], cfg).slice(0, 2), ['ok', '大野 五'], '上に人が増えて行がずれても同じ人の上');
-const mid = find([A, B, N, H], cfg); assert.deepEqual(mid.slice(0, 2), ['check', '大野 五']); assert.match(mid[2], /小林 八/);
-assert.deepEqual(find([A, H, H2], cfg).slice(0, 2), ['check', '大野 五'], '線の上の人がいない');
-assert.deepEqual(find([A, B, H2], cfg).slice(0, 2), ['check', '加藤_六'], '線の下の人がいない');
-assert.deepEqual(find([A, B], cfg).slice(0, 2), ['check', '下に誰もいない']);
-assert.equal(find([A, N], cfg)[0], 'lost'); assert.equal(find([H, A, B], cfg)[0], 'lost'); assert.equal(find([A, B, H, B], cfg)[0], 'lost');
-assert.equal(find([H, H2], { helpFrom: '大野 五', helpAfter: '' })[0], 'ok'); assert.equal(find([A, H], { helpFrom: '大野 五', helpAfter: '' })[0], 'check');
+assert.deepEqual(find([N, A, B, H], cfg).slice(0, 2), ['ok', '大野 五'], '上に人が増えて行がずれても同じ人の下');
+assert.deepEqual(find([A, B, H2], cfg).slice(0, 2), ['ok', '加藤_六'], 'ヘルプの顔ぶれが変わっても自動で通る');
+assert.deepEqual(find([A, B, N, H], cfg).slice(0, 2), ['ok', '小林 八']);
+assert.deepEqual(find([A, B], cfg).slice(0, 2), ['ok', '下に誰もいない'], 'ヘルプが1人もいない月も止めない');
+const gone = find([A, N, H], cfg); assert.equal(gone[0], 'lost', '設定した人がいないと止まる'); assert.match(gone[2], /井上 二.*見つかりません/);
+assert.match(find([A, B, H, B], cfg)[2], /2か所/); assert.equal(find([A, B, H, B], cfg)[0], 'lost');
+assert.equal(find([A, B, H], { helpAfter: '井上　二' })[0], 'ok', '名簿側が全角の空白でも同じ人');
+// 一番上から全員ヘルプ／以前の形
+assert.deepEqual(plain(ctx.simLineCfg(base.people, base.people[0].row)), { helpFrom: '青木 一' });
+assert.deepEqual(plain(ctx.simLineCfg(base.people, -1)), {}); assert.deepEqual(plain(ctx.simLineCfg([], 5)), {});
+assert.deepEqual(find([H, H2], { helpFrom: '大野 五' }).slice(0, 2), ['ok', '大野 五']);
+assert.deepEqual(find([A, H], { helpFrom: '大野 五', helpAfter: '' }).slice(0, 2), ['check', '大野 五']); assert.equal(find([A, B], { helpFrom: '大野 五' })[0], 'lost');
+assert.deepEqual(find([A, B, H2], { helpFrom: '大野 五', helpAfter: '井上 二' }).slice(0, 2), ['ok', '加藤_六'], '2人とも覚えた形は職員の側だけを見る');
 console.log('区分けラインの読み取りと、翌月の当てはめ OK');
 
 /* ===== 3. 保存と、つながる先 ===== */
@@ -162,6 +175,10 @@ assert.ok(plain(ctx.hnEduPeople()).some(x => x.name === '大野 五' && x.last =
 // 線を動かしていなければ設定はそのまま、消したら設定も消える
 setSim('ok', line, false); ctx.D.shiftImpCfg = { ...cfg }; ctx.doSaveSIM(); assert.deepEqual(plain(ctx.D.shiftImpCfg), cfg);
 setSim('none', -1, true); ctx.doSaveSIM(); assert.deepEqual(plain(ctx.D.shiftImpCfg), {});
+// マスタの設定
+freshD(); ctx.saveShiftLineCfg('井上 二'); assert.deepEqual(plain(ctx.D.shiftImpCfg), { helpAfter: '井上 二' });
+ctx.admin = false; ctx.saveShiftLineCfg(''); assert.deepEqual(plain(ctx.D.shiftImpCfg), { helpAfter: '井上 二' }, '権限が無ければ変えない'); ctx.admin = true;
+ctx.saveShiftLineCfg(''); assert.deepEqual(plain(ctx.D.shiftImpCfg), {});
 // 確認事項
 freshD(); ctx.D.stf.push('大野 五');
 const read = ctx.simReadRows(g, C2D, 5, line), iss = plain(ctx.simLineIssues(read.people)).map(x => x.msg).join('\n');
