@@ -94,6 +94,16 @@ const dl = vm.createContext({ Blob: class { constructor(a) { text = a[0]; } }, U
 vm.runInContext(grab('downloadCsv'), dl);
 dl.downloadCsv('x.csv', [['=HYPERLINK("a","b")', '+1+2', '-cmd', '@SUM(1)', ' =1', '＝1'], [-5, '-5', '3', 0, null, 'TUR-P']]);
 assert.equal(text.slice(1), `"'=HYPERLINK(""a"",""b"")",'+1+2,'-cmd,'@SUM(1),' =1,'＝1\r\n-5,-5,3,0,,TUR-P\r\n`);
+// 途中に CR だけがあっても1つのマスのまま（囲まないと Excel が行を分け、続きが計算式になる）
+dl.downloadCsv('x.csv', [['a\r=1+1', 'b']]); assert.equal(text.slice(1), '"a\r=1+1",b\r\n');
+// CSVの書き出しは downloadCsv だけ（別の書き出しを作ると計算式の対策が抜ける）
+assert.equal(html.split("type:'text/csv").length - 1, 1); assert.equal((html.match(/a\.download\s*=\s*'[^']*\.csv|\.csv'\s*;/g) || []).length, 0);
+// 担当表：担当枠の名前が = で始まっても文字のまま、値と並びは今までどおり
+Object.assign(dl, { asY: 2027, asM: 0, pad: ctx.pad, WDL: ctx.WDL, plPeople: () => ({}), plPlaceLabel: () => null, plSurplusNames: () => ['井上 二'],
+  getDutyCfg: () => [{ id: 's1', label: '=1+1' }, { id: 's2', label: 'カテ担当' }],
+  D: { stf: ['青木 一', '井上 二', '上田 三'], stfHidden: { '上田 三': true }, pages: { '2027-01-04': { duties: { s1: '青木 一', s2: '青木 一' }, ocData: { staff: '井上 二' } } } } });
+vm.runInContext(grab('exportAtCsv'), dl); dl.exportAtCsv();
+assert.equal(text.slice(1), "日付,曜日,青木 一,井上 二,余剰\r\n2027/1/4,月,'=1+1/カテ担当,OC,井上 二\r\n");
 console.log('手術の種類別（合算しない・落とさない・中止は別・CSV） OK');
 
 /* ===== 2. 区分けライン ===== */

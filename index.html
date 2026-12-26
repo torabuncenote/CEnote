@@ -7448,10 +7448,11 @@ var APP_VERSION = 'Ver.2026/12/26-226';
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
   { ver:'Ver.2026/12/26-226', date:'2026-12-26', title:'CE集計に手術の種類別を追加、勤務表の取り込みにヘルプの区分け', items:[
-    {t:'new', notify:true, img:'img/whatsnew/ops-type.jpg', alt:'CE集計の種類と術式の件数', cap:'①種類を押すと術式ごとの件数、②でその種類の明細が開きます', d:'CE集計に「種類と術式の件数」を追加しました。ロボット支援下・腹腔鏡下などの種類ごとの件数が並び、種類を押すと中の術式ごとの件数が見られます。'},
-    {t:'imp', notify:true, d:'CE集計の明細を、手術の種類で絞り込み・並べ替え・まとめ表示できるようにしました。'},
+    {t:'new', img:'img/whatsnew/ops-type.jpg', alt:'CE集計の種類と術式の件数', cap:'①種類を押すと術式ごとの件数、②でその種類の明細が開きます', d:'CE集計に「種類と術式の件数」を追加しました。ロボット支援下・腹腔鏡下などの種類ごとの件数が並び、種類を押すと中の術式ごとの件数が見られます。'},
+    {t:'imp', d:'CE集計の明細を、手術の種類で絞り込み・並べ替え・まとめ表示できるようにしました。'},
     {t:'imp', d:'CE集計のCSVに手術の種類を追加しました。種類・術式ごとの件数だけのCSVも出せます。'},
     {t:'fix', d:'CE集計の「術式別」で、同じ名前の術式が腹腔鏡下とロボット支援下で合算されていたのを分けました。明細のカードとCSVの件数から中止を除き、中止は別に出します。'},
+    {t:'fix', d:'CSVに書き出した文字が「=」などで始まるとき、Excelで計算式として動くことがあったのを防ぎました（担当表・集計・スキルマップ）。'},
     {t:'new', admin:true, img:'img/whatsnew/shift-help-line.jpg', alt:'マスタの勤務表インポートの欄', cap:'①「職員の一番下の人」を選んでおきます', d:'マスタの「勤務表インポート」に「職員の一番下の人」の設定を追加しました。勤務表でその人より下に並んでいる人は、サポート行に書かれていなくても、毎月自動でヘルプとして入ります。設定した人が表にいないときは、保存の前に確認が出ます。'},
     {t:'fix', admin:true, d:'「勤務表から取り込み直す」で、職員とヘルプの扱いが変わった人も反映されるようにしました。'}
   ]},
@@ -7464,8 +7465,8 @@ var APP_CHANGELOG = [
     {t:'fix', d:'名前や備考に「"」や「<」などの記号があると、備考が途中で切れたり表示が崩れたりする問題を修正しました。'}
   ]},
   { ver:'Ver.2026/12/25-224', date:'2026-12-25', title:'患者さんの情報の確認を見直し', items:[
-    {t:'imp', notify:true, img:'img/whatsnew/phi-stop.jpg', alt:'患者さんの情報があり送信できないときの画面', cap:'①「修正する」を押して、色の付いた部分を直す', d:'患者さんの情報の確認が、ふつうの業務の文では出にくくなりました。フルネーム・8桁の患者ID・カルテ番号・生年月日があると送信できません。「〇〇様」や、「〇〇さん」と診療の言葉（穿刺・血圧など）、号室があるときは確認が出ます。'},
-    {t:'imp', notify:true, img:'img/whatsnew/phi-check.jpg', alt:'患者さんの情報かどうかを確かめる画面', cap:'①色の付いた部分を見て、職員やメーカーの人のことなら②「確認して送信」', d:'確認の画面で、引っかかった部分に色が付くようになりました。'}
+    {t:'imp', img:'img/whatsnew/phi-stop.jpg', alt:'患者さんの情報があり送信できないときの画面', cap:'①「修正する」を押して、色の付いた部分を直す', d:'患者さんの情報の確認が、ふつうの業務の文では出にくくなりました。フルネーム・8桁の患者ID・カルテ番号・生年月日があると送信できません。「〇〇様」や、「〇〇さん」と診療の言葉（穿刺・血圧など）、号室があるときは確認が出ます。'},
+    {t:'imp', img:'img/whatsnew/phi-check.jpg', alt:'患者さんの情報かどうかを確かめる画面', cap:'①色の付いた部分を見て、職員やメーカーの人のことなら②「確認して送信」', d:'確認の画面で、引っかかった部分に色が付くようになりました。'}
   ]},
   { ver:'Ver.2026/12/25-223', date:'2026-12-25', title:'連絡表とOC集計の同期修正', items:[
     {t:'fix', d:'複数端末での操作や通信の復帰時に、別のチェックや症例、OC担当者の記録が消えたり元に戻ったりする問題を修正しました。'},
@@ -35339,7 +35340,7 @@ function downloadCsv(filename, rows) {
       var s = String(c==null?'':c);
       /* 自由入力が = + - @ などで始まると、Excel が計算式として動かす。頭に ' を付けて文字として開かせる（数はそのまま） */
       if (typeof c === 'string' && /^\s*[=+\-@＝＋－＠\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
-      return (s.indexOf(',')!==-1||s.indexOf('\n')!==-1||s.indexOf('"')!==-1) ? '"'+s.replace(/"/g,'""')+'"' : s;
+      return /[",\r\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
     }).join(',') + '\r\n';
   });
   var blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
@@ -35664,16 +35665,7 @@ function exportAtCsv() {
     row.push(_csvSur.join('/'));
     rows.push(row);
   }
-  var csv='﻿';
-  rows.forEach(function(row){
-    csv+=row.map(function(c){var s=String(c);return(s.indexOf(',')!==-1||s.indexOf('\n')!==-1||s.indexOf('"')!==-1)?'"'+s.replace(/"/g,'""')+'"':s;}).join(',')+'\r\n';
-  });
-  var blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');
-  a.href=url; a.download='分院CE担当表_'+asY+'年'+(asM+1)+'月.csv';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadCsv('分院CE担当表_'+asY+'年'+(asM+1)+'月.csv', rows); /* CSVの書き出しは全部ここを通す（計算式の対策を二重に持たない） */
 }
 
 /* ===== 1日の流れの元になる予定（2026-11-30 タイムラインの小窓と手で置く予定を撤去し、連絡表の「次の予定」へ） =====
