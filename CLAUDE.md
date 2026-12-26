@@ -1130,14 +1130,23 @@ D.shiftReqCfg = {}  // visibility:'self'|'count'|'all'、deadlines:{'YYYY-MM':'Y
 
 ### PHI Detection
 
-`detectPHI(text)` → `{ red: [...], yellow: [...] }`. `showPHIPopup(opts)` is the unified warning modal.
+`detectPHI(text)` → `{ red, yellow, hits:[{s,e,lv}], text }`. `showPHIPopup(opts)` is the unified warning modal（`phiExcerptHTML` が `hits` の場所に色を付けて出す）.
+
+**2026-12-25 作り直し（本人）**：以前は除外リストに無い漢字2〜4文字をすべて「氏名かも」としていて、普通の業務文の大半で警告が出て読まれなくなっていた。**「名前らしい漢字」だけで警告する形に戻さないこと。** 患者さんのことを書いていそうな文だけに絞る。
+- **赤（`phiHasBlock`＝送信・保存を止める）**：フルネーム（一覧の姓＋名 `phiGivenLen`）・8桁の患者ID・カルテ番号（5桁以上）・生年月日（日付があるとき）。
+- **黄（確認すれば送れる）**：〇〇様／〇〇さん＋前後40文字に診療の言葉（`PHI_CLIN`・`PHI_DISEASE`）／「患者」の直後の姓／号室。職員と同じ姓の「さん」は状態の言葉（`PHI_STATE`）があるときだけ、業者の話（`PHI_VENDOR`）も同じ。
+- **出さない**：〇〇先生・登録済みの人のフルネーム（`phiKnownNames`）・地名・会社名・病名だけ・姓＋イニシャル・ID下4桁・機器や書類の番号。例外は「患者・診察・カルテ・Pt」が直前にあるときは使わない。職名の例外は名前に空白なしで付いたものだけ（空白をはさめば確認）。
+- 名の一覧に無い名（姓＋漢字1〜3文字）は、「患者：」「患者名」の直後なら止め、診療の言葉が近くにあれば確認（`PHI_NOT_GIVEN`・`phiCommonWord` で地名・業務の言葉を除く）。見逃すと分かっている書き方：敬称も「患者」も無い姓だけ（「田中 穿刺困難」）、一覧に無い姓で敬称なし。
+- **AI（外部）へ送る前の確認（kb.js の `kbPhiBad`・`kbPhiQ`）とエラー記録の伏せ字は `detectPHIStrict`**（以前からの厳しい判定＋新しい赤）。使いやすさのために緩めない。kb.js では `kbPhiRed` だけを通し、判定の関数が無い・失敗したときは「送らない」に倒す（古い画面が新しい kb.js を読むことがあるため）。
+- 説明の文字列は操作ログに残るので、名前・番号そのものを入れない。氏名の説明には必ず「氏名」を含める（機器名・担当者名を書く欄は `phiNonName` で氏名以外だけを見る）。
+- 直したら `node .github/scripts/phi-test.mjs`（架空の文。警告を出さない文・確認・止める文の3組）に例を足す。
 
 - **Memos**: `postMemo(ds)` calls `detectPHI` explicitly.
 - **`#main` free-text fields**: `initPHIGuard()` attaches a delegated `focusout` listener on `#main` — covers all `textarea`/`input[type=text]` added under `#main` automatically.
 - **Board (`#pane-board`)**: Outside `#main` — `postBoard()` and `postBoardReply()` call `detectPHI` explicitly. Any new board input fields must do the same.
 - **Memo inputs**: Exclude only `#memo-new`, `textarea.mp-ri` and `.mp-edit-form textarea` from the delegated check. A focusout popup intercepts the submit click. `postMemo`, `postMemoReply` and `saveMemoEdit` call `detectPHI` on submit. Respect `phiHasBlock` and run the confirmed action once for the same draft and session.
 - **Tasks (`#pane-task`)**: Outside `#main` — `saveTaskFromModal()` calls `detectPHI` on `title+'\n'+desc` explicitly before persisting.
-- **Makers (`#pane-makers`)**: Outside `#main`, so `initPHIGuard` does not cover its modals either. Only the 備考 field is guarded — `saveMakerFromModal()` calls `phiGuardText(note, ...)` explicitly. メーカー名・担当者名・電話番号・メールには**意図的に** `detectPHI` をかけない: `detectPHI` detects 姓＋漢字 patterns as a personal name and hard-blocks the save, but the 担当者 field's whole purpose is to hold a manufacturer employee's name, so applying it there would permanently block legitimate input.
+- **Makers (`#pane-makers`)**: Outside `#main`, so `initPHIGuard` does not cover its modals either. Only the 備考 field is guarded — `saveMakerFromModal()` calls `phiGuardText(note, ...)` explicitly. メーカー名・担当者名・電話番号・メールには**意図的に** `detectPHI` をかけない: `detectPHI` blocks full names, but the 担当者 field's whole purpose is to hold a manufacturer employee's name, so applying it there would permanently block legitimate input.
 
 ### Media Uploads
 
@@ -1263,7 +1272,7 @@ Independent Firebase path (like `/board`), not part of the `D` object — the "5
 - `taskPersist(id, t)` follows the optimistic-update pattern: mutate `_tasksData` + re-render immediately, then `fbDB.ref('/tasks/'+id).update(…)` with only the `TASK_FIELDS` keys (never `set(t)` — that would wipe comments) (local/preview mode skips the Firebase write, cache-only, same as `postBoard`). On write failure the `.catch` rolls the cache back to the previous value and re-renders (`taskDelete` likewise restores the deleted entry) so the UI never shows a phantom saved/deleted state.
 - Listener setup/teardown mirrors `/board`: `fbDB.ref('/tasks').on('value', ...)` inside `fbInit()`'s `if (!dataListenerOn)` block; `fbDB.ref('/tasks').off()` plus `_tasksData={}; _taskView=null; _taskFilter='all';` on logout.
 - **Assignment notification**: `_doSaveTask()` calls `notifyTaskAssigned(name, t)` for each name in `asg` that is **not** already in the previous `assignees` and is **not** `taskSelfName()`. That helper resolves the name via `getUidByName()` and pushes to `/notifications/{uid}` through the existing `sendNotificationToUid()` (which also fires FCM + EmailJS). The recipient's `startNotifListener()` → `showNotifPopup()` shows it in real time, or on next login if they're offline. Staff with no linked account are silently skipped.
-- **コメント・未読・期限と完了の知らせ（2026-11-11）**：`t.comments = {cid: {uid, name, text, ts}}`（`/tasks/{id}/comments/{cid}` に1件ずつ書く。読み出しは `taskComments(t)`）。書き込みは `taskPostComment(id)`／`taskDelComment(id, cid)`（消すのは本人と `adminLike()`）。患者情報は赤だけで止める（黄色は「了解」でも当たるため止めない＝改善要望と同じ判断）。**`taskPersist` は `set()` ではなく `TASK_FIELDS` の欄だけを `update()` で送る**——丸ごと書くと編集中に付いた他の人のコメントが消えるため。タスクの欄を足したら `TASK_FIELDS` にも足すこと。
+- **コメント・未読・期限と完了の知らせ（2026-11-11）**：`t.comments = {cid: {uid, name, text, ts}}`（`/tasks/{id}/comments/{cid}` に1件ずつ書く。読み出しは `taskComments(t)`）。書き込みは `taskPostComment(id)`／`taskDelComment(id, cid)`（消すのは本人と `adminLike()`）。患者情報は投稿と同じ確認を通す（赤＝止める、黄＝確認）。**`taskPersist` は `set()` ではなく `TASK_FIELDS` の欄だけを `update()` で送る**——丸ごと書くと編集中に付いた他の人のコメントが消えるため。タスクの欄を足したら `TASK_FIELDS` にも足すこと。
   - 知らせはアプリ内だけ（`notifyInApp(uid, …)` → `/notifications`。メールは送らない＝`sendNotificationToUid` を使わない）。コメントは `taskNotifyRelated`（担当者＋作成者、自分と重複は除く、`type:'taskc'`・`taskId`）、完了は `taskNotifyDone`（作成者へ、`taskCycleStatus` と編集画面で完了にしたとき）。
   - 期限：`taskDailyCheck()` が1日1回（初回受信の6秒後・毎分の `checkTimeNotifs`、同じ日は端末内 `ce2_taskchk_{uid}` で何もしない）、自分が担当の未完了で前日（`d1`）・当日（`d0`）・超過（`over`）のものを、**自分あての** `/notifications/{uid}/due_{id}_{種類}_{期限}` に無いときだけ書く（端末を2台使っても1回）。タスク画面をまだ開いていなければ `/tasks` を `once` で1回だけ読む（常時受信はしない）。カードの表示は `taskDueHTML(t, today)`。
   - 未読：端末内の既読時刻 `ce2_taskseen_{uid}`（無ければ `taskSeenBase()`＝その端末で初めて使った時刻）と、届いたコメントの知らせの印 `ce2_taskunread_{uid}`（`startNotifListener` → `taskNoteNotifs`）。件数は `taskUnreadN(id, t)`、タブのバッジは `taskRefreshBadge()`。コメント欄を開く（`taskToggleComments`）と既読。描き直しは `taskSetBody(el, h)` を通す（書きかけのコメントとカーソルを戻す）。
@@ -1333,7 +1342,7 @@ Incomplete memo posts show a 📅 button (`.mp-move`) next to the 済 checkbox i
 
 返事・コメントは**書いた本人だけ**が直せる（管理者でも他人の返事は直さない。消すのは従来どおり）。小窓は `openTextEditModal({title, text, max, phi, onSave})` の1つを共用し、空にはできない。直したものには `editedAt` を持たせ、`editedMarkHTML(x)` が「（編集済み）」を出す。
 - 申し送りの返信 `editMemoReply(ds, mkey, rid)`（`bindMemoListEvents` の `data-action="editMemoReply"`、`saveDPage`）、掲示板の返信 `editBoardReply(postId, rid)`（`/board/{id}/replies/{rid}` に text・editedAt だけ update）、タスクのコメント `taskEditComment(id, cid)`（同じく update。知らせは送り直さない）、改善要望のやり取り `fbEditComment(id, cid, role)`（本人は by:'user'、管理者・開発は by:'admin' のうち自分の分）、担当の希望 `dreqEdit(el)`（入力欄に戻して同じ id に書き直す。`_dreqEditId`。出した時刻・status・reply は元のまま）。
-- 患者情報の確認は投稿と同じ基準（申し送り・掲示板は赤も黄色、タスク・改善要望は赤だけ）。
+- 患者情報の確認は投稿と同じ基準（どこも赤＝止める、黄＝確認）。
 - **改善要望の本人の書き換えは `database.rules.json` の `feedback/$id/comments/$cid` の変更（`!data.exists() || data.child('by').val() === 'user'`）の反映が必要**。未反映だと直せず、トーストで知らせる。ほかの4つはルール変更なし。
 
 ### Memo Replies (申し送りの返信)
@@ -1370,7 +1379,7 @@ The day page does **not** show an inline tablet section (it would occupy too muc
 - 対応側の返信は `by:'admin'` と `authorUid` を保存し、修正は書いた本人だけ（旧返信で書き手がない場合は従来どおり管理者）。開発には進捗 `status` と `stTs`、自分の返信だけを書き込み許可。要望の削除は管理者だけ。返信の書きかけは画面内で保持し、アカウント切替時に破棄。
 
 - **匿名（`anon`）のときは uid も名前も保存せず、`writeLog` も呼ばない**（writeLog は操作者名を自動で記録するため）。
-- 本文は `#main` の外なので `detectPHI` を明示的に通すが、**止めるのは赤（患者ID・患者の姓名など）だけ**。黄色（氏名らしい文字列）は、要望がアプリの言葉（「どの操作が」「担当表」）だらけで毎回当たるため止めない（使用物品・メーカー担当者名と同じ判断）。
+- 本文は `#main` の外なので `detectPHI` を明示的に通す（赤＝止める、黄＝確認。2026-12-25 に判定を絞ったので黄も出すようにした）。
 - 画像は `compressImage` → dataURL で本体に入れる（Storage は使えない）。ルールで1枚40万文字までに制限。
 - 場所の初期値は「どの画面から来たか」（`swTab` が `_fbFrom` に記録）から推測する。プレビューは `localStorage ce2_feedback_pv` に保存して管理者画面まで試せる。
 - **本番で使うには `database.rules.json` の `feedback`・`feedbackSeen`・`feedbackMemo` の反映が必要**（未反映だと送信・読み込み時にトーストで知らせる。自分の要望は読み込めない旨を表示する）。

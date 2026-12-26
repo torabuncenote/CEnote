@@ -1381,21 +1381,24 @@ function kbAiErrMsg(e) {
   if (!navigator.onLine) return 'ネットにつながっていないため、AIは使えません。下の記録をご覧ください';
   return 'AIのまとめを作れませんでした（' + (e.message || e) + '）';
 }
+/* AIへ送る前の判定の本体。開きっぱなしの古い画面（detectPHIStrict が無い版）が新しい kb.js を読むことがあるので、
+   そのときは以前の detectPHI を使い、どちらも無ければ「送らない」に倒す（判定できないものを外へ出さない） */
+function kbPhiRed(text) {
+  var f = typeof detectPHIStrict === 'function' ? detectPHIStrict : (typeof detectPHI === 'function' ? detectPHI : null);
+  if (!f) return true;
+  try { return ((f(text) || {}).red || []).length > 0; } catch (e) { return true; }
+}
 /* 送る根拠の患者情報の確認。伏せ字の後の文で見て、赤が1つでもあれば（氏名も含む）その記録の本文は送らない。
    職員・医師・メーカーの名前は先に伏せ字になっているので、残る氏名の赤は患者の名前の疑いがある
    （2026-12-06 本番777件で数えると、止まるのは5件だけ） */
 function kbPhiBad(text) {
-  if (typeof detectPHI !== 'function') return false;
-  var res = detectPHI(text || '');
-  return (res.red || []).length > 0;
+  return kbPhiRed(text || '');
 }
 /* 質問を外へ送ってよいか。伏せ字の後の質問で見て、赤が1つでもあれば（氏名も含む）送らない。
    職員・医師の名前は先に伏せ字になるので、残る赤は患者情報の疑いがある */
 function kbPhiQ(q) {
-  if (typeof detectPHI !== 'function') return false;
   if (!KB.ctx) KB.ctx = kbMaskCtx(kbNamesFrom(D));
-  var res = detectPHI(kbMask(KB.ctx, q));
-  return (res.red || []).length > 0;
+  return kbPhiRed(kbMask(KB.ctx, q));
 }
 function kbAsk(q) {
   var aiEl = document.getElementById('kb-ai'); if (!aiEl) return;

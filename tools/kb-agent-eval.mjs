@@ -98,7 +98,7 @@ while ((m = reVar.exec(html))) {
 }
 const want = ['opsItemsOf', 'opsItemFilled', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemStaff', 'opsItemIsRobot', 'opsItemIsLap', 'opsItemScopeReq',
   'opsItemStartMin', 'opsItemTitle', 'opsItemTimeLabel', 'ocKind', 'ocKindLabel', 'hdCountN', 'hdCountSpFilled', 'hdWardN', 'hdEmCount', 'hdCountTotal',
-  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHI', 'GD_CARDS', 'GD_FAQ', 'jpHolidayName'];
+  'mwItems', 'mwItemFilled', 'mwCount', 'getDutyCfg', 'getShiftForDay', 'eduCatItems', 'getDutyMaster', 'supMasterOf', 'devMasterOf', 'detectPHIStrict', 'GD_CARDS', 'GD_FAQ', 'jpHolidayName'];
 const got = new Set(), order = [];
 function need(n) {
   if (got.has(n) || !defs[n]) return; got.add(n);

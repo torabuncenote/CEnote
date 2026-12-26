@@ -2367,6 +2367,10 @@ details.ana-old>summary{cursor:pointer;margin:0}details.ana-old[open]>summary{ma
 .phi-desc{font-size:12px;color:var(--txt2);margin-bottom:8px;line-height:1.7}
 .phi-list{margin:0 0 10px;padding:8px 12px 8px 28px;font-size:12px;color:var(--txt);background:var(--sur2);border:1px solid var(--bdr);border-radius:6px;line-height:1.7}
 .phi-list li{margin-bottom:2px}
+.phi-excerpt{margin:0 0 8px;padding:9px 12px;font-size:13px;line-height:1.8;color:var(--txt);background:var(--sur);border:1px solid var(--bdr);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow-y:auto}
+.phi-hit{padding:1px 3px;border-radius:3px;font-weight:700}
+.phi-hit.r{background:var(--alert-bg);color:var(--alert-fg);box-shadow:inset 0 0 0 1px var(--alert-bdr)}
+.phi-hit.y{background:var(--warn-bg);color:var(--warn-fg);box-shadow:inset 0 0 0 1px var(--warn-bdr)}
 .phi-fix{background:var(--ac-bg);border:1px solid var(--ac);border-radius:6px;padding:8px 11px;font-size:12px;color:var(--txt);line-height:1.7}
 .memo-media-preview{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2px}
 .memo-media-prev-item{position:relative;border-radius:5px;overflow:hidden;border:1px solid var(--bdr)}
@@ -6466,7 +6470,7 @@ function renderSpec() {
   S += '<div class="spec-p">曜日別業務（<code>D.wd[曜日]</code>）の各項目はテキストのみの旧形式、または <code>{t, wk, once, subs, sid, notif}</code> 等を持つオブジェクト形式（更新は必ず <code>itemRebuild(oldIt, patch)</code> 経由。patchに無いキーは保持される）。<code>wk</code> は週指定配列（0=最終週、1〜5=第N週、未指定なら毎週）。<code>once:true</code> は週指定がある項目にのみ許可され、「同じ月内でその項目が該当する対象日のうち、いずれか1日で実施していれば他の対象日もチェック済み扱いにする」フラグ。判定は <code>wdOnceDoneOn(ds, ent)</code> が同月の <strong>ds より前</strong> の対象日だけを昇順に走査して行う（未来方向は見ない＝後の操作で過去の記録が書き換わって見える事故を避ける設計）。<code>subs</code> は設置部署名の配列、<code>sid</code> は初回登録時に採番される安定ID（部署リストを空にしても保持され、業務名や部署名を変えても実績との紐付けが切れない）。部署ごとの消し込み実績は <code>D.pages[ds].subChecks[sid][部署名] = {by, ts}</code> に保存され、<code>wdSubProgress(ds, sid)</code> が同じ暦月のページだけを走査して集計する（月が変われば自動的に0件へ戻る＝月次リセット）。チェックリストの done/total 集計は <code>clStatus(ds)</code> が唯一の入口で、進捗％（<code>getPct</code>）・ダッシュボード・消し込みバー（<code>closeItems</code>）はすべてこれを呼ぶ。</div>';
   S += '<div class="spec-h2">4-6. 業務連絡・申し送り</div>';
   S += '<div class="spec-p">投稿リスト形式。名前・日時を自動記録。画像・動画を添付可（画像は自動圧縮800px/JPEG55%）。動画は50MBまで。Ctrl+Enterで送信。自分の投稿は自分で削除可、管理者は全員分削除可。</div>';
-  S += '<div class="spec-p"><strong>患者情報検知機能</strong>：送信ボタン押下時に本文を自動スキャン。フルネーム・8桁患者IDを検知すると送信ブロック（是正案を提示）。カルテ番号・生年月日・病室番号・病名文脈・姓＋敬称・下4桁ID・姓＋イニシャルは警告表示後に確認送信可。</div>';
+  S += '<div class="spec-p"><strong>患者情報検知機能</strong>：送信ボタン押下時に本文を自動スキャン。フルネーム・8桁患者ID・カルテ番号・生年月日を検知すると送信ブロック（直し方を提示）。「〇〇様」、「〇〇さん」＋診療の言葉、「患者」の直後の姓、号室は確認後に送信可。引っかかった部分に色を付けて示す。ナレッジがAIへ送る前の確認は、別のより厳しい判定（detectPHIStrict）を使う。</div>';
   S += '<div class="spec-box">' + ico('alert-triangle', 14) + ' 入力欄上部の注意書き「患者氏名・病室番号・診断名・カルテ番号は入力しないでください」は常時表示。</div>';
   S += '<div class="spec-p"><strong>返信</strong>：各投稿は <code>m.replies</code>（キー付きオブジェクト <code>{rid: {uid,name,isAdmin,text,media,ts}}</code>）に返信を持つ。memos が配列のため返信まで配列にすると同時投稿でインデックスが競合する＝掲示板の <code>replies</code> と同じ形にしている。親投稿の特定は配列インデックスではなく <code>memoKeyOf</code>（ts+uid）。読み出しは <code>memoReplies</code> / <code>memoReplyMediaArr</code> 経由。返信の添付は画像のみ（<code>memo/{ds}/reply_{ts}_{idx}_{file}</code>）。返信内の @メンションは通知は飛ぶが消し込みバーには数えない（返信には個別の「済」が無いため）。</div>';
   S += '<div class="spec-h2">4-7. 横断検索</div>';
@@ -6737,9 +6741,8 @@ function renderManual() {
   S += alrt('【重要】入力欄上部の注意書きにある通り、患者氏名・病室番号・診断名・カルテ番号は入力しないでください。このデータはクラウドに保存されます。');
   S += h2('患者情報の検知と警告');
   S += '<table class="mn-tbl"><tr><th>検知内容</th><th>動作</th><th>対処方法</th></tr>'
-    + '<tr><td>フルネーム / 8桁患者ID</td><td>🚨 送信ブロック</td><td>姓＋イニシャル（例：田中K）/ ID下4桁（例：ID:5678）に修正</td></tr>'
-    + '<tr><td>カルテ番号・生年月日・病室番号・病名</td><td>🚨 赤警告・確認後送信可</td><td>内容確認後「確認済み・送信」ボタンで送信</td></tr>'
-    + '<tr><td>姓＋敬称・姓＋イニシャル・下4桁ID</td><td>⚠️ 黄警告・確認後送信可</td><td>職員・メーカー名なら「確認済み・送信」で送信可</td></tr>'
+    + '<tr><td>フルネーム・8桁の患者ID・カルテ番号・生年月日</td><td>🚨 送信できない</td><td>姓＋イニシャル（例：田中K）/ ID下4桁（例：ID:5678）に直す。カルテ番号・生年月日は消す</td></tr>'
+    + '<tr><td>「〇〇様」・「〇〇さん」＋診療の言葉（穿刺・血圧など）・号室</td><td>⚠️ 確認すれば送れる</td><td>職員・メーカーの人のことなら「確認して送信」。患者さんのことなら名前や号室を消す</td></tr>'
     + '</table>';
   S += h2('投稿する');
   S += step(1,'入力欄をクリックして文字を入力','「申し送りを入力...」と書かれている欄。');
@@ -7394,11 +7397,15 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/25-223';
+var APP_VERSION = 'Ver.2026/12/25-224';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/25-224', date:'2026-12-25', title:'患者さんの情報の確認を見直し', items:[
+    {t:'imp', notify:true, img:'img/whatsnew/phi-stop.jpg', alt:'患者さんの情報があり送信できないときの画面', cap:'①「修正する」を押して、色の付いた部分を直す', d:'患者さんの情報の確認が、ふつうの業務の文では出にくくなりました。フルネーム・8桁の患者ID・カルテ番号・生年月日があると送信できません。「〇〇様」や、「〇〇さん」と診療の言葉（穿刺・血圧など）、号室があるときは確認が出ます。'},
+    {t:'imp', notify:true, img:'img/whatsnew/phi-check.jpg', alt:'患者さんの情報かどうかを確かめる画面', cap:'①色の付いた部分を見て、職員やメーカーの人のことなら②「確認して送信」', d:'確認の画面で、引っかかった部分に色が付くようになりました。'}
+  ]},
   { ver:'Ver.2026/12/25-223', date:'2026-12-25', title:'連絡表とOC集計の同期修正', items:[
     {t:'fix', d:'複数端末での操作や通信の復帰時に、別のチェックや症例、OC担当者の記録が消えたり元に戻ったりする問題を修正しました。'},
     {t:'fix', d:'申し送りの新規投稿が重なると先の投稿が消える問題を修正しました。保存を確認するまで入力を残します。'},
@@ -28650,7 +28657,7 @@ function memoReplySent(job, reply, ds) {
 function editMemoReply(ds, mkey, rid) {
   var hit = findMemoByKey(ds, mkey); var r = hit && hit.m.replies && hit.m.replies[rid];
   if (!r || !currentUser || currentUser.uid !== r.uid || !can('memo')) return;
-  openTextEditModal({ title: '返信を直す', text: r.text || '', max: 1000, phi: 'memo', onSave: function(t){
+  openTextEditModal({ title: '返信を直す', text: r.text || '', max: 1000, onSave: function(t){
     var h2 = findMemoByKey(ds, mkey); var r2 = h2 && h2.m.replies && h2.m.replies[rid];
     if (!r2) { toast('この返信は見つかりませんでした（削除された可能性があります）', 'warn'); return; }
     var before = r2.text || '';
@@ -29209,7 +29216,14 @@ function extractMentions(text, excludeName) {
   return found;
 }
 
-/* ===== 患者情報検知 ===== */
+/* ===== 患者情報検知 =====
+   考え方（2026-12-25 本人と合意）：「名前らしい漢字」では警告しない。患者さんのことを書いていそうな文だけに絞る。
+   以前は一覧に無い漢字2〜4文字をすべて「氏名かも」としたため普通の業務文の大半で警告が出て、警告そのものが読まれなくなっていた。
+     赤（送信・保存を止める）：フルネーム・8桁の患者ID・カルテ番号・生年月日
+     黄（確認すれば送れる）  ：〇〇様／〇〇さん＋診療の言葉／「患者」の直後の姓／号室
+     出さない                ：普通の漢字・〇〇先生・登録済みの職員名・地名や会社名・病名だけの文・姓＋イニシャルやID下4桁（決められた匿名の書き方）
+   見逃すと分かっている書き方：敬称も「患者」も無い姓だけ（「田中 穿刺困難」）、一覧に無い姓・名で敬称も無いもの。
+   ★AI（外部）へ送る前の確認はこれではなく detectPHIStrict を使う（緩めない）。 */
 var PHI_PATTERNS = (function(){
   var surnames = [
     '佐藤','鈴木','高橋','田中','伊藤','渡辺','山本','中村','小林','加藤',
@@ -29231,21 +29245,31 @@ var PHI_PATTERNS = (function(){
     '吉川','大山','安田','西山','小田','下田','岸','荻野','山内','富田',
     '天野','柏木','泉','石橋','大久保','川上','塚本','水谷','亀井',
   ];
-  return { surnames:surnames };
+  /* detectPHI だけが使う追加の姓。detectPHIStrict（以前からの判定）は surnames だけを見る */
+  var more = [
+    '斉藤','齋藤','齊藤','渡邉','渡邊','東海林','菊池','阪本','新井','荒井','杉本','大橋','松下','松浦','五十嵐','久保田','熊谷','本間','黒木','武藤',
+    '内藤','関口','早川','飯田','飯塚','榎本','須藤','樋口','森本','森川','高山','高島','堀内','堀江','堀田','松村','片岡','田口','田辺','田代','成田','平井',
+    '福井','福本','福岡','藤沢','藤川','藤岡','藤村','三宅','三好','三木','三井','宮川','宮田','宮下','宮沢','柳沢','吉岡','吉村','吉野','吉本','米田','若林',
+    '大川','大島','大石','大森','大竹','大谷','岩崎','岩本','岩井','伊東','石塚','稲垣','今泉','臼井','梅田','奥村','小沢','小澤','尾崎','小倉','小笠原',
+    '川村','神谷','河村','木下','北川','桜井','桜田','佐野','篠原','島崎','下村','白井','新田','須田','高井','高瀬','高松','竹田','竹中','武井','田島','田原',
+    '辻本','寺島','戸田','中井','中尾','中沢','中澤','中田','永井','長尾','長田','長野','西尾','西岡','西本','根本','野崎','野田','浜崎','半田','平山','広瀬',
+    '古賀','古田','星野','細川','細田','本多','町田','松岡','松永','水上','村井','村松','室井','森下','矢島','安井','山根','山岸','横田','森','関','菅','柳'
+  ];
+  var all = surnames.concat(more).sort(function(a, b){ return b.length - a.length; }); /* 長い姓を先に見る */
+  return { surnames: surnames, all: all };
 })();
-
-/* 業務頻出語ホワイトリスト（漢字2〜4文字の氏名誤検知対策）
-   単語単体だけでなく「投稿画像」のような複合語も、除外語の連結として判定できるようにする */
-var PHI_EXCLUDE_WORDS = [
-  '投稿','画像','添付','資料','会議','点検','業務','連絡','確認','対応','報告','依頼',
-  '完了','予定','変更','追加','削除','修正','更新','機器','装置','器械','動画','写真',
-  '記入','入力','出力','保存','送信','受信','編集','作成','登録','解除','許可','承認',
-  '担当','当番','日勤','夜勤','準夜','深夜','日直','当直','出勤','退勤','休憩','食事',
-  '午前','午後','朝礼','夕礼','引継','申送','記載','記録','管理','使用','使用中','貸出',
-  '返却','故障','異常','正常','点検中','稼働','停止','起動','終了','開始','中止','再開'
-];
-var _PHI_EXCLUDE_SET = {};
-PHI_EXCLUDE_WORDS.forEach(function(w){ _PHI_EXCLUDE_SET[w] = true; });
+/* よくある名（2文字以上）。普通の言葉と重なるもの（明日・正常・代表 など）は入れない */
+var PHI_GIVEN = ('一郎 二郎 次郎 三郎 四郎 五郎 太郎 健一 健二 健太 健司 健吾 浩一 浩二 浩司 浩之 浩史 誠一 誠司 隆一 隆司 隆史 修一 修二 正一 正人 正樹 正明 正博 正男 秀一 秀樹 秀明 英樹 英明 ' +
+  '和人 和也 和樹 和彦 和男 和夫 和弘 和博 和明 和幸 雄一 雄二 雄太 裕一 裕二 裕太 祐介 祐太 大輔 大介 大樹 大地 拓也 拓真 達也 哲也 竜也 直樹 直人 直也 智也 智之 翔太 翔平 勇人 勇気 亮太 亮介 陽介 陽太 俊介 俊也 ' +
+  '博之 博史 幸一 幸雄 光男 義男 義雄 昭夫 昭一 文雄 文夫 孝之 孝行 貴之 貴史 敏夫 敏行 康弘 康之 恵一 純一 伸一 真一 信一 信行 良一 良太 茂雄 清志 武志 剛志 ' +
+  '花子 和子 洋子 恵子 幸子 京子 節子 久子 陽子 順子 裕子 智子 直子 美香 美穂 美咲 美紀 美樹 美和 美代 由美 由紀 由香 真由 真由美 真理 真紀 真弓 絵美 絵里 麻衣 麻美 千春 千恵 千代 早苗 明美 直美 奈美 愛美 ' +
+  '久美 久美子 恵美 恵美子 里美 里奈 理恵 理沙 梨沙 彩香 彩花 優子 優香 優花 優太 結衣 結菜 陽菜 沙織 香織 詩織 志保 敏子 文子 正子 美智子 百合子 佳代 幸代 和代 春香 遥香 友美 朋美 智美 麻里 弘子 紀子 典子').split(' ')
+  .sort(function(a, b){ return b.length - a.length; });
+/* 名が1文字のとき。間に空白があり、直後で切れているときだけ名とみなす（「林 修」「中村 健さん」） */
+var PHI_GIVEN1 = '健誠隆修茂進清勇昇薫翼蓮翔陽葵凛湊司豊稔勝弘博浩潔孝功守徹剛聡仁忍巧涼純淳優恵愛舞彩遥渚武実正';
+/* 名の終わりによくある字と、その字で終わる普通の言葉 */
+var PHI_GIVEN_END = /[子美恵郎雄夫彦介輔香奈也哉乃]$/;
+var PHI_GIVEN_NOT = /(?:電子|端子|調子|様子|椅子|帽子|格子|因子|粒子|障子|菓子|冊子|硝子|振子|素子|原子|分子|女子|男子|母子|親子|種子|扇子|拍子|胞子|精子|卵子|利子|光子|量子|遺伝子|鉗子|梃子|骨子|賛美|優美|知恵|恩恵|雌雄|英雄|工夫|丈夫|農夫|妊夫|紹介|仲介|厄介|魚介|線香|新郎|可也)$/;
 /* 姓（特に1文字の姓）で始まる普通の言葉。text の idx から始まる語がこれなら、姓としては見ない。
    実在の姓と重ならない語だけを足すこと（例：「原田」は姓なので足さない） */
 var PHI_SURNAME_WORDS = ['原因','原則','原本','原液','原料','原理','原稿','原点','原価','原文','原案','原状','原発','原疾患','原寸','原紙','原形','原型','原材料','原物','原書',
@@ -29257,133 +29281,239 @@ function phiSurnameWordAt(text, idx, sn) {
   }
   return false;
 }
-/* word全体を除外語の連結だけで構成できるか（DPで分割判定） */
-function phiIsExcludedCompound(word) {
-  if (!word) return false;
-  if (_PHI_EXCLUDE_SET[word]) return true;
-  var n = word.length;
-  for (var i=1; i<n; i++) {
-    var a = word.slice(0,i), b = word.slice(i);
-    if (_PHI_EXCLUDE_SET[a] && phiIsExcludedCompound(b)) return true;
-  }
-  return false;
+/* 診療の言葉（患者さんのことを書いている手がかり）。機器・部屋の名前になる続き方は除く */
+var PHI_CLIN = /透析(?!液|装置|室|器|用|膜|機|監視|センター|関連|業務|担当|学会|当番)|シャント|穿刺|抜針|返血|除水|ドライウェイト|DW|AVF|AVG|血圧(?!計)|血糖(?!計|測定器)|閉塞(?!警報|アラーム)|転倒|嘔吐|発熱|出血|意識|疼痛|痛み|入院|退院|転院|入室|退室|挿管(?!チューブ|セット)|抜管|除細動(?!器)|心停止|急変|死亡|ステント|手術(?!室|台|灯|部)|術後|週\s*[1-7]\s*回|止血|気分不良|呼吸苦|痙攣|(?:PCI|CAG|アブレーション|検査|治療)後|体重|SpO2|患者|Pt|pt/;
+var PHI_DISEASE = /糖尿病|高血圧|心不全|心房細動|狭心症|心筋梗塞|脳梗塞|不整脈|腎臓病|腎不全|COPD|呼吸不全|肝硬変|がん|癌|腫瘍|認知症|パーキンソン|てんかん/;
+/* 職員と同じ姓のとき（「中村さん、穿刺お願いします」は職員への依頼）は、患者さんの状態を表す言葉だけを手がかりにする */
+var PHI_STATE = /血圧(?!計|測)|低血糖|血糖値|除水|ドライウェイト|DW|シャント(?:閉塞|音|不全|トラブル)|穿刺困難|自己抜針|抜針事故|転倒|嘔吐|出血|週\s*[1-7]\s*回|透析(?:中止|拒否|条件)/;
+var PHI_VENDOR = /メーカー|業者|営業|代理店|来院|来訪|来られ|立会|立ち会|デモ|納品|修理|勉強会|研修|学会|セミナー|講演|委員会/;
+/* 名前のすぐ後ろ（空白なし）に付く職名。空白をはさんだ職名（「山田太郎 技士確認」）は名前に付いたものと限らないので、フルネームのときは確認を出す */
+var PHI_JOB = '(?:先生|医師|Dr(?![A-Za-z])|ドクター|技士|看護師|師長|主任|係長|課長|部長|教授|院長|薬剤師|技師|Ns(?![A-Za-z])|CE(?![A-Za-z]))';
+var PHI_JOB_AFTER = new RegExp('^' + PHI_JOB), PHI_JOB_SPACED = new RegExp('^[ 　]+' + PHI_JOB);
+/* 姓のあとに続いても名ではない漢字（地名・会社・業務の言葉）。名の一覧に無い名を拾うときに除く */
+var PHI_NOT_GIVEN = /(?:[県市町村区郡駅式型製社店部科課室院校橋川山島町線寺]|製薬|電機|電気|工業|商事|商会|医療|薬品|化学|大学|内科|外科|地区|方面|担当|対応|確認|交代|交換|報告|連絡|依頼|指示|実施|記録|記載|作成|訪問|立会|不在|欠勤|出勤|当番|日勤|準夜|夜勤|宿直|早退|休暇|年休|本人|以外|経由|宛|側|分|用|他|等|様|氏|殿|君)$/;
+
+/* 登録済みの人の名前（職員・メーカー担当者・勤務表とその日の名簿の人＝ヘルプを含む） */
+function phiKnownNames() {
+  var out = {};
+  if (typeof D === 'undefined' || !D) return [];
+  var add = function(n){ n = String(n || '').trim(); if (n) out[n] = true; };
+  var vals = function(x){ return x && typeof x === 'object' ? Object.keys(x).map(function(k){ return x[k]; }) : []; };
+  vals(D.stf).forEach(add);
+  vals(D.makers && D.makers.list).forEach(function(r){ if (r) add(r.person); });
+  Object.keys(D.shift || {}).forEach(function(ym){ Object.keys(D.shift[ym] || {}).forEach(add); });
+  var pg = (typeof curDs !== 'undefined' && curDs && D.pages) ? D.pages[curDs] : null;
+  if (pg && pg.placement && pg.placement.people) Object.keys(pg.placement.people).forEach(add);
+  return Object.keys(out);
+}
+/* 登録済みのフルネームを同じ長さの□に置き換える（位置を変えない＝色を付ける場所がずれない）。
+   姓だけの登録は置き換えない（同じ姓の患者さんのフルネームを見逃すため） */
+function phiMaskKnown(text, names) {
+  var sns = PHI_PATTERNS.all;
+  names.forEach(function(n){
+    if (n.replace(/[ 　]/g, '').length < 3 || sns.indexOf(n) !== -1) return;
+    [n, n.replace(/[ 　]+/g, ' '), n.replace(/[ 　]+/g, '　'), n.replace(/[ 　]/g, '')].forEach(function(v){
+      for (var i = text.indexOf(v); i !== -1; i = text.indexOf(v, i + 1)) {
+        /* 「藤原一郎」の中の「原一郎」（職員）を消してしまわない */
+        var inner = sns.some(function(s){ for (var k = 1; k < s.length; k++) if (i - k >= 0 && text.substr(i - k, s.length) === s && s.length > k) return true; return false; });
+        if (inner) continue;
+        text = text.slice(0, i) + new Array(v.length + 1).join('□') + text.slice(i + v.length);
+      }
+    });
+  });
+  return text;
+}
+/* 名にはならない、よく使う業務の言葉か（姓のあとに続いた漢字の判定用） */
+var PHI_COMMON = {};
+('手術 看護 処置 業務 予定 検査 装着 件数 術式 種別 備考 管理 点検 入力 更新 設定 変更 削除 追加 保存 送信 受信 準備 清潔 滅菌 消毒 洗浄 補充 調整 修正 承認 許可 禁止 機材 装置 設備 機器 配置 搬送 呼吸 循環 観察 測定 採血 注射 輸血 ' +
+ '病棟 外来 部署 診療 職員 新人 研修 会議 委員 勉強 朝礼 合同 全体 定例 臨時 緊急 通常 定期 待機 巡視 在庫 発注 納品 貸出 返却 修理 故障 保守 校正 回収 開催 参加 出席 欠席 中止 延期 材料 本院 分院 本日 昨日 明日 今日 今朝 午前 午後 ' +
+ '曜日 時間 可能 場合 一緒 次第 回診 移行 酸素 療法 造影 面談 見学 施設 回答 調査 窓口 機械 営業 症例 運転 遅出 早出 転院 使用 原因 不明 注意 経過 様子 状態 状況 問題 対策 説明 来院 来訪 初回 次回 前回 終了 開始 完了 至急 再検 両名 二人 三人 番 前 後 中 内 外 上 下 時 日 月 年 件 台 名 番目').split(' ').forEach(function(w){ PHI_COMMON[w] = true; });
+function phiCommonWord(w) { return !!PHI_COMMON[w] || !!PHI_COMMON[w.slice(0, 2)] && w.length > 2; }
+/* t の i から名（下の名前）が始まるなら、その長さを返す。spaced＝姓との間に空白がある */
+function phiGivenLen(t, i, spaced) {
+  var rest = t.slice(i, i + 6), m, j;
+  for (j = 0; j < PHI_GIVEN.length; j++) if (rest.indexOf(PHI_GIVEN[j]) === 0) return PHI_GIVEN[j].length;
+  m = /^([々一-鿿]{2,3}?)(?=様|氏|殿|君|[^々一-鿿]|$)/.exec(rest);
+  if (m && PHI_GIVEN_END.test(m[1]) && !PHI_GIVEN_NOT.test(m[1])) return m[1].length;
+  if (spaced && PHI_GIVEN1.indexOf(rest.charAt(0)) !== -1 && rest && /^(?:$|[ 　\n。、,.，．・（(「」)）:：\/]|様|氏|殿|君|さん|くん|ちゃん|の|が)/.test(rest.slice(1))) return 1;
+  m = /^([ァ-ヶー]{2,4}|[ぁ-ん]{2,4}?)(?:さん|様)/.exec(rest + t.slice(i + 6, i + 8));
+  if (m && !/^(?:[はがをにのへともでや]|さん|たく$|から|まで|より)/.test(m[1])) return m[1].length;
+  return 0;
 }
 
-/*
- * 🚨 赤（明確な患者情報 → ブロック or 強い警告）
- * ⚠️ 黄（連合会が認める形式 → 確認後送信可）
- */
+/* 戻り値：{ red:[説明], yellow:[説明], hits:[{s,e,lv}]（引っかかった場所）, text }。
+   説明に名前や番号そのものは入れない（操作ログに残るため）。氏名に関する説明には必ず「氏名」を含める（phiNonName が見分けに使う） */
 function detectPHI(text) {
-  if (!text || text.length < 2) return { red:[], yellow:[] };
-  var red = [], yellow = [];
-  var staffNames = (typeof D !== 'undefined' && D.stf) ? D.stf : [];
+  text = String(text || '');
+  var res = { red: [], yellow: [], hits: [], text: text };
+  if (text.length < 2) return res;
+  var add = function(lv, msg, s, e) {
+    if (res[lv].indexOf(msg) === -1) res[lv].push(msg);
+    res.hits.push({ s: s, e: e, lv: lv });
+  };
+  /* 全角の英数字を半角にそろえる（1文字ずつなので位置は変わらない） */
+  var t = text.replace(/[０-９Ａ-Ｚａ-ｚ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
+  var names = phiKnownNames(), staff = (typeof D !== 'undefined' && D && D.stf) ? Object.keys(D.stf).map(function(k){ return String(D.stf[k]); }) : [];
+  var K = /[々一-鿿]/, m, re;
 
-  /* ── 氏名パターンの検知 ── */
-  /* ① 苗字リスト＋直後に漢字が続く → フルネームの可能性（赤） */
-  var foundName = false;
-  /* 姓の判定は、その姓が出てくる「すべての場所」を見る。姓で始まる普通の言葉（原因・原則・岸壁…）は飛ばす。
-     以前は最初の1か所だけを見て、そこが「原因不明」のような言葉でも赤（送信できない）にしていた（2026-11-29 現場報告） */
+  /* ── 氏名 ── */
+  var n = phiMaskKnown(t, names);
+  var around = function(s, e){ return n.slice(Math.max(0, s - 40), e + 40); }; /* 改行をまたいだ「田中さん／血圧低下で中止」も見る */
+  var aboutPatient = function(s, e, isStaff) {
+    var w = around(s, e);
+    if (isStaff) return PHI_STATE.test(w) && !/休み|欠勤|早退/.test(w);
+    if (PHI_VENDOR.test(w)) return PHI_STATE.test(w);
+    return PHI_CLIN.test(w) || PHI_DISEASE.test(w);
+  };
+  for (var i = 0; i < n.length; i++) {
+    var sn = '';
+    if (!K.test(n.charAt(i))) continue;
+    for (var j = 0; j < PHI_PATTERNS.all.length; j++) if (n.substr(i, PHI_PATTERNS.all[j].length) === PHI_PATTERNS.all[j]) { sn = PHI_PATTERNS.all[j]; break; }
+    if (!sn || phiSurnameWordAt(n, i, sn)) continue;
+    var before = n.slice(Math.max(0, i - 8), i), afterPt = /(?:患者(?:さん|様|名)?|Pt|pt|PT)[ 　]*[はがの:：、]?[ 　]*$/.test(before);
+    if (sn.length === 1 && i > 0 && K.test(n.charAt(i - 1)) && !afterPt) continue; /* 1文字の姓は、漢字の並びの途中なら姓と見ない */
+    var e = i + sn.length, sp = /^[ 　・]{0,2}/.exec(n.slice(e, e + 2))[0].length;
+    var gl = phiGivenLen(n, e + sp, sp > 0);
+    if (gl) {
+      var aft = n.slice(e + sp + gl, e + sp + gl + 7);
+      if (!afterPt && PHI_JOB_SPACED.test(aft)) add('yellow', 'フルネーム（氏名）と思われる文字', i, e + sp + gl);
+      else if (afterPt || !PHI_JOB_AFTER.test(aft)) add('red', 'フルネーム（氏名）と思われる文字', i, e + sp + gl);
+      i = e + sp + gl - 1; continue;
+    }
+    var tail = n.slice(e, e + 5), isStaff = staff.some(function(x){ return x.indexOf(sn) === 0; });
+    var hon = /^[ 　]*(様(?!子|式|々|相|態)|殿|氏(?!名))/.exec(tail), san = /^[ 　]*(?:さん|くん|ちゃん)/.exec(tail);
+    if (hon) { add('yellow', '氏名＋「様」と思われる文字', i, e + hon[0].length); i = e; continue; }
+    if (san) { if (aboutPatient(i, e, isStaff)) add('yellow', '氏名＋「さん」と診療の言葉', i, e + san[0].length); i = e; continue; }
+    /* 一覧に無い名（姓＋漢字1〜3文字で切れている）。「患者：」「患者名」の直後なら止め、患者さんのことを書いていそうなら確認 */
+    var un = sn.length > 1 || afterPt ? /^[ 　]?([々一-鿿]{1,3})(?=[ 　\n。、,.，．・（(「」)）:：\/]|さん|くん|ちゃん|[はがのをに]|$)/.exec(n.slice(e, e + 7)) : null;
+    if (un && !PHI_NOT_GIVEN.test(un[1]) && !PHI_JOB_AFTER.test(un[1]) && !PHI_CLIN.test(un[1]) && !PHI_DISEASE.test(un[1]) && !phiCommonWord(un[1])) {
+      if (/(?:患者(?:名|氏名)?[ 　]*[:：]|患者(?:氏)?名|(?:Pt|pt|PT)[ 　]*[:：])[ 　]*$/.test(before)) { add('red', 'フルネーム（氏名）と思われる文字', i, e + un[0].length); i = e + un[0].length - 1; continue; }
+      if (afterPt || aboutPatient(i, e + un[0].length, isStaff)) { add('yellow', '氏名と思われる文字と診療の言葉', i, e + un[0].length); i = e + un[0].length - 1; continue; }
+    }
+    if (afterPt && !isStaff && !(n.charAt(e) && K.test(n.charAt(e))) && !PHI_JOB_AFTER.test(tail.replace(/^[ 　]+/, '')) && !/^[A-Z](?![A-Za-z])/.test(tail)) { add('yellow', '「患者」のあとの氏名と思われる文字', i, e); i = e - 1; }
+  }
+  /* 一覧に無い姓・カタカナの名前は、敬称が付いているときだけ見る */
+  var covered = function(s, e){ return res.hits.some(function(h){ return s < h.e && h.s < e; }); };
+  re = /([々一-鿿]{2,5}?)[ 　]?(さん|様(?!子|式|々|相|態))/g;
+  while ((m = re.exec(n))) {
+    var w0 = m[1], s0 = m.index, e0 = s0 + m[0].length;
+    if (covered(s0, e0)) continue;
+    if (PHI_PATTERNS.all.some(function(s){ return w0.slice(-s.length) === s && (s.length > 1 || w0.length === 1); })) continue; /* 一覧の姓は上で判断済み */
+    var g = PHI_GIVEN.filter(function(x){ return w0.length > x.length && w0.slice(-x.length) === x; })[0];
+    if (g) { add('red', 'フルネーム（氏名）と思われる文字', s0, e0); continue; }
+    if (/(?:患者|業者|者|師|士|生|員|長|手|屋|族|客|医|達|部|科|課|室|院|社|店|奥|娘|息子|母|父|姉|兄|弟|妹|孫|嫁|皆|各位|疲|苦労|本人|人)$/.test(w0)) continue;
+    /* 「仕様」「同様」や「発作様の動き」のような、敬称ではない「様」 */
+    if (m[2] === '様' && /[仕模同多異一何有神王各皆逆動作息攣状炎痛音影便血感疹]$/.test(w0)) continue;
+    if (aboutPatient(s0, e0, false)) add('yellow', m[2] === '様' ? '氏名＋「様」と思われる文字' : '氏名＋「さん」と診療の言葉', s0, e0);
+  }
+  re = /[ァ-ヶー]{2,8}(?:[ 　・][ァ-ヶー]{2,6})?[ 　]?(?:さん|様(?!子|式|々|相|態))/g;
+  while ((m = re.exec(n))) {
+    if (covered(m.index, m.index + m[0].length)) continue;
+    if (/(?:メーカー|スタッフ|ナース|ヘルパー|ドクター|リーダー|サブ|オペ|カテ|テルモ|ニプロ|フクダデンシ|メドトロニック|センター|チーム|グループ|クラーク|ドライバー|ショック|ブロック)[ 　]?(?:さん|様)$/.test(m[0])) continue;
+    if (aboutPatient(m.index, m.index + m[0].length, false)) add('yellow', '氏名＋敬称と診療の言葉', m.index, m.index + m[0].length);
+  }
+
+  /* ── 患者ID ── */
+  re = /(?:患者\s*(?:ID|id|番号)|診察券\s*(?:番号)?)\s*(?:No\.?)?\s*[:：#]?\s*([0-9]{5,10})(?![0-9])/g;
+  while ((m = re.exec(t))) add('red', m[1].length === 8 ? '8桁の患者ID' : '患者ID', m.index, m.index + m[0].length);
+  re = /[0-9]+/g;
+  while ((m = re.exec(t))) {
+    if (m[0].length !== 8 || covered(m.index, m.index + 8)) continue;
+    var pre = t.slice(Math.max(0, m.index - 14), m.index).split('\n').pop();
+    var isPt = /患者|診察|受診|カルテ|(?:^|[^A-Za-z])Pt/i.test(pre); /* 患者さんの番号と分かる書き方なら、下の「機器・書類の番号」「日付」の例外を使わない */
+    var isId = isPt || /(?:^|[^A-Za-z])ID\s*[:：#]?\s*$/i.test(pre);
+    if (!isPt && /(?:管理|請求書?|伝票|製造|注文|発注|見積|契約|資産|機器|部品)\s*(?:番号|No|ID)?[.．:：#\s]*(?:ID|No)?[.．:：#\s]*$|(?:シリアル|型番|ロット|LOT|S\/N|SN|JAN|REF)[^0-9]{0,6}$/i.test(pre)) continue; /* 機器・書類の番号 */
+    if (!isId && /[A-Za-z]$/.test(pre) && !/(?:^|[^A-Za-z])(?:No|Pt)$/i.test(pre)) continue; /* AB12345678 のような型番 */
+    if (!isId && /^20[2-3][0-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])$/.test(m[0])) continue; /* 20261225 のような日付 */
+    add('red', '8桁の患者ID', m.index, m.index + 8);
+  }
+
+  /* ── カルテ番号 ──（4桁は「下4桁」のことがあるので確認だけ） */
+  re = /カルテ\s*(?:番号|NO|No|ID|#|番)?\.?\s*[:：]?\s*([0-9]{4,})(?!\s*年|[0-9])/g;
+  while ((m = re.exec(t))) add(m[1].length > 4 ? 'red' : 'yellow', 'カルテ番号', m.index, m.index + m[0].length);
+
+  /* ── 生年月日 ──（言葉だけでは出さず、日付があるときだけ。購入日・設置日などは除く） */
+  [ /(?:生年月日|誕生日)[^0-9\n]{0,8}[0-9]{1,4}(?:\s*[年月日\/.\-]\s*[0-9]{0,2}){0,3}/g,
+    /(?:(?:昭和|大正)\s*[0-9]{1,2}\s*年|(?:^|[^A-Za-z0-9])S[1-6][0-9]\s*[年.\/])\s*[0-9]{1,2}\s*[月.\/]\s*[0-9]{1,2}(?![0-9])(?!\s*日?\s*(?:に|から)?\s*(?:設置|購入|製造|開設|開院|竣工|導入|設立|制定))/g,
+    /(?:(?:19|20)[0-9]{2}\s*[年\/.\-]|(?:明治|大正|昭和|平成|令和|[MTSHR])\s*[0-9]{1,2}\s*[年.\/])\s*[0-9]{1,2}\s*[月\/.\-]\s*[0-9]{1,2}\s*日?\s*(?:生まれ|生(?![々一-鿿]))/g
+  ].forEach(function(r){ var x; while ((x = r.exec(t))) if (!covered(x.index, x.index + x[0].length)) add('red', '生年月日', x.index, x.index + x[0].length); });
+
+  /* ── 号室 ── */
+  re = /[0-9]{2,4}\s*号室/g;
+  while ((m = re.exec(t))) add('yellow', '病室番号（号室）', m.index, m.index + m[0].length);
+
+  return res;
+}
+
+/* AI（外部）へ送る前・エラー記録に残す前の確認。以前からの厳しい判定（姓＋漢字・病名の文脈・号室など）に、新しい赤を足したもの。
+   誤って止めても記録が1件送られないだけなので、使いやすさのために緩めないこと */
+function detectPHIStrict(text) {
+  if (!text || text.length < 2) return { red:[], yellow:[] };
+  var red = detectPHI(text).red.slice();
+  var staffNames = (typeof D !== 'undefined' && D.stf) ? D.stf : [];
+  var put = function(m){ if (red.indexOf(m) === -1) red.push(m); };
   surnameLoop:
   for (var si=0; si<PHI_PATTERNS.surnames.length; si++) {
     var sn = PHI_PATTERNS.surnames[si];
     for (var idx = text.indexOf(sn); idx !== -1; idx = text.indexOf(sn, idx + 1)) {
-    if (phiSurnameWordAt(text, idx, sn)) continue;
-    var after = text.slice(idx+sn.length, idx+sn.length+5);
-    /* 苗字＋敬称は先に見る（「先生」「様」「氏」は漢字なので、下の「直後に漢字＝フルネーム（赤）」に先に当たり、
-       医師への連絡「田中先生に確認」まで送信できなくなっていた。2026-11-29） */
-    if (/^\s*(?:さん|様|氏|先生)/.test(after)) {
-      yellow.push('氏名と思われる文字列（' + sn + '...）— 患者名の場合は送信しないでください');
-      foundName = true; break surnameLoop;
-    }
-    if (/^[一-鿿]/.test(after)) {
-      /* スタッフ名として登録済みならスキップ */
-      var isStaffMatch = false;
-      for (var wi=0; wi<staffNames.length; wi++) {
-        if (staffNames[wi].indexOf(sn)===0 && text.indexOf(staffNames[wi])>=0) { isStaffMatch=true; break; }
+      if (phiSurnameWordAt(text, idx, sn)) continue;
+      var after = text.slice(idx+sn.length, idx+sn.length+5);
+      if (/^\s*(?:さん|様|氏|先生)/.test(after)) break surnameLoop;
+      if (/^[一-鿿]/.test(after)) {
+        var isStaffMatch = false;
+        for (var wi=0; wi<staffNames.length; wi++) {
+          if (staffNames[wi].indexOf(sn)===0 && text.indexOf(staffNames[wi])>=0) { isStaffMatch=true; break; }
+        }
+        if (isStaffMatch) continue;
+        put('氏名と思われる文字');
+        break surnameLoop;
       }
-      if (isStaffMatch) continue; /* 職員の名前なら、この場所は飛ばして続きを見る（後ろに患者名があるかもしれない） */
-      red.push('氏名と思われる文字列（' + sn + after.slice(0,2) + '...）');
-      foundName = true;
-      break surnameLoop;
-    }
-    /* 苗字＋敬称 → 黄 */
-    if (/さん|様|氏|先生/.test(after)) {
-      yellow.push('氏名と思われる文字列（' + sn + '...）— 患者名の場合は送信しないでください');
-      foundName = true; break surnameLoop;
-    }
-    /* 姓＋大文字イニシャル → 黄（連合会認可形式） */
-    if (/\s*[A-Z](?:[^A-Za-z]|$)/.test(after)) {
-      yellow.push('姓＋イニシャル形式（' + sn + '...）— 連合会が認める匿名化形式です');
-      foundName = true; break surnameLoop;
-    }
+      if (/さん|様|氏|先生/.test(after)) break surnameLoop;
+      if (/\s*[A-Z](?:[^A-Za-z]|$)/.test(after)) break surnameLoop;
     }
   }
-  /* ② 漢字2〜4文字の連続（苗字リスト外の名前もカバー） → ⚠️ 黄（確認後送信可）
-     業務用語・スタッフ名はホワイトリストで除外 */
-  /* ホワイトリストに載せてよいのは「氏名になりえない業務語」だけ。実在する姓と重なる語を
-     足すと本物の患者名を見逃すので入れないこと。ここを増やしても見逃しリスクは上がらない一方、
-     載っていない業務語（委員会・勉強会・整形外科など）は氏名として警告が出る——普通の業務語で
-     毎回警告が出ると、現場が警告に慣れて本物の患者名も流してしまう（警告疲れ）。
-     現場語彙で誤検知に気づいたら、姓と重ならないことを確かめた上でここに足す。 */
-  if (!foundName) {
-    var KANJI_WL = /手術|看護|医師|病院|処置|業務|確認|連絡|対応|実施|完了|開始|終了|予定|担当|報告|依頼|検査|装着|外し|解析|件数|入室|退室|術式|種別|備考|管理|点検|記録|入力|更新|設定|変更|削除|追加|保存|送信|受信|準備|片付|清潔|滅菌|消毒|洗浄|補充|交換|確保|調整|修正|訂正|承認|許可|禁止|対処|処方|薬品|機材|装置|設備|機器|配置|担架|搬送|呼吸|循環|透析|観察|測定|採血|注射|投薬|輸血|ケア|病棟|外来|部署|部門|診療|科長|師長|技士|技師|職員|新人|研修|講習|会議|委員|委員会|勉強|勉強会|朝礼|夕礼|合同|全体|定例|臨時|緊急|通常|定期|月次|週次|年次|当番|待機|巡視|巡回|内科|外科|整形|循環|消化|泌尿|脳外|心外|呼吸器|麻酔|放射|検体|生理|薬剤|栄養|事務|立会|棚卸|在庫|発注|納品|搬入|搬出|貸出|返却|修理|故障|不具|導入|更新|廃棄|保守|校正|穿刺|返血|脱血|除水|回収|開催|参加|出席|欠席|中止|延期|変更|中材|滅菌室|材料|供給|本院|分院|本日|昨日|明日|今日|今朝|午前|午後|曜日|時間|時点|可能|出来|場合|以外|一緒|次第|一度|朝一|回診|指示|移行|輸液|酸素|療法|造影|生検|造設|穿孔|面談|健康|診断|見学|施設|回答|調査|窓口|本人|患者|機械|営業|作成|症例|件目|例目|未記入|運転|号室|遅出|早出|日勤|夜勤|宿直|心電図|単孔|鼠径|橈骨|逼迫|転院|使用|特定|補液|輸液量|原因|不明|事例|何故|注意|発生|経過|様子|状態|状況|問題|対策|説明/;
-    var kanjiPat = /[一-鿿]{2,4}/g;
-    var km;
-    while ((km = kanjiPat.exec(text)) !== null) {
-      var word = km[0];
-      if (KANJI_WL.test(word)) continue;
-      if (phiIsExcludedCompound(word)) continue;
-      if (PHI_SURNAME_WORDS.some(function(w){ return word.indexOf(w) === 0; })) continue; /* 原則・原理など姓で始まる普通の言葉 */
-      var isStaff2 = false;
-      for (var wi2=0; wi2<staffNames.length; wi2++) {
-        if (staffNames[wi2]===word || staffNames[wi2].indexOf(word)>=0) { isStaff2=true; break; }
-      }
-      if (isStaff2) continue;
-      yellow.push('氏名と思われる文字列（' + word + '）— 患者名の場合は送信しないでください');
-      break;
-    }
-  }
-
-  /* ── 🚨 赤: 8桁の患者ID ── */
-  /* 前置きあり（患者ID・ID:など）、小文字id、または8桁数字単独も検知 */
   if (/(?:患者\s*[Ii][Dd]|[Ii][Dd]\s*[:：]?)\s*[0-9０-９]{8}(?:[^0-9０-９]|$)/.test(text)
-      || /(?:^|[^0-9０-９])[0-9０-９]{8}(?:[^0-9０-９]|$)/.test(text)) {
-    red.push('8桁の患者ID');
-  }
-
-  /* ── ⚠️ 黄: 下4桁のID（数字4桁単独 or "下4桁"と明記） ── */
-  /* 「ID下4桁: 1234」「ID:5678」など 4桁数字が患者IDの文脈で登場 */
-  if (/(?:ID|id|番号|下\s*4\s*桁)\s*[:：]?\s*[0-9０-９]{4}(?:[^0-9０-９]|$)/.test(text)
-      && !red.includes('8桁の患者ID')) {
-    yellow.push('ID下4桁と思われる数字 — 連合会が認める匿名化形式の可能性があります');
-  }
-
-  /* ── 🚨 赤: カルテ番号 ── */
-  if (/カルテ\s*(?:番号|NO|No|#|番)?\s*[:：]?\s*[0-9０-９]{4,}/.test(text)) {
-    red.push('カルテ番号');
-  }
-
+      || /(?:^|[^0-9０-９])[0-9０-９]{8}(?:[^0-9０-９]|$)/.test(text)) put('8桁の患者ID');
+  if (/カルテ\s*(?:番号|NO|No|#|番)?\s*[:：]?\s*[0-9０-９]{4,}/.test(text)) put('カルテ番号');
   /* ── 🚨 赤: 生年月日 ── */
   if (/(?:生年月日|誕生日|(?:S|H|R|昭和|平成|令和)\s*[0-9０-９]{1,2}\s*年\s*[0-9０-９]{1,2}\s*月\s*[0-9０-９]{1,2}|[0-9]{4}\s*[\/\-]\s*[0-9]{1,2}\s*[\/\-]\s*[0-9]{1,2}\s*生)/.test(text)) {
-    red.push('生年月日');
+    put('生年月日');
   }
 
   /* ── 🚨 赤: 病室番号（具体的な号室） ── */
   if (/[0-9０-９]{2,4}\s*号室/.test(text)) {
-    red.push('病室番号（号室）');
+    put('病室番号（号室）');
   }
 
   /* ── 🚨 赤: 病名＋患者を示す文脈 ── */
   if (/(?:糖尿病|高血圧|心不全|心房細動|狭心症|心筋梗塞|脳梗塞|不整脈|慢性腎臓病|腎不全|COPD|呼吸不全|肝硬変|がん|癌|腫瘍|アルツハイマー|認知症|パーキンソン|てんかん)\s*(?:の|で|あり|です|あります|ですが|のため)/.test(text)) {
-    red.push('病名の記載（患者を示す文脈）');
+    put('病名の記載（患者を示す文脈）');
   }
-
-  return { red:red, yellow:yellow };
+  return { red:red, yellow:[] };
 }
 
-/* ブロックレベルの患者情報（8桁ID・フルネーム）が含まれるか */
+/* 送信・保存を止める情報（赤）が含まれるか */
 function phiHasBlock(result) {
-  return result.red.some(function(r){ return r.indexOf('8桁') !== -1 || r.indexOf('氏名') !== -1; });
+  return !!(result && result.red && result.red.length);
+}
+/* 氏名の判定を外した説明の一覧（機器名・担当者名を書く欄用）。氏名以外は赤も黄も見る */
+function phiNonName(result) {
+  return result.red.concat(result.yellow).filter(function(x){ return x.indexOf('氏名') === -1; });
+}
+/* 引っかかった部分に色を付けた抜粋。長い文は前後だけを出す */
+function phiExcerptHTML(result) {
+  var text = result.text || '', hits = (result.hits || []).slice().sort(function(a, b){ return a.s - b.s || b.e - a.e; });
+  if (!text || !hits.length) return '';
+  var PAD = text.length > 160 ? 24 : text.length, h = '', pos = 0;
+  hits.forEach(function(x, i){
+    var s = Math.max(x.s, pos); if (x.e <= pos) return;
+    var from = Math.max(pos, s - PAD);
+    if (from > pos) { if (i) h += escH(text.slice(pos, Math.min(pos + PAD, from))); h += '…'; }
+    h += escH(text.slice(from, s)) + '<mark class="phi-hit ' + (x.lv === 'red' ? 'r' : 'y') + '">' + escH(text.slice(s, x.e)) + '</mark>';
+    pos = x.e;
+  });
+  h += escH(text.slice(pos, pos + PAD)) + (pos + PAD < text.length ? '…' : '');
+  return '<div class="phi-excerpt">' + h + '</div>';
 }
 
 /* ===== 患者情報検知ポップアップ（共通） =====
@@ -29392,36 +29522,29 @@ var _phiCtx = null;
 function showPHIPopup(opts) {
   var result  = opts.result;
   var blocked = phiHasBlock(result);
-
-  var blockRed = [], warnRed = [];
-  result.red.forEach(function(r){
-    (r.indexOf('8桁')!==-1 || r.indexOf('氏名')!==-1 ? blockRed : warnRed).push(r);
-  });
-
   var h = '';
   if (blocked) {
-    h += '<div class="phi-sev phi-sev-red">🚨 患者個人情報が含まれています</div>';
-    h += '<p class="phi-desc">この内容は'+(opts.mode==='memo'?'送信':'保存')+'できません。下記を修正してください。</p>';
-  } else if (warnRed.length) {
-    h += '<div class="phi-sev phi-sev-red">🚨 患者情報の可能性があります</div>';
+    h += '<div class="phi-sev phi-sev-red">🚨 患者さんの情報があります</div>';
+    h += '<p class="phi-desc">このままでは'+(opts.mode==='memo'?'送信':'保存')+'できません。色の付いた部分を直してください。</p>';
   } else {
-    h += '<div class="phi-sev phi-sev-yellow">' + ico('alert-triangle', 14) + ' 患者情報と思われる記載があります</div>';
+    h += '<div class="phi-sev phi-sev-yellow">' + ico('alert-triangle', 14) + ' 患者さんの情報ではありませんか？</div>';
+    h += '<p class="phi-desc">色の付いた部分を確かめてください。</p>';
   }
-
-  /* 検知内容リスト */
+  h += phiExcerptHTML(result);
   h += '<ul class="phi-list">';
-  blockRed.concat(warnRed).forEach(function(r){ h += '<li>'+escH(r)+'</li>'; });
-  result.yellow.forEach(function(r){ h += '<li>'+escH(r)+'</li>'; });
+  result.red.concat(result.yellow).forEach(function(r){ h += '<li>'+escH(r)+'</li>'; });
   h += '</ul>';
 
-  /* 是正ガイド */
-  var notes = [];
-  if (blockRed.some(function(r){ return r.indexOf('8桁')!==-1; })) notes.push('患者ID → 下4桁（例：ID:5678）に変える');
-  if (blockRed.some(function(r){ return r.indexOf('氏名')!==-1; })) notes.push('氏名 → 姓＋イニシャル（例：田中K）に変える');
+  /* 直し方 */
+  var notes = [], has = function(k){ return result.red.some(function(r){ return r.indexOf(k) !== -1; }); };
+  if (has('氏名')) notes.push('氏名 → 姓＋イニシャル（例：田中K）に変える。職員の名前なら姓だけにするか「〇〇先生」のように職名を付ける');
+  if (has('患者ID')) notes.push('患者ID → 下4桁（例：ID:5678）に変える');
+  if (has('カルテ番号')) notes.push('カルテ番号 → 消す');
+  if (has('生年月日')) notes.push('生年月日 → 消す（必要なら「70代」のように書く）');
   if (notes.length) {
-    h += '<div class="phi-fix">【是正方法】'+notes.join(' / ')+'</div>';
+    h += '<div class="phi-fix">【直し方】<br>'+notes.join('<br>')+'</div>';
   } else {
-    h += '<div class="phi-fix">職員・メーカー担当者名であればそのまま記載できます。<br>患者名・患者を特定できる情報の場合は削除してください。</div>';
+    h += '<div class="phi-fix">職員・メーカー担当者のことなら、このまま進めます。<br>患者さんのことなら、名前や号室を消してください。</div>';
   }
   if (opts.memoAction && !blocked && opts.onProceed) {
     h += '<p class="phi-pending">まだ'+opts.memoAction+'されていません。</p>';
@@ -29574,10 +29697,10 @@ function initPHIGuard() {
     var text = (el.value||'').trim();
     if (!text) return;
     var result = detectPHI(text);
-    /* 職員・医師の名前を入れる欄（6MWの担当医など）は、名前を入れるのが目的なので氏名の判定（赤の「氏名」・黄色）では止めない。
-       「田中先生」も赤の氏名として出るため、phiHasBlock をそのまま当てると医師名を入れるたびに止まる。患者IDなど氏名以外の赤だけ出す */
+    /* 職員・医師の名前を入れる欄（6MWの担当医など）は、名前を入れるのが目的なので氏名の判定では止めない。患者IDなど氏名以外だけ出す */
     if (el.hasAttribute('data-no-phi')) {
-      result = { red: result.red.filter(function(r){ return r.indexOf('氏名') === -1; }), yellow: [] };
+      var rest = phiNonName(result), keep = function(r){ return rest.indexOf(r) !== -1; };
+      result = { red: result.red.filter(keep), yellow: result.yellow.filter(keep) };
     }
     if (!result.red.length && !result.yellow.length) return;
     showPHIPopup({
@@ -29597,7 +29720,7 @@ function initPHIGuard() {
    同じ投稿を指し続けるため（返信の実装と同じ理由でインデックスは使わない）。
    PHI検知は postMemo と同じ契約（phiHasBlock なら送信を止める）に揃える。 */
 /* 返事・コメントを書いた本人が直す小窓（申し送りの返信・掲示板の返信・タスクのコメント・改善要望のやり取りで共用。2026-11-29 本人）。
-   o = {title, text, max, phi:'memo'（赤も黄色も確認。止めるのは phiHasBlock）|'red'（赤だけ確認）, onSave(text)}。
+   o = {title, text, max, onSave(text)}。
    空にはできない（消したいときは各機能の削除を使う）。同じ文のままなら何もしないで閉じる */
 function openTextEditModal(o) {
   var old = document.getElementById('txed-ov'); if (old) old.remove();
@@ -29621,9 +29744,8 @@ function openTextEditModal(o) {
       ov.remove(); o.onSave(t);
     };
     var r = detectPHI(t);
-    var hit = o.phi === 'red' ? r.red.length : (r.red.length || r.yellow.length);
-    if (hit) {
-      showPHIPopup({ result: o.phi === 'red' ? { red: r.red, yellow: [] } : r, mode: 'field', memoAction: '保存',
+    if (r.red.length || r.yellow.length) {
+      showPHIPopup({ result: r, mode: 'field', memoAction: '保存',
         onFix: function(){ var x = document.getElementById('txed-ta'); if (x) x.focus(); },
         onProceed: phiHasBlock(r) ? null : go });
       return;
@@ -34047,11 +34169,9 @@ function taskPostComment(id) {
       writeLog('タスクにコメント', (nt.title || '').substring(0, 30));
     }
   };
-  /* 止めるのは赤（患者IDなど）だけ。黄色（氏名らしい文字列）は「了解」「確認」のような短い返事でも当たり、
-     毎回止めると警告を読み飛ばすようになる（改善要望の本文と同じ判断） */
   var phiRes = detectPHI(text);
-  if (phiRes.red.length) {
-    showPHIPopup({ result: { red: phiRes.red, yellow: [] }, mode: 'memo', onProceed: phiHasBlock(phiRes) ? null : go,
+  if (phiRes.red.length || phiRes.yellow.length) {
+    showPHIPopup({ result: phiRes, mode: 'memo', onProceed: phiHasBlock(phiRes) ? null : go,
       onFix: function(){ var e = document.getElementById('task-cmt-in-' + id); if (e) e.focus(); } });
     return;
   }
@@ -34062,7 +34182,7 @@ function taskEditComment(id, cid) {
   if (_offlineMode) { toast('📴 災害モードでは使えません（申し送り・チェックなど決めた記録だけ残せます）', 'warn'); return; }
   var t = _tasksData[id], c = t && t.comments && t.comments[cid];
   if (!c || !currentUser || c.uid !== currentUser.uid) return;
-  openTextEditModal({ title: 'コメントを直す', text: c.text || '', max: 500, phi: 'red', onSave: function(txt){
+  openTextEditModal({ title: 'コメントを直す', text: c.text || '', max: 500, onSave: function(txt){
     var cur = _tasksData[id], c0 = cur && cur.comments && cur.comments[cid];
     if (!c0) { toast('このコメントは見つかりませんでした', 'warn'); return; }
     var nc = Object.assign({}, c0, { text: txt, editedAt: Date.now() });
@@ -35820,10 +35940,7 @@ function fbSubmit() {
   if (text.length < 5) { toast('内容をもう少しくわしく書いてください', 'warn'); var ta = document.getElementById('fb-text'); if (ta) ta.focus(); return; }
   var go = function(){ fbDoSubmit(text); };
   var phi = detectPHI(text);
-  /* 黄色（氏名らしい文字列）だけでは止めない。要望はアプリの言葉（「どの操作が」「担当表」など）が多く、
-     毎回警告を挟むと本物の患者情報の警告まで読み飛ばされる（使用物品・メーカー担当者名と同じ判断）。
-     赤（患者ID・患者の姓名など）は従来どおり止める。 */
-  if (phi.red.length) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : go }); return; }
+  if (phi.red.length || phi.yellow.length) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : go }); return; }
   go();
 }
 function fbDoSubmit(text) {
@@ -35922,8 +36039,7 @@ function fbPostComment(id, role) {
     fbDoPostComment(r, role, text);
   };
   var phi = detectPHI(text);
-  /* 要望の送信と同じ基準：赤（患者ID・患者の姓名など）だけ止める */
-  if (phi.red.length) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : go }); return; }
+  if (phi.red.length || phi.yellow.length) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : go }); return; }
   go();
 }
 /* 改善要望のやり取りで、自分の書いた返信を直す。本人の分はルールで「by:'user' のコメントだけ書き換え可」（database.rules.json の comments） */
@@ -35931,7 +36047,7 @@ function fbEditComment(id, cid, role) {
   var r = ((role === 'admin' ? _fbList : _fbMine) || []).filter(function(x){ return x._id === id; })[0];
   var c = r && r.comments && r.comments[cid]; if (!c) return;
   if (!fbCanEditReply(r, c, role)) return;
-  openTextEditModal({ title: '返信を直す', text: c.text || '', max: FB_CM_MAX, phi: 'red', onSave: function(t){
+  openTextEditModal({ title: '返信を直す', text: c.text || '', max: FB_CM_MAX, onSave: function(t){
     if (!fbCanEditReply(r, c, role)) return;
     var nc = Object.assign({}, c, { text: t.slice(0, FB_CM_MAX), editedAt: Date.now() });
     var after = function(){ r.comments[cid] = nc; renderFeedback(); toast('返信を直しました', 'ok'); };
@@ -36642,7 +36758,7 @@ function dreqSubmit() {
     _dreqEditId = null; _dreqDraft = dreqNewDraft(rec.ds || null); _dreqTab = 'list'; dreqRefreshUI();
   }); };
   var phi = detectPHI(rec.note);
-  if (rec.note && phi.red.length) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : go }); return; }
+  if (rec.note && (phi.red.length || phi.yellow.length)) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : go }); return; }
   go();
 }
 /* 書き込みの唯一の口。rec が null なら削除。手元の写しを先に変えて画面に出し、失敗したら戻す */
@@ -36704,7 +36820,7 @@ function dreqEditReply(el) {
 }
 function dreqReplyGuard(msg, go) {
   var phi = detectPHI(msg);
-  if (msg && phi.red.length) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : function(){ go(msg); } }); return; }
+  if (msg && (phi.red.length || phi.yellow.length)) { showPHIPopup({ result:phi, mode:'memo', onProceed: phiHasBlock(phi) ? null : function(){ go(msg); } }); return; }
   go(msg);
 }
 
@@ -36723,7 +36839,7 @@ function errCapture(info) {
     if (!msg || msg === 'Script error.' || /ResizeObserver loop/.test(msg)) return; /* 他所のスクリプト由来・ブラウザの既知の雑音 */
     var src = String(info.src || '').split('?')[0].split('/').pop().slice(0, 80);
     var stack = String(info.stack || '').replace(/\?[^\s:)]*/g, '').slice(0, 1000);
-    var hide = function(t){ try { var r = detectPHI(t); return (r && r.red && r.red.length) ? '（患者情報の可能性があるため伏せました）' : t; } catch (e) { return t; } };
+    var hide = function(t){ try { var r = detectPHIStrict(t); return (r && r.red && r.red.length) ? '（患者情報の可能性があるため伏せました）' : t; } catch (e) { return t; } };
     msg = hide(msg); stack = stack ? hide(stack) : '';
     var rec = { ts: Date.now(), ver: APP_VERSION, msg: msg, src: src, line: +info.line || 0, col: +info.col || 0,
       where: (curTab || '') + (curDs ? '・日ページ' : ''), mode: _viewMode === 'hd' ? 'hd' : 'ce', dev: errDevInfo() };
@@ -39388,7 +39504,7 @@ function lendSave(id, rec) {
 }
 function lendCheckText(s) {
   var res = detectPHI(s || '');
-  var red = res.red.filter(function(x){ return x.indexOf('氏名') === -1; }); /* 機器名・担当者名が氏名に当たるので氏名は見ない */
+  var red = phiNonName(res); /* 機器名・担当者名が氏名に当たるので氏名は見ない */
   if (red.length) { toast('🚨 患者情報の疑い（' + red.join('、') + '）があるので保存できません', 'err'); return false; }
   return true;
 }
@@ -39545,7 +39661,7 @@ function parseLendSheet(sh, rows) {
       to: boardImpDate(col.to == null ? '' : rw[col.to]), by: cell(rw, col.by).slice(0, 20), note: note.slice(0, 300) };
     it.noDate = !from;
     var res = detectPHI(dev + '\n' + note);
-    it.red = res.red.filter(function(x){ return x.indexOf('氏名') === -1; });
+    it.red = phiNonName(res);
     it.key = boardImpKey(from, dev, dir);
     it.dup = !!have[it.key] || !!seen[it.key];
     seen[it.key] = true;
@@ -39583,7 +39699,7 @@ function parseBoardBook(wb) {
       it.noDate = !it.ds;
       if (it.ds) lastDs = it.ds; else it.ds = lastDs; /* 日付の無い行は、入れると決めたときだけ直前の行の日付を使う */
       var res = detectPHI([it.title, it.text, it.note].join('\n'));
-      it.red = res.red.filter(function(x){ return x.indexOf('氏名') === -1; });
+      it.red = phiNonName(res);
       it.key = boardImpKey(it.ds, it.title, it.text);
       it.dup = !!have[it.key] || !!seen[it.key];
       seen[it.key] = true;
@@ -40082,7 +40198,7 @@ function editBoardReply(postId, replyId) {
   if (_offlineMode) { toast('📴 災害モードでは使えません（申し送り・チェックなど決めた記録だけ残せます）', 'warn'); return; }
   var p = _boardData[postId], r = p && p.replies && p.replies[replyId];
   if (!r || !currentUser || r.uid !== currentUser.uid) return;
-  openTextEditModal({ title: '返信を直す', text: r.text || '', max: 2000, phi: 'memo', onSave: function(t){
+  openTextEditModal({ title: '返信を直す', text: r.text || '', max: 2000, onSave: function(t){
     var upd = { text: t, editedAt: Date.now() };
     var local = function(){ var p2 = _boardData[postId], r2 = p2 && p2.replies && p2.replies[replyId]; if (r2) { r2.text = upd.text; r2.editedAt = upd.editedAt; } renderBoard(); };
     if (FB_ON && fbDB) {
