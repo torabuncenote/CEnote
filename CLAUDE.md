@@ -1121,13 +1121,14 @@ Fixed bar at the bottom of the screen, shown only while a day page is open — `
 翌月などの勤務希望を、各職員がカレンダーで入力し、管理者が全員分を一覧で確認する（トップレベルタブ「📝 勤務希望」、`pane-shiftreq`、全ユーザーに表示・主観では出し分けない）。段1（入力・締切・一覧）・段2a（祝日・職員番号）・段2b（テンプレ登録とExcel出力）まで実装済み。
 
 ```js
-D.shiftReq = { 'YYYY-MM': { 氏名: { '1':'休み', '2':'日勤希望', … } } }  // 日は文字列キー、値は D.shiftReqCodes の文字列そのもの
+D.shiftReq = { 'YYYY-MM': { 氏名: { '1':'休み', '2':'日勤希望', … } } }  // 日は文字列キー、値は D.shiftReqCodes の文字列（複数は「日勤希望＋OC×」のように「＋」でつなぐ）
 D.shiftReqCodes = ['日勤希望','準夜勤希望','宿直希望','休み','有休','計画年休','夏休み']  // 単純な文字列配列という「形」は D.wdDepts/D.tablets と同型。初期値はこの7種（DEF_SHIFT_REQ_CODES）
 D.shiftReqCfg = {}  // visibility:'self'|'count'|'all'、deadlines:{'YYYY-MM':'YYYY-MM-DD'} は読むときに補う（下記）
 ```
 
 - **既定値は読むときに補う。** `D.eduCfg.levels` と同じ流儀で、`visibility`/`deadlines` は `D.shiftReqCfg` の初期リテラルに含めない（空 `{}` のまま）。`shiftReqVisibility()` は未設定なら `'self'`、`shiftReqDeadline(ym)` は未設定なら `''` を返す。**理由はドキュメント上の一貫性だけではない**——`var D = {...}` の初期化はバリデーションスクリプトが正規表現でトップレベルキーを機械的に拾うため、`shiftReqCfg:{visibility:'self',deadlines:{}}` のようにネストしたキーを literal に書くと `visibility`/`deadlines` も「D直下のプロパティ」と誤認され、5箇所ルールの偽陽性で落ちる（`autoDelCfg`/`makers`/`eduItems` の入れ子キーが validate.mjs の `NESTED` 除外リストに個別登録されているのと同じ問題）。空 `{}` のまま持ち回ればこの問題自体が起きない。
 - **読み出しは4アクセサ経由に統一**：`shiftReqOf(ym, name)`（その人のその月の `{日:種類}`、存在しなければ `{}`）／`shiftReqCodes()`／`shiftReqVisibility()`／`shiftReqDeadline(ym)`。`D.shiftReq`/`D.shiftReqCfg` を直接読まない。
+- **1日に複数の希望（2026-12-26 本人）**：値は文字列1つのまま、`SRQ_SEP`（＋）でつなぐ。主な希望（日勤・準夜・休みなど）は1日1つ、付け足せる種類（`srqOpt(code).add`。既定は名前が「×」で終わる種類・OC希望・早退希望＝`srqAddDef`、マスタの「ほかの希望と一緒に選べる」で `codeOpt[].add` に0/1）は何個でも。**値を種類名として直接使わず、`srqParts`／`srqMain`／`srqAdds` で分けて読み、作るときは `srqJoin`（主な希望→OC→マスタの順）を通す。** 設定は1日の値なら `srqOptV(v)`、種類1つなら `srqOpt(code)`。選ぶ画面は押すたびに `srqToggle(v, code)` で下書きを直し「決定」で保存（反対どうし＝`srqClash` は入れ替わる）。`auto` は主な希望についての印（自動の休みに OC× を足しても自動のまま、準夜を外すと休みだけ外れる）。種類の名前に「＋」は使わせない。Excel の文字は `srqXlCell(v)`：付け足しは上段（「OC×準×」と並べ、× で終わらない文字の後ろだけ空ける＝「OC 準×」）、主な希望は自分の上段・下段。主な希望が上段を使う種類（有休の「年」）には足さず `left` で返し、出力後の注意に出す（年休数の式が上段「年」だけのセルを数えるため。年休＋OC の書き方は本人が保留）。取り込み（`simReadRows`）は上段の「OC 準×」も OC と読む。
 - **書き込みの唯一の入口は `shiftReqSave(ym, name, day, code)`**（`code` が空なら消去）。到達度と同じ理由で `saveDPaths([['shiftReq', ym, name, String(day)]])` を使い、全体保存で他の人の希望を後勝ちで消さないようにする。**削除は `null` を明示的に送るのではなく、先に `D` から `delete` してから同じパスを `saveDPaths` に渡す**——`saveDPaths` は指定パスの「いまの値」を読んでから送るため、削除後に呼べば読み取り結果が `undefined` になり、そのまま `null` としてFirebaseへ送られてキーが消える。既存の `saveDPaths` の使い方（値を読んで送る）にそのまま合うため `saveD()` へのフォールバックは持たない。書き込みのたびに `writeLog('勤務希望', …)` に対象月・氏名・日・種類（消去時は「消去」）を残す——管理者が代理で直したときの記録になる。
 - **締切（`deadlines[ym]`、月ごと）**：`srqPastDeadline(ym)` は締切日の翌日以降を過ぎたと判定する（締切当日はまだ編集可＝「今日まで」）。過ぎると本人はカレンダーをタップしても `openShiftReqPicker` が開かずトーストで理由を出す。**管理者は締切を無視して常に編集できる**（`isAdmin` で判定をバイパス）。
 - **見え方（`visibility`、全体共通の設定）**：`'self'`（既定）は自分の分だけ。`'count'`/`'all'` は、非管理者のカレンダーのマス目に「本人以外」の希望を件数だけ／氏名:種類で重ねて表示する（`srqCellExtraHTML`）。**管理者はこの設定を経由せず、常に専用の全員一覧（月×スタッフのマトリクス、`renderShiftReqMatrix`）で全員分を見られる**——個人カレンダーに全員分を重ねると代理入力の妨げになるための判断。マトリクスは `.data-tbl`/`.data-wrap` を流用し、列（日）が多い月は横スクロールする。

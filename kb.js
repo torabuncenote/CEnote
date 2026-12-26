@@ -685,7 +685,7 @@ function kbToolAbsences(a, Dx, canReq) {
         var p = rec(nm); p.off_days++; p.off_dates.push(ds);
         /* 勤務希望に出していた種類（有休・計画年休・夏休みなど）があれば添える */
         var rq = (canReq && canReq(nm)) ? (((Dx.shiftReq || {})[ym] || {})[nm] || {})[String(day)] : '';
-        if (typeof rq === 'string' && rq) { p.requested = p.requested || {}; p.requested[rq] = (p.requested[rq] || 0) + 1; }
+        if (typeof rq === 'string' && rq) { p.requested = p.requested || {}; (typeof srqParts === 'function' ? srqParts(rq) : rq.split('＋')).forEach(function(c) { p.requested[c] = (p.requested[c] || 0) + 1; }); }
         var wd = d.getDay(); if (wd !== 0 && wd !== 6 && !hol(ds)) p.weekday_off++;
       });
     }
