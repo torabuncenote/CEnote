@@ -3077,6 +3077,22 @@ select.srq-in{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:
 .srq-pk-b .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .srq-pk-b .nm{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
 .srq-pk-b .ck{margin-left:auto;font-weight:700}
+.srq-pk-t{font-size:12px;font-weight:700;color:var(--txt2);margin:14px 0 6px}
+.srq-pk-md{padding-bottom:0!important}
+.srq-pk-bar{position:sticky;bottom:0;z-index:1;background:var(--sur);margin-top:12px;padding:0 0 16px;border-top:1px solid var(--bdr)}
+.srq-pk-bar .srq-pk-t{margin-top:8px}
+.srq-pk-a{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.srq-pk-a .srq-pk-b{min-height:40px;padding:5px 10px;font-size:12.5px;gap:6px}
+@media (max-height:600px){.srq-pk-bar{position:static}}
+/* 液体ガラスは面が半透明なので、帯だけ不透明にする（うしろのボタンが透けて文字が重なるため） */
+:root[data-look="glass"] .srq-pk-bar{background:#f6f8fb}
+:root[data-look="glass"][data-theme="dark"] .srq-pk-bar{background:#1b2230}
+.srq-pk-bar .srq-pk-f{margin-top:6px}
+.srq-pk-now{font-size:13px;color:var(--txt2);overflow-wrap:anywhere}
+.srq-pk-now b{color:var(--txt)}
+.srq-mx{display:block;min-width:18px;padding:2px 4px;border-radius:4px;font-weight:700;text-align:center;margin:0 auto;width:fit-content}
+.srq-mx.add{font-size:9px;padding:1px 2px;margin-top:1px;white-space:nowrap}
+.srq-lbl+.srq-lbl{margin-top:2px}
 .srq-pk-f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px}
 .srq-pk-clr{border:none;background:none;font-family:var(--fn);font-size:12px;font-weight:700;color:var(--rd);cursor:pointer;padding:10px 4px;min-height:44px}
 .srq-pk-clr:disabled{color:var(--txt3);opacity:.5;cursor:default}
@@ -3577,7 +3593,7 @@ body.has-cbar #scroll-top-btn{bottom:calc(80px + var(--cbar-h, 0px))}
                  食い違ってしまう（追加・削除・並べ替えのみ）。data-mode を付けず両モードで出す。 -->
             <div data-perm="mst">
               <div class="pt"><span class="hm-sic" data-ic="notes"></span>勤務希望の種類</div>
-              <div class="pn" style="margin-bottom:8px;font-size:11px">「<span class="hm-sic" data-ic="notes" data-s="12"></span>勤務希望」タブでカレンダーの日をタップしたときに選べる種類です。並び順がそのまま選択画面の並びになります。<b>名前の変更はできません</b>（削除・追加・並べ替えはできます）。右の2つの欄は、Excel出力でその日のマスに書く文字（上段・下段）です（例：有休＝上「年」下「休」）。</div>
+              <div class="pn" style="margin-bottom:8px;font-size:11px">「<span class="hm-sic" data-ic="notes" data-s="12"></span>勤務希望」タブでカレンダーの日をタップしたときに選べる種類です。並び順がそのまま選択画面の並びになります。<b>名前の変更はできません</b>（削除・追加・並べ替えはできます）。右の2つの欄は、Excel出力でその日のマスに書く文字（上段・下段）です（例：有休＝上「年」下「休」）。「ほかの希望と一緒に選べる」を付けた種類は、日勤希望＋OC× のように足して選べ、Excelでは上段に書きます。</div>
               <div class="rl" id="srq-code-list"></div>
               <div class="ar" id="srq-code-ar">
                 <input type="text" id="in-srq-code" placeholder="種類を入力…" maxlength="20">
@@ -7442,11 +7458,17 @@ function doRegister() {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/26-227';
+var APP_VERSION = 'Ver.2026/12/26-228';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/26-228', date:'2026-12-26', title:'勤務希望を1日に複数入れられるように', items:[
+    {t:'new', img:'img/whatsnew/srq-multi.jpg', alt:'勤務希望を選ぶ画面', cap:'①主な希望を1つ選び、②OC×などを足して、③「決定」を押す', d:'勤務希望で、「日勤希望＋OC×」のように1日に複数の希望を入れられるようにしました。日勤・準夜・休みなどは1つ、OC希望・OC×・準夜勤×・宿直×はいくつでも足せます。選んだあとは「決定」を押してください。'},
+    {t:'imp', admin:true, d:'勤務希望のExcel出力で、OC・×の希望を上段、日勤や休みを下段に書くようにしました（例：上「OC×準×」下「CE」）。OC×だけの日も上段に書きます。有休などで上段が埋まっていて書けない分は、出力のあとに一覧で出ます。'},
+    {t:'imp', admin:true, d:'マスタの「勤務希望の種類」で、ほかの希望と一緒に選べる種類を決められるようにしました。'},
+    {t:'imp', admin:true, d:'勤務表の取り込みで、上段が「OC 準×」のような書き方でもOCと読むようにしました。'}
+  ]},
   { ver:'Ver.2026/12/26-227', date:'2026-12-26', title:'勤務希望のExcel出力を赤字に', items:[
     {t:'imp', admin:true, d:'勤務希望をExcelに出力したとき、希望の文字（上段・下段）が赤で入るようにしました。あとから手で入れる勤務と見分けられます。'}
   ]},
@@ -16381,8 +16403,8 @@ function restoreHolidayCalc(ds) {
 /* ===== 勤務希望（D.shiftReq） =====
    翌月などの勤務希望を、各職員がカレンダーで入力し、管理者が全員分を一覧で確認する。
    Excel出力（テンプレ登録と書き出し）は下の「勤務希望のExcel出力（段2b）」節。
-   D.shiftReq = { 'YYYY-MM': { 氏名: { '1':'休み', '2':'日勤希望', … } } }（日は文字列キー、
-   値は D.shiftReqCodes の文字列そのもの）。種類マスタ（D.shiftReqCodes）は D.wdDepts と同型の
+   D.shiftReq = { 'YYYY-MM': { 氏名: { '1':'休み', '2':'日勤希望＋OC×', … } } }（日は文字列キー、
+   値は D.shiftReqCodes の文字列。複数は「＋」でつなぐ＝srqParts/srqJoin）。種類マスタ（D.shiftReqCodes）は D.wdDepts と同型の
    単純な文字列配列で、初期値は7種類・改名ボタンは無い（過去の希望は文字列でそのまま残るため、
    改名すると過去分の表記だけ食い違う）。設定（D.shiftReqCfg = {visibility, deadlines}）の既定値は
    D.eduCfg.levels と同じ流儀で読むときに補う——既定リテラルには足さないので D.shiftReqCfg は
@@ -16398,6 +16420,35 @@ function shiftReqCodes() {
      返すだけだと、削除時に D.shiftReqCodes.splice() が実体の空配列に当たって効かなくなる） */
   if (!D.shiftReqCodes || !D.shiftReqCodes.length) D.shiftReqCodes = DEF_SHIFT_REQ_CODES.slice();
   return D.shiftReqCodes;
+}
+/* 1日の値は文字列1つのまま（2026-12-26〜は「日勤希望＋OC×」のように SRQ_SEP でつないで複数持てる）。
+   主な希望（日勤・準夜・休みなど）は1日1つ、付け足せる種類（srqOpt().add＝OC希望・×・早退希望）は何個でも。
+   値を種類名として直接使わず、必ず srqParts（全部）／srqMain（主な希望）／srqAdds（付け足し）で分けて読み、
+   作るときは srqJoin を通す（並びを1通りにするため）。設定を見るのは srqOptV（1日の値）と srqOpt（種類1つ）。 */
+var SRQ_SEP = '＋';
+function srqParts(v) {
+  if (!v || typeof v !== 'string') return [];
+  if (v.indexOf(SRQ_SEP) === -1 || shiftReqCodes().indexOf(v) !== -1) return [v];
+  return v.split(SRQ_SEP).filter(Boolean);
+}
+function srqMain(v) { return srqParts(v).filter(function (c) { return !srqOpt(c).add; })[0] || ''; }
+function srqAdds(v) { var m = srqMain(v); return srqParts(v).filter(function (c) { return c !== m; }); }
+/* 並び：主な希望 → OC → ほかはマスタの順 */
+function srqJoin(main, adds) {
+  var codes = shiftReqCodes(), seen = {}, rank = function (c) { var i = codes.indexOf(c); return (/^OC/.test(c) ? 0 : 1000) + (i === -1 ? 900 : i); };
+  var a = (adds || []).filter(function (c) { if (!c || c === main || seen[c]) return false; seen[c] = 1; return true; });
+  a.sort(function (x, y) { return rank(x) - rank(y); });
+  return (main ? [main] : []).concat(a).join(SRQ_SEP);
+}
+/* 反対どうし（OC希望とOC×、準夜勤希望と準夜勤×）は同じ日に選べない */
+function srqClash(a, b) { var st = function (c) { return c.replace(/(希望|×)$/, ''); }; return a !== b && /×$/.test(a) !== /×$/.test(b) && st(a) === st(b); }
+/* 選ぶ画面で code を押したあとの値 */
+function srqToggle(v, code) {
+  var main = srqMain(v), adds = srqAdds(v);
+  if (srqParts(v).indexOf(code) !== -1) return srqJoin(main === code ? '' : main, adds.filter(function (c) { return c !== code; }));
+  adds = adds.filter(function (c) { return !srqClash(c, code); });
+  if (srqOpt(code).add) return srqJoin(main && srqClash(main, code) ? '' : main, adds.concat(code));
+  return srqJoin(code, adds);
 }
 function shiftReqVisibility() {
   return (D.shiftReqCfg && D.shiftReqCfg.visibility) || 'self';
@@ -16440,9 +16491,9 @@ function shiftReqSave(ym, name, day, code, opts) {
     var wa = !!a0[k], na = !!sim.auto[d];
     if (wa !== na) {
       if (!cur.auto) cur.auto = {};
-      if (na) { cur.auto[k] = true; autoAdd.push(d + '日 ' + now); } else { delete cur.auto[k]; if (d !== day) autoRm.push(d + '日 ' + wasCode[d]); }
+      if (na) { cur.auto[k] = true; autoAdd.push(d + '日 ' + srqMain(now)); } else { delete cur.auto[k]; if (d !== day) autoRm.push(d + '日 ' + srqMain(wasCode[d])); }
       paths.push(['shiftReq', ym, name, 'auto', k]);
-    } else if (na && was !== now) { autoAdd.push(d + '日 ' + now); /* 自動の中身が入れ替わった（休み→職免など）。印は同じなので送らない */
+    } else if (na && srqMain(was) !== srqMain(now)) { autoAdd.push(d + '日 ' + srqMain(now)); /* 自動の中身が入れ替わった（休み→職免など）。印は同じなので送らない */
     }
   }
   if (cur.auto && !Object.keys(cur.auto).length) delete cur.auto;
@@ -16505,15 +16556,23 @@ var SRQ_OPT_DEF = {
   '開院記念日': { off: 'blk' }, '計画年休': { adm: 1, off: 'blk' }, '早退希望': { adm: 1 },
   '職免': { off: 'free' }, '産休・育休': { off: 'free' }, '病気休暇': { off: 'free' }, '出張': { off: 'free' }, '結婚休暇': { off: 'free' }
 };
+/* ほかの希望と一緒に選べる種類（付け足し）の既定。codeOpt の add（0/1）で変えられる */
+function srqAddDef(code) { return /×$/.test(code || '') || code === 'OC希望' || code === '早退希望'; }
 var SRQ_MORE_CODES = ['介護休', '開院記念日', '遅出1希望', '遅出2希望', 'OC希望', '出張', '結婚休暇', '産休・育休', '病気休暇', '早退希望', '準夜勤×', '宿直×', 'OC×', '職免'];
 var SRQ_MIN_KEYS = [['d1', '月'], ['d2', '火'], ['d3', '水'], ['d4', '木'], ['d5', '金'], ['d6', '土'], ['d0', '日'], ['h', '祝']];
 function srqOpt(code) {
   var arr = normArr(D.shiftReqCfg && D.shiftReqCfg.codeOpt);
   for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].n === code) {
-    var o = arr[i]; return { cnt: !!o.cnt, adm: !!o.adm, off: (o.off === 'blk' || o.off === 'free') ? o.off : '' };
+    var o = arr[i]; return { cnt: !!o.cnt, adm: !!o.adm, off: (o.off === 'blk' || o.off === 'free') ? o.off : '', add: o.add == null ? srqAddDef(code) : !!o.add };
   }
   var d = (code && SRQ_OPT_DEF[code]) || {};
-  return { cnt: !!d.cnt, adm: !!d.adm, off: d.off || '' };
+  return { cnt: !!d.cnt, adm: !!d.adm, off: d.off || '', add: srqAddDef(code) };
+}
+/* 1日の値（組み合わせ）をまとめて見る */
+function srqOptV(v) {
+  var r = { cnt: false, adm: false, off: '' };
+  srqParts(v).forEach(function (c) { var o = srqOpt(c); if (o.cnt) r.cnt = true; if (o.adm) r.adm = true; if (o.off && r.off !== 'blk') r.off = o.off; });
+  return r;
 }
 function setSrqOpt(code, key, val) {
   if (!can('mst')) return;
@@ -16523,12 +16582,13 @@ function setSrqOpt(code, key, val) {
   arr.forEach(function (o) { if (o && o.n === code) hit = o; });
   if (!hit) { hit = { n: code }; arr.push(hit); }
   hit.cnt = cur.cnt; hit.adm = cur.adm; hit.off = cur.off;
-  hit[key] = val;
+  if (key === 'add') { if (!!val === srqAddDef(code)) delete hit.add; else hit.add = val ? 1 : 0; } /* 既定と違うときだけ持つ（0 も意味がある） */
+  else hit[key] = val;
   /* false・空は持たない（Firebase は持たないキーと同じに扱う） */
   ['cnt', 'adm', 'off'].forEach(function (k) { if (!hit[k]) delete hit[k]; });
   D.shiftReqCfg.codeOpt = arr;
   saveD();
-  writeLog('勤務希望の種類の設定', code + '：' + (hit.cnt ? '休に数える ' : '') + (hit.adm ? '管理者だけ ' : '') + (hit.off === 'blk' ? '休む（人数で止める）' : hit.off === 'free' ? '休む（止めない）' : '勤務する'));
+  writeLog('勤務希望の種類の設定', code + '：' + (hit.cnt ? '休に数える ' : '') + (hit.adm ? '管理者だけ ' : '') + (srqOpt(code).add ? '一緒に選べる ' : '') + (hit.off === 'blk' ? '休む（人数で止める）' : hit.off === 'free' ? '休む（止めない）' : '勤務する'));
   renderShiftReqCodeList();
 }
 function srqRestMax() {
@@ -16561,8 +16621,8 @@ function srqSatBonus(ym, m) {
 function srqMaxLabel(max) { return max === Infinity ? '上限なし' : max + '回'; }
 function srqNames() { return D.stf.filter(function (n) { return !(D.stfHidden && D.stfHidden[n]); }); }
 function srqDays(ym) { var p = ym.split('-'); return new Date(+p[0], +p[1], 0).getDate(); }
-function srqIsNight(code) { return !!code && /準夜/.test(code) && !/×/.test(code); }
-function srqIsDuty(code) { return !!code && /宿直/.test(code) && !/×/.test(code); }
+function srqIsNight(v) { return srqParts(v).some(function (c) { return /準夜/.test(c) && !/×/.test(c); }); }
+function srqIsDuty(v) { return srqParts(v).some(function (c) { return /宿直/.test(c) && !/×/.test(c); }); }
 var SRQ_DUTY_OFF = '職免'; /* 宿直の翌日に自動で入れる種類 */
 /* 準夜明けの休みを入れる日：月〜土（祝日を除く） */
 function srqNightRestDay(ym, d) {
@@ -16580,7 +16640,10 @@ function srqAutoOf(recs) { return (recs && recs.auto) || {}; }
 function srqSim(ym, recs, day, code) {
   var days = srqDays(ym), m = {}, auto = {}, a0 = srqAutoOf(recs), d;
   for (d = 1; d <= days; d++) { var c = recs[String(d)]; if (c) { m[d] = c; if (a0[String(d)]) auto[d] = 1; } }
-  if (day) { if (code) m[day] = code; else delete m[day]; delete auto[day]; }
+  if (day) {
+    if (!(code && auto[day] && srqMain(code) === srqMain(m[day]))) delete auto[day]; /* 自動の休みに OC× を足しただけなら自動のまま */
+    if (code) m[day] = code; else delete m[day];
+  }
   /* want[日] = 自動で入れる種類。宿直の翌日は毎日（曜日を問わず）職免、準夜の翌日は月〜土（祝日を除く）に休み */
   var rest = srqRestCode(), want = {};
   for (d = 2; d <= days; d++) {
@@ -16588,21 +16651,23 @@ function srqSim(ym, recs, day, code) {
     else if (srqIsNight(m[d - 1]) && srqNightRestDay(ym, d)) want[d] = rest;
   }
   for (d = 1; d <= days; d++) {
-    if (want[d]) { if (!m[d] || auto[d]) { m[d] = want[d]; auto[d] = 1; } }
-    else if (auto[d]) { delete m[d]; delete auto[d]; }
+    var adds = srqAdds(m[d]);
+    /* OC× などだけの日にも主な希望として入れる。ただし、いま触った日とその翌日だけ（前に入れた月を、別の日の操作で変えない） */
+    if (want[d]) { if (!m[d] || auto[d] || (!srqMain(m[d]) && (d === day || d - 1 === day))) { m[d] = srqJoin(want[d], adds); auto[d] = 1; } }
+    else if (auto[d]) { if (adds.length) m[d] = srqJoin('', adds); else delete m[d]; delete auto[d]; }
   }
   return { m: m, auto: auto };
 }
 function srqRestCount(ym, recs) {
   var n = 0, days = srqDays(ym);
-  for (var d = 1; d <= days; d++) if (recs[d] && srqOpt(recs[d]).cnt) n++;
+  for (var d = 1; d <= days; d++) if (recs[d] && srqOptV(recs[d]).cnt) n++;
   return n;
 }
 function srqRecsPlain(ym, recs) { var o = {}, days = srqDays(ym); for (var d = 1; d <= days; d++) if (recs[String(d)]) o[d] = recs[String(d)]; return o; }
 /* その日に休む人の数（名簿のうち off の種類を入れている人。パートも数える） */
 function srqOffCount(ym, d) {
   var n = 0;
-  srqNames().forEach(function (nm) { if (srqOpt(shiftReqOf(ym, nm)[String(d)]).off) n++; });
+  srqNames().forEach(function (nm) { if (srqOptV(shiftReqOf(ym, nm)[String(d)]).off) n++; });
   return n;
 }
 /* その日の人数の状態：'' / 'warn'（あと1人で上限）/ 'full'（上限に達した＝本人は休を入れられない） */
@@ -16615,11 +16680,12 @@ function srqDayStateLabel(dst) { return '休む人 ' + dst.off + '人（上限' 
 /* 入れてよいか。{ok, msg} か {ok:true, confirm:文} を返す。管理者（adminLike）は止めずに確認だけ */
 function srqCheck(ym, name, day, code, recs, sim, opts) {
   var adm = adminLike(), warns = []; opts = opts || {};
-  if (code && srqOpt(code).adm && !adm) return { ok: false, msg: '「' + code + '」は管理者だけが入れられます' };
+  var had = srqParts(recs[String(day)]), admNew = srqParts(code).filter(function (c) { return srqOpt(c).adm && had.indexOf(c) === -1; });
+  if (admNew.length && !adm) return { ok: false, msg: '「' + admNew.join('・') + '」は管理者だけが入れられます' };
   if (srqIsPart(name)) return { ok: true }; /* パートは休の上限も休める人数も止めない（2026-12-11 本人） */
   var max = srqRestMaxFor(ym, sim.m, name), oldN = srqRestCount(ym, srqRecsPlain(ym, recs)), newN = srqRestCount(ym, sim.m);
   if (newN > max && newN > oldN && !opts.approve) {
-    var byAuto = !(code && srqOpt(code).cnt);
+    var byAuto = !srqOptV(code).cnt;
     var msg = (byAuto ? '準夜の翌日に休みが自動で入るため、' : '') + '休の回数が上限（' + max + '回）を超えます';
     /* 本人が休を直接選んだときは申請画面へ。準夜で自動の休みが溢れるときは止めるだけ */
     if (!adm) return { ok: false, msg: msg + '。' + (max + 1) + '回目が必要なときは管理者に相談してください', canReq: !byAuto };
@@ -16627,7 +16693,7 @@ function srqCheck(ym, name, day, code, recs, sim, opts) {
   }
   var days = srqDays(ym), full = [];
   for (var d = 1; d <= days; d++) {
-    var was = srqOpt(recs[String(d)]).off, now = srqOpt(sim.m[d]).off;
+    var was = srqOptV(recs[String(d)]).off, now = srqOptV(sim.m[d]).off;
     if (now !== 'blk' || was || sim.auto[d]) continue; /* 準夜明けの自動の休みは止めない */
     var cap = srqRestCap(ym, d); if (cap === null) continue;
     if (srqOffCount(ym, d) + 1 > cap) full.push(d);
@@ -16778,50 +16844,65 @@ function openShiftReqPicker(ym, name, day) {
   var old = document.getElementById('srq-pick-ov'); if (old) old.remove();
   var ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'srq-pick-ov';
   ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
-  var md = document.createElement('div'); md.className = 'md'; md.style.maxWidth = '380px';
+  var md = document.createElement('div'); md.className = 'md srq-pk-md'; md.style.maxWidth = '380px';
   md.style.maxHeight = 'calc(85vh / var(--ui-zoom,1))'; md.style.overflowY = 'auto';
-  var cur = shiftReqOf(ym, name)[String(day)] || '';
+  var cur = shiftReqOf(ym, name)[String(day)] || '', draft = cur;
   var p = ym.split('-'), dt = new Date(+p[0], +p[1] - 1, day);
   var hol = jpHolidayName(ym + '-' + pad(day));
-  var h = '<div class="srq-pk-h">' + (+p[1]) + '月' + day + '日（' + '日月火水木金土'.charAt(dt.getDay()) + '）</div>'
-    + '<div class="srq-pk-sub">' + (hol ? escH(hol) + '・' : '') + '勤務希望を1つ選ぶ</div>';
-  if (name !== taskSelfName()) h += '<div class="srq-proxy" style="display:inline-block;margin-bottom:10px">' + ico('user', 14) + ' ' + escH(name) + ' さんの代理で入力中</div>';
   var recs0 = shiftReqOf(ym, name), adm = adminLike(), dst = srqDayState(ym, day);
   var plain0 = srqRecsPlain(ym, recs0), restN = srqRestCount(ym, plain0), restMax = srqRestMaxFor(ym, plain0, name), part = srqIsPart(name);
-  h += '<div class="srq-pk-info">'
-    + '<span class="srq-pk-chip' + (restN >= restMax ? ' full' : '') + '">休 ' + restN + '／' + srqMaxLabel(restMax) + (part ? '（パート）' : '') + '</span>'
-    + (dst.cap !== null ? '<span class="srq-pk-chip ' + dst.st + '">' + srqDayStateLabel(dst) + '</span>' : '')
-    + '</div>';
-  if (srqAutoOf(recs0)[String(day)]) h += '<div class="srq-pk-auto">' + (cur === SRQ_DUTY_OFF ? '宿直の翌日なので、職免が自動で入っています（宿直を外すと一緒に外れます）' : '準夜の翌日なので、休みが自動で入っています（準夜を外すと一緒に外れます。準夜を続けるときは、そのまま準夜を選んでください）') + '</div>';
-  var rq = srqReqOf(recs0)[String(day)];
-  if (rq) h += '<div class="srq-pk-req"><b>申請中：' + escH(rq.c) + '</b>（管理者の確認待ち）' + (rq.note ? '<div class="srq-pk-req-n">' + escH(rq.note) + '</div>' : '')
-    + '<button type="button" class="btn btn-g btn-sm" id="srq-req-cancel">申請を取り下げる</button></div>';
-  var curOff = srqOpt(cur).off;
-  h += '<div class="srq-pk-g">';
-  shiftReqCodes().forEach(function (code) {
-    var col = srqCodeColor(code), on = code === cur, op = srqOpt(code), why = '', req = false;
-    if (!on && !adm) {
+  var isAuto = !!srqAutoOf(recs0)[String(day)], curO = srqOptV(cur), had = srqParts(cur);
+  /* マスタから外した種類も、入っている日には出す（決定で黙って消さない・外せるように） */
+  var codes = shiftReqCodes().concat(had.filter(function (c) { return shiftReqCodes().indexOf(c) === -1; }));
+  function btn(code) {
+    var col = srqCodeColor(code), on = srqParts(draft).indexOf(code) !== -1, op = srqOpt(code), why = '', req = false;
+    if (!on && !adm && had.indexOf(code) === -1) {
       if (op.adm) why = '管理者だけ';
       else if (part) why = '';
-      else if (op.off === 'blk' && !curOff && dst.st === 'full') why = '休める人数に達したため選べません';
-      else if (op.cnt && !srqOpt(cur).cnt && restN >= restMax) { why = '上限のため管理者に申請'; req = true; }
+      else if (op.off === 'blk' && !curO.off && dst.st === 'full') why = '休める人数に達したため選べません';
+      else if (op.cnt && !curO.cnt && restN >= restMax) { why = '上限のため管理者に申請'; req = true; }
     }
-    h += '<button type="button" class="srq-pk-b' + (why && !req ? ' off' : '') + (req ? ' req' : '') + '" data-code="' + escH(code) + '"' + (why && !req ? ' disabled' : '')
+    return '<button type="button" class="srq-pk-b' + (why && !req ? ' off' : '') + (req ? ' req' : '') + '" data-code="' + escH(code) + '" aria-pressed="' + on + '"' + (why && !req ? ' disabled' : '')
       + (on ? ' style="background:' + col.bg + ';border:1.5px solid ' + col.fg + ';color:' + col.fg + '"' : '') + '>'
       + '<span class="dot" style="background:' + col.fg + '"></span><span class="nm">' + escH(code) + (why ? '<small>' + why + '</small>' : (adm && op.adm ? '<small>管理者だけ</small>' : '')) + '</span>' + (on ? '<span class="ck">✓</span>' : '') + '</button>';
-  });
-  h += '</div><div class="srq-pk-f">'
-    + '<button type="button" class="srq-pk-clr" id="srq-pick-clear"' + (cur ? '' : ' disabled') + '>希望を消す</button>'
-    + '<button type="button" class="btn btn-g" id="srq-pick-cancel" style="min-height:44px">閉じる</button></div>';
-  md.innerHTML = h; ov.appendChild(md); document.body.appendChild(ov);
-  ov.addEventListener('click', function (e) {
-    if (e.target === ov) { ov.remove(); return; }
+  }
+  function body() {
+    var h = '<div class="srq-pk-h">' + (+p[1]) + '月' + day + '日（' + '日月火水木金土'.charAt(dt.getDay()) + '）</div>'
+      + '<div class="srq-pk-sub">' + (hol ? escH(hol) + '・' : '') + '勤務希望を選んで「決定」を押す</div>';
+    if (name !== taskSelfName()) h += '<div class="srq-proxy" style="display:inline-block;margin-bottom:10px">' + ico('user', 14) + ' ' + escH(name) + ' さんの代理で入力中</div>';
+    h += '<div class="srq-pk-info">'
+      + '<span class="srq-pk-chip' + (restN >= restMax ? ' full' : '') + '">休 ' + restN + '／' + srqMaxLabel(restMax) + (part ? '（パート）' : '') + '</span>'
+      + (dst.cap !== null ? '<span class="srq-pk-chip ' + dst.st + '">' + srqDayStateLabel(dst) + '</span>' : '')
+      + '</div>';
+    if (isAuto) h += '<div class="srq-pk-auto">' + (srqMain(cur) === SRQ_DUTY_OFF ? '宿直の翌日なので、職免が自動で入っています（宿直を外すと一緒に外れます）' : '準夜の翌日なので、休みが自動で入っています（準夜を外すと一緒に外れます。準夜を続けるときは、そのまま準夜を選んでください）') + '</div>';
+    var rq = srqReqOf(recs0)[String(day)];
+    if (rq) h += '<div class="srq-pk-req"><b>申請中：' + escH(rq.c) + '</b>（管理者の確認待ち）' + (rq.note ? '<div class="srq-pk-req-n">' + escH(rq.note) + '</div>' : '')
+      + '<button type="button" class="btn btn-g btn-sm" id="srq-req-cancel">申請を取り下げる</button></div>';
+    var mains = codes.filter(function (c) { return !srqOpt(c).add; }), adds = codes.filter(function (c) { return srqOpt(c).add; });
+    h += '<div class="srq-pk-t">主な希望（1つ）</div><div class="srq-pk-g">' + mains.map(btn).join('') + '</div>';
+    /* 付け足す種類は、主な希望が多いと画面の下に隠れて気づけないので、いつも見える下の帯に置く */
+    h += '<div class="srq-pk-bar">';
+    if (adds.length) h += '<div class="srq-pk-t">一緒に選べる希望（いくつでも・これだけでもよい）</div><div class="srq-pk-a">' + adds.map(btn).join('') + '</div>';
+    return h + '<div class="srq-pk-now">' + (draft ? '<b>' + srqParts(draft).map(escH).join(' ＋ ') + '</b>' : '選んでいません') + '</div><div class="srq-pk-f">'
+      + '<button type="button" class="srq-pk-clr" id="srq-pick-clear"' + (cur ? '' : ' disabled') + '>希望を消す</button>'
+      + '<span style="display:flex;gap:8px"><button type="button" class="btn btn-g" id="srq-pick-cancel" style="min-height:44px">閉じる</button>'
+      + '<button type="button" class="btn btn-p" id="srq-pick-ok" style="min-height:44px"' + (draft === cur ? ' disabled' : '') + '>決定</button></span></div></div>';
+  }
+  md.innerHTML = body(); ov.appendChild(md); document.body.appendChild(ov);
+  md.addEventListener('click', function (e) {
     if (e.target.closest('#srq-pick-cancel')) { ov.remove(); return; }
     var clearBtn = e.target.closest('#srq-pick-clear');
     if (clearBtn) { if (!clearBtn.disabled) { ov.remove(); shiftReqSave(ym, name, day, ''); } return; }
     if (e.target.closest('#srq-req-cancel')) { ov.remove(); srqReqCancel(ym, name, day); return; }
+    var okBtn = e.target.closest('#srq-pick-ok');
+    if (okBtn) { if (!okBtn.disabled) { ov.remove(); shiftReqSave(ym, name, day, draft); } return; }
     var codeBtn = e.target.closest('[data-code]');
-    if (codeBtn && !codeBtn.disabled) { ov.remove(); shiftReqSave(ym, name, day, codeBtn.getAttribute('data-code')); }
+    if (codeBtn && !codeBtn.disabled) {
+      var code = codeBtn.getAttribute('data-code'), top = md.scrollTop;
+      draft = srqToggle(draft, code); md.innerHTML = body(); md.scrollTop = top;
+      var again = Array.prototype.filter.call(md.querySelectorAll('[data-code]'), function (x) { return x.getAttribute('data-code') === code; })[0];
+      if (again) again.focus({ preventScroll: true });
+    }
   });
 }
 
@@ -16913,7 +16994,7 @@ function renderShiftReqCal(ym, name) {
     if (dst.st) el.title = (holName ? holName + '／' : '') + srqDayStateLabel(dst);
     var html = ds === today ? '<span class="dn">' + d + '</span>' : '<span class="dnp">' + d + '</span>';
     if (dst.st) html += '<span class="srq-st">' + (dst.st === 'full' ? '満' : '残1') + '</span>';
-    if (code) { var col = srqCodeColor(code); html += '<span class="srq-lbl" style="background:' + col.bg + ';color:' + col.fg + '">' + escH(code) + (srqAutoOf(recs)[String(d)] ? '<small>自動</small>' : '') + '</span>'; }
+    srqParts(code).forEach(function (c) { var col = srqCodeColor(c); html += '<span class="srq-lbl" style="background:' + col.bg + ';color:' + col.fg + '">' + escH(c) + (srqAutoOf(recs)[String(d)] && c === srqMain(code) ? '<small>自動</small>' : '') + '</span>'; });
     var rqd = srqReqOf(recs)[String(d)];
     if (rqd) html += '<span class="srq-lbl srq-lbl-req">申請中<small>' + escH(rqd.c) + '</small></span>';
     if (!adminLike() && vis !== 'self') html += srqCellExtraHTML(ym, d, name, vis);
@@ -16934,7 +17015,7 @@ function srqCellExtraHTML(ym, day, excludeName, vis) {
   if (!items.length) return '';
   if (vis === 'count') {
     var cnt = {}, order = [];
-    items.forEach(function (it) { if (!cnt[it.c]) order.push(it.c); cnt[it.c] = (cnt[it.c] || 0) + 1; });
+    items.forEach(function (it) { srqParts(it.c).forEach(function (c) { if (!cnt[c]) order.push(c); cnt[c] = (cnt[c] || 0) + 1; }); });
     return '<span class="srq-extra">' + order.map(function (c) { return escH(c) + cnt[c]; }).join('・') + '</span>';
   }
   var SHOWN = 3;
@@ -17063,8 +17144,10 @@ function renderShiftReqMatrix(ym) {
     for (var d = 1; d <= days; d++) {
       var code = recs[String(d)] || '';
       if (code) {
-        var col = srqCodeColor(code);
-        h += '<td class="num" title="' + escH(code) + '"><span style="display:inline-block;min-width:18px;padding:2px 4px;border-radius:4px;font-weight:700;background:' + col.bg + ';color:' + col.fg + '">' + escH(code.charAt(0)) + '</span></td>';
+        h += '<td class="num" title="' + escH(code) + '">' + srqParts(code).map(function (c) {
+          var col = srqCodeColor(c), op = srqOpt(c), mk = op.add ? shiftReqMark(c) : null;
+          return '<span class="srq-mx' + (op.add ? ' add' : '') + '" style="background:' + col.bg + ';color:' + col.fg + '">' + escH(op.add ? ((mk.top + mk.bot) || c) : c.charAt(0)) + '</span>';
+        }).join('') + '</td>';
       } else {
         h += '<td class="num muted">–</td>';
       }
@@ -17103,6 +17186,7 @@ function renderShiftReqCodeList() {
       var opts = '<div class="srq-opts">'
         + '<label><input type="checkbox" onchange="setSrqOpt(this.dataset.code,\'cnt\',this.checked?1:0)"' + dc + (op.cnt ? ' checked' : '') + dis + '>休の回数に数える</label>'
         + '<label><input type="checkbox" onchange="setSrqOpt(this.dataset.code,\'adm\',this.checked?1:0)"' + dc + (op.adm ? ' checked' : '') + dis + '>管理者だけ</label>'
+        + '<label title="日勤希望＋OC× のように、主な希望に付け足せる種類。Excelでは上段に書きます"><input type="checkbox" onchange="setSrqOpt(this.dataset.code,\'add\',this.checked?1:0)"' + dc + (op.add ? ' checked' : '') + dis + '>ほかの希望と一緒に選べる（Excelは上段）</label>'
         + '<select onchange="setSrqOpt(this.dataset.code,\'off\',this.value)"' + dc + dis + '>'
         + [['', '勤務する'], ['blk', '休む（人数で止める）'], ['free', '休む（止めない）']].map(function (o) { return '<option value="' + o[0] + '"' + (op.off === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('')
         + '</select></div>';
@@ -17123,6 +17207,7 @@ function addShiftReqCode() {
   if (!can('mst')) return;
   var el = document.getElementById('in-srq-code'); var v = el.value.trim(); if (!v) return;
   if (shiftReqCodes().indexOf(v) !== -1) { toast('すでに登録されています', 'warn'); return; }
+  if (v.indexOf(SRQ_SEP) !== -1) { toast('「＋」は組み合わせの区切りに使うため、名前に入れられません', 'warn'); return; }
   shiftReqCodes().push(v); el.value = ''; renderShiftReqCodeList(); saveD();
 }
 function rmShiftReqCode(i) {
@@ -17144,7 +17229,7 @@ function mvShiftReqCode(i, d) {
    - AH2＝年・AN2＝月（数値）。C2 は =DATE(AH2,AN2,1) なので追従する
    - 3行目＝日付・4行目＝曜日・5行目（5〜6行の結合）＝祝日名。D列から2列ずつ31日ぶん（D〜BM）。
      テンプレでは値の直書きなので必ず書き直す。月末を超える日の列は空にして色も外す
-   - 7〜56行目＝25人ぶん。2行1組で C列の上＝職員番号・下＝氏名。希望は日付の左列に上段・下段の赤字で書く
+   - 7〜56行目＝25人ぶん。2行1組で C列の上＝職員番号・下＝氏名。希望は日付の左列に上段・下段の赤字で書く（組み合わせは srqXlCell）
    - 塗り（4〜56行目・日付ごとの2列）：土＝theme 8（accent5）tint 0.8／日・祝＝theme 9（accent6）tint 0.8
    - 58行目以降の日別 COUNTIF・BN列の個人集計は本体の文字を数える式なので触らない
    出力は対象月のシート1枚だけ（他の月の入力済みの中身を外に出さない）。他のシートを参照する式
@@ -17166,6 +17251,19 @@ function shiftReqMark(code) {
   for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].n === code) return { top: arr[i].top || '', bot: arr[i].bot || '' };
   var d = DEF_SHIFT_REQ_MARKS[code];
   return d ? { top: d[0], bot: d[1] } : { top: '', bot: '' };
+}
+/* 1日の値を Excel の上段・下段の文字にする。付け足し（OC・×・早退）は上段、主な希望は自分の上段・下段（今の勤務表と同じ書き方）。
+   付け足しどうしは「OC×準×」と並べ、× で終わらない文字の後ろだけ空ける（「OC準×」だと「OCも準夜も×」と読めるため）。
+   主な希望が上段を使う種類（有休の「年」など）は、年休数の集計が崩れるので上段に足さず left で返す */
+function srqXlCell(v) {
+  var main = srqMain(v), raw = [], mk = { top: '', bot: '' };
+  if (main) { mk = shiftReqMark(main); if (!mk.top && !mk.bot) { raw.push(main); mk = { top: '', bot: main }; } }
+  var adds = srqAdds(v), t = adds.reduce(function (acc, c) {
+    var m = shiftReqMark(c), x = m.top + m.bot; if (!x) { raw.push(c); x = c; }
+    return acc + (acc && !/×$/.test(acc) ? ' ' : '') + x;
+  }, '');
+  if (mk.top) return { top: mk.top, bot: mk.bot, raw: raw, left: adds };
+  return { top: t, bot: mk.bot, raw: raw, left: [] };
 }
 function setShiftReqMark(inp) {
   if (!can('mst')) return;
@@ -17286,7 +17384,7 @@ function srqBuildWorkbook(X, buf, ym, issues) {
     var names = D.stf.filter(function (n) { return !(D.stfHidden && D.stfHidden[n]); });
     var cap = (SRQ_XL.lastRow - SRQ_XL.firstRow + 1) / 2;
     if (names.length > cap) issues.push('スタッフが' + names.length + '人いるため、' + (cap + 1) + '人目以降（' + names.slice(cap).join('、') + '）は書けませんでした');
-    var noNum = [], rawCodes = {};
+    var noNum = [], rawCodes = {}, left = [];
     names.slice(0, cap).forEach(function (name, k) {
       var rTop = SRQ_XL.firstRow + 2 * k, no = (D.stfNo && D.stfNo[name]) || '';
       if (!no) noNum.push(name);
@@ -17296,18 +17394,21 @@ function srqBuildWorkbook(X, buf, ym, issues) {
       Object.keys(recs).forEach(function (dk) {
         var dd = parseInt(dk, 10), code = recs[dk];
         if (!code || !(dd >= 1 && dd <= days)) return;
-        var col2 = SRQ_XL.firstCol + 2 * (dd - 1), mk = shiftReqMark(code);
-        if (!mk.top && !mk.bot) { rawCodes[code] = 1; mk = { top: '', bot: code }; }
+        var col2 = SRQ_XL.firstCol + 2 * (dd - 1), mk = srqXlCell(code);
+        mk.raw.forEach(function (c) { rawCodes[c] = 1; });
+        if (mk.left.length) left.push(name + ' ' + dd + '日（' + srqMain(code) + '）：' + mk.left.join('・'));
         [[rTop, mk.top], [rTop + 1, mk.bot]].forEach(function (p) {
           var c = ws.getRow(p[0]).getCell(col2);
           c.value = p[1] || null;
           if (p[1]) srqSetRed(c); /* 希望だと分かるように赤。あとから手で足す勤務は黒のまま */
+          if (p[1] && p[1].length > 4) c.alignment = Object.assign({}, c.alignment, { shrinkToFit: true, wrapText: false }); /* 「OC×準×」などは枠に収まる大きさに */
         });
       });
     });
     if (noNum.length) issues.push('職員番号が未登録：' + noNum.join('、') + '（スタッフ一覧で入れられます）');
     var rc = Object.keys(rawCodes);
-    if (rc.length) issues.push('Excelに書く文字が未設定の種類（種類名をそのまま下段に書きました）：' + rc.join('、') + '（マスタの「勤務希望の種類」で設定できます）');
+    if (rc.length) issues.push('Excelに書く文字が未設定の種類（種類名をそのまま書きました）：' + rc.join('、') + '（マスタの「勤務希望の種類」で設定できます）');
+    if (left.length) issues.push('上段が埋まっていて書けなかった希望：' + left.join('、'));
     /* 開いたときに集計式（COUNTIF・DATE）を計算し直させる */
     wb.calcProperties = Object.assign({}, wb.calcProperties, { fullCalcOnLoad: true });
     return wb;
@@ -20151,7 +20252,8 @@ function simReadRows(grid, colToDay, start, lineRow) {
 
       /* 職員番号行: OC完全一致（OC×は除外） */
       var ocVal = (numRow[ciInt] || '').toString().trim().toUpperCase();
-      if (ocVal === 'OC') {
+      /* 勤務希望の出力が書く「OC 準×」「OC 早」も OC と読む（「OC×」「OC準×」「OC ×」は読まない） */
+      if (/^OC(\s+(早|[^\s×]+×)(\s*(早|[^\s×]+×))*)?$/.test(ocVal)) {
         if (!result[name][dayNum]) result[name][dayNum] = {};
         result[name][dayNum].oc = true;
       }
