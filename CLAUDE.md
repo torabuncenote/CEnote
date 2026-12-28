@@ -1495,6 +1495,16 @@ D.makers = {
 - **評価**：`tools/kb-eval.json`（20問、正解の投稿キーの末尾）と `node tools/kb-eval.mjs [--nosem|--ai]`（本番を読むだけ。本文・名前は出さない）。2026-12-06：上位5件に正解 18/18、言い回しを変えた6問は 4/6（`KB_SEM_W`・`KB_REC_W`・`KB_RRF_K` はこの結果で決めた。変えたら測り直す）。記録の無い2問のうち「停電の透析室」は `kbWeak` では見分けられない（意味の近さの数値が正解のある問いと重なる）ので、「記録なし」の判断は AI の答えに任せる。単体試験は `node .github/scripts/kb-test.mjs`（CI でも実行）。
 - **本番で使うには `database.rules.json` の `kb` の反映が必要**（未反映だと意味の数値は端末にだけ残り毎回作り直し、写真の文字は保存できない）。
 
+### お知らせから、その場所を開く（`notifOpen(it)`、2026-12-28）
+
+画面内のお知らせ（`/notifications/{uid}` の `type`）と、スマホの通知履歴（`/pushInbox/{uid}` の `kind`、`pushOpenItem(e)` が同じ形に直す）の行を押すと、行き先が開く。
+- **行き先は送る側が付ける**：`sendNotificationToUid`／`sendNotification`／`sendAdminNotification` の最後の引数 `extra`、`notifyInApp` の `extra`。欄は `taskId`／`ds`・`mkey`・`hd`（申し送り）／`ym`（勤務希望）／`reqId`（物品請求）／`ds`（OC・担当）。**本文は増やさない**（外部のメールにも載るため）。`/notifications` のルールは欄を限定していないので反映は要らない。
+- 新しい種類の知らせを足すときは、送る側で行き先を付け、`notifOpen` に開き方を足す。行き先の無い以前のお知らせは種類の画面だけを開き、消えていれば `notifNone()`。
+- 申し送りは移動・繰り越しで日が変わるので、`mkey` で全部の日・CE/HD両方から探す（`notifFindMemo`）。主観が違えば切り替えて開く。
+- 1件を押すと**その1件だけ既読**。残りは未読のまま左下の「お知らせ あとN件」（`#notif-chip`、`notifChip`）に残す。一度見せたキーは `_notifShown` に覚え、行き先の画面に一覧をかぶせ直さない。新しい知らせが届いたときだけ一覧を出す。
+- 選びかけの小窓（`.ov`）が開いているときは移らず、既読にもしない（`notifCanOpen`）。
+- 目印（`notifFlash(find)`）は、開いた直後の描き直しで消えるので、出している間は探し直して付け直す。
+
 ### 見出しの「？」（`helpBtnHTML(id)` / `openHelp(id, ev)`、2026-12-28）
 
 見出しの横の「？」を押すと、今の画面のまま小窓（`#help-ov`）が開き、その場面の手順だけを出す。
