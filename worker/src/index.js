@@ -1,9 +1,10 @@
-/* CENOTE ナレッジの中継役（Cloudflare Workers）
+/* CENOTE の中継役（Cloudflare Workers）。ナレッジのAIと、資料（ドライブ）の受け渡し（/drive/…、中身は drive.js）
    入口：/agent（道具を使って考える。1回の呼び出し＝AIの1手）・/ask（答えをまとめる）・/expand（質問を検索語に言い換える）・/ocr（写真の書き起こし）
    役目：①CENOTE のログイン証明（Firebase の IDトークン）を確かめる ②承認済みの職員か確かめる
         ③1人1日の回数を数える（KV が要る） ④Gemini を呼ぶ。Gemini の APIキーはここ（シークレット GEMINI_KEY）にだけ置く。
    送られてくる文は端末で伏せ字済み。質問文や答えは記録しない。 */
 import { validateAsk, validateOcr, validateExpand, validateAgent, buildAskRequest, buildOcrRequest, buildExpandRequest, buildAgentRequest, parseAsk, parseExpand, parseAgent, geminiText } from './ask.js';
+import { driveApi, driveFile } from './drive.js';
 
 const PROJECT = 'torabunce-ce814';
 const DB_URL = 'https://torabunce-ce814-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -19,8 +20,9 @@ function corsHeaders(env, origin) {
   const ok = origin && list.includes(origin);
   return {
     'Access-Control-Allow-Origin': ok ? origin : list[0],
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Expose-Headers': 'x-drive-error',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
   };
@@ -118,8 +120,10 @@ export async function handle(req, env, fetcher) {
   const cors = corsHeaders(env, origin);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const path = new URL(req.url).pathname;
-  if (req.method !== 'POST' || ['/ask', '/expand', '/ocr', '/agent'].indexOf(path) === -1) return json({ error: 'not_found' }, 404, cors);
-  if (!env.GEMINI_KEY) return json({ error: 'not_ready' }, 503, cors);
+  if (path === '/drive/f' && (req.method === 'GET' || req.method === 'HEAD')) return driveFile(req, env, fetcher, cors);
+  const drive = path === '/drive/list' || path === '/drive/ticket';
+  if (req.method !== 'POST' || (!drive && ['/ask', '/expand', '/ocr', '/agent'].indexOf(path) === -1)) return json({ error: 'not_found' }, 404, cors);
+  if (!drive && !env.GEMINI_KEY) return json({ error: 'not_ready' }, 503, cors);
   const len = parseInt(req.headers.get('content-length') || '0', 10);
   if (len > 2500000) return json({ error: 'too_large' }, 413, cors);
 
@@ -133,6 +137,10 @@ export async function handle(req, env, fetcher) {
 
   let body;
   try { body = await req.json(); } catch (e) { return json({ error: 'bad_body' }, 400, cors); }
+  if (drive) {
+    try { return json(await driveApi(path, body, env, fetcher), 200, cors); }
+    catch (e) { return json({ error: e.code || 'drive' }, e.status || 502, cors); }
+  }
   const kind = path.slice(1);
   const bad = kind === 'ask' ? validateAsk(body) : kind === 'expand' ? validateExpand(body) : kind === 'agent' ? validateAgent(body) : validateOcr(body);
   if (bad) return json({ error: bad }, 400, cors);

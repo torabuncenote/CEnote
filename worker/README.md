@@ -1,5 +1,7 @@
 # ナレッジのAI中継役（Cloudflare Workers）
 
+> 同じ中継役が「資料（ドライブ）」の受け渡し（`/drive/…`、`src/drive.js`）も受け持ちます。使い始める手順は [DRIVE_SETUP.md](DRIVE_SETUP.md)、試験は `node .github/scripts/drive-test.mjs`。
+
 CENOTE の「ナレッジ」で、AIが道具を使って調べる1手（`/agent`）・AIの答え（`/ask`）・質問の言い換え（`/expand`）・写真の書き起こし（`/ocr`）を Gemini に取り次ぐ小さなプログラムです。`/agent` は1回の呼び出しが1手で、1人1日120手まで（道具を動かすのは端末）。
 検索そのものは端末だけで動くので、**これを置かなくてもナレッジの検索は使えます**（AIの答えと写真の書き起こしだけが「準備中」になります）。
 
@@ -47,7 +49,7 @@ CENOTE の「ナレッジ」で、AIが道具を使って調べる1手（`/agent
 
 7. その住所を `kb.js` の `KB_AI_URL` に入れて、アプリを公開し直す（Claude に頼めばよい）
 
-公開前に自分の端末だけで試すときは、ブラウザの開発ツールで `localStorage.setItem('ce2_kb_ai_url', '住所')` を入れると、その端末だけ中継役を使います（`https://○○.workers.dev` の住所だけ、管理者・デベロッパのアカウントのときだけ受け付けます）。
+公開前に自分の端末だけで試すときは、ブラウザの開発ツールで `localStorage.setItem('ce2_kb_ai_url', '住所')` を入れると、その端末だけ中継役を使います（`https://○○.cenote-kb-lbgo7.workers.dev`＝自分たちの中継役だけ。ログアウトで消えます、管理者・デベロッパのアカウントのときだけ受け付けます）。
 
 ## Firebase のルール
 
