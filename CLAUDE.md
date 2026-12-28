@@ -1094,6 +1094,15 @@ Weekday-master items (`D.wd[曜日][i]`) are either a plain string (legacy) or a
 - 一巡の押し間違いは、完了時のトーストの「取り消す」（最後の1台の消し込みも外す）か、その日のパネルの「一巡を取り消す」（`devCycleUndo`）で戻せる。
 - 親のチェック項目は全台そろっても自動でチェックしない（設置部署と同じ）。マスタから消した機器・機種の記録は残る（表示されなくなるだけ）。
 
+### 終了時間の入れ忘れ（`endMissList` / `openEndMiss`、2026-12-28）
+
+連絡表の上の帯 `#end-miss`（`refreshEndMiss`。どの日を開いていても、`updateCloseBar`・毎分・`/data` 受信で見直す）→ 小窓 `openEndMiss()` でまとめて入れる。直す権限（症例・6MW・緊急は `ops`、OCは `duty`）の無い人には出さない。
+- **対象は `endMissList(now)` が唯一の入口**。CE＝オペ・カテ・6MWの終了なし／OCの開始か対応済みがあるのに退勤なし（`oc`）／症例が `END_LATE`（17時）以降まで続いたのにOCの記録が空（`ocnone`）、HD＝緊急透析の終了なし。前日まで `END_DAYS`（14日）分。今日は症例・6MWだけを `END_ASK`（16:30）から（OC・緊急は夜まで続くので翌日から）。古い分を出さないのは、終了ボタンが無かった6・7月の記録が残っているため。
+- `ocnone` は「対応なし」で `ocData.noResp = {by, ts}` を付けると出なくなる。
+- 書き込みは `endMissAct` だけ：直前に `endMissList()` を引き直し、まだ空いている1件にだけ入れる。**症例の担当者には自分を足さない**（後から別の人が入れることがあるため。`opsToggleDone` とは違う）。OCは `ocSetDone` を通す（知らせ・翌日の出勤ルールは今までどおり）。
+- `endMissRemind`：16:30 に1回だけ、自分の担当分があれば画面内で知らせる。消し込みバーには `mwend`（6MWの終了）を足した。
+- 試験は `node .github/scripts/end-miss-test.mjs`（CI でも実行）。
+
 ### 消し込みバー（`.cbar` / `closeItems(ds)` / `updateCloseBar(ds)`）
 
 Fixed bar at the bottom of the screen, shown only while a day page is open — `updateCloseBar(ds)` hides it and clears `body.has-cbar` when `ds` is falsy or `!D.pages[ds]` (e.g. via `showEmpty()`).
@@ -1516,6 +1525,10 @@ Googleドライブの**専用フォルダ1つ**を、中継役を通して読む
 - 1件を押すと**その1件だけ既読**。残りは未読のまま左下の「お知らせ あとN件」（`#notif-chip`、`notifChip`）に残す。一度見せたキーは `_notifShown` に覚え、行き先の画面に一覧をかぶせ直さない。新しい知らせが届いたときだけ一覧を出す。
 - 選びかけの小窓（`.ov`）が開いているときは移らず、既読にもしない（`notifCanOpen`）。
 - 目印（`notifFlash(find)`）は、開いた直後の描き直しで消えるので、出している間は探し直して付け直す。
+
+### 設定で消している機能の説明を出さない（`GD_ON` / `gdOn` / `gdSteps`、2026-12-28）
+
+機能そのもののオン・オフを見て、説明を自動で省く（説明用の切り替えは作らない）。手順は文字のほか `{ on:'brk', t:'文' }`（使っているときだけ。`'!phs'` は使っていないとき）、変更履歴の項目は `feat:'brk'` と書ける。**機能のオン・オフを足したら `GD_ON` に1行足し、説明と変更履歴の項目に印を付けること。** 使い方・「？」・ナレッジ（`app_help`）は `gdSteps(c)` を、変更履歴と更新のお知らせは `gdOn(it.feat)` を通る。使い方ページは `gdSig()` が変わると描き直す。
 
 ### 見出しの「？」（`helpBtnHTML(id)` / `openHelp(id, ev)`、2026-12-28）
 

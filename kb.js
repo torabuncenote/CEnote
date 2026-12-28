@@ -729,7 +729,7 @@ function kbToolAppHelp(a, cards, faq) {
   var qw = kbQueryTokens(String(a.query || ''));
   var score = function(txt) { var tk = kbTokens(txt), s = 0; Object.keys(qw).forEach(function(w) { if (tk.indexOf(w) !== -1) s += qw[w]; }); return s; };
   var cs = cards.map(function(c) {
-    var steps = kbArr(c.steps).filter(function(x) { return typeof x === 'string' && x.charAt(0) !== '@'; });
+    var steps = kbArr(c.steps).filter(function(x) { return typeof x === 'string'; });
     return { title: c.t, summary: c.s, steps: steps, sc: score(c.t + ' ' + c.s) * 2 + score(steps.join(' ')) };
   });
   var fs = faq.map(function(f) { return { q: f[0], a: f[1], sc: score(f[0]) * 2 + score(f[1]) }; });
@@ -835,7 +835,7 @@ var KB_TOOLS = {
     return kbToolAbsences(a, D, function(nm) { return all || (!!me && nm === me); });
   },
   get_master: function(a) { return kbToolGetMaster(a, D); },
-  app_help: function(a) { return kbToolAppHelp(a, typeof GD_CARDS !== 'undefined' ? GD_CARDS : [], typeof GD_FAQ !== 'undefined' ? GD_FAQ : []); },
+  app_help: function(a) { return kbToolAppHelp(a, typeof GD_CARDS === 'undefined' ? [] : typeof gdSteps !== 'function' ? GD_CARDS : GD_CARDS.map(function(c) { return { t: c.t, s: c.s, steps: gdSteps(c).map(function(x) { return x.t; }) }; }), typeof GD_FAQ !== 'undefined' ? GD_FAQ : []); },
   search_records: null   /* 画面側（kbAgSearch）。意味の検索が非同期のため */
 };
 function kbRunTool(ag, name, a) {

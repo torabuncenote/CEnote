@@ -2801,6 +2801,20 @@ details.ana-old>summary{cursor:pointer;margin:0}details.ana-old[open]>summary{ma
 .gd2-st li::before{content:counter(g);position:absolute;left:-26px;top:7px;width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--hc) 16%,var(--sur));color:var(--hc);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
 .gd2-st .cl-img{margin:8px 0 4px}
 @media (max-width:520px){.gd2-st{padding-left:46px}}
+/* 終了時間の入れ忘れ（#end-miss の帯と openEndMiss の小窓） */
+.em-bar{display:flex;align-items:center;gap:8px;border:1px solid var(--warn-bdr);background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;margin:6px 0;padding:6px 8px 6px 11px;font-size:12.5px}
+.em-bar span:not(.ico){flex:1;min-width:0}
+.em-bar .btn{flex:none;min-height:36px;padding:6px 16px;background:var(--sur);color:var(--txt);border:1px solid var(--warn-bdr)}
+.em-row{border-top:1px solid var(--bdr);padding:11px 0}
+.em-tx{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 9px;font-size:13px}
+.em-tx small{font-size:11.5px;color:var(--txt3)}
+.em-tx b{flex-basis:100%;font-size:14px;overflow-wrap:anywhere}
+.em-tx span{color:var(--txt2);font-size:12px;overflow-wrap:anywhere}
+.em-in{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:7px}
+.em-in label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--txt2)}
+.em-in input,.em-in select{font-family:var(--fn);font-size:15px;border:1px solid var(--bdr);border-radius:8px;padding:7px 9px;min-height:40px}
+.em-in .btn{min-height:40px}
+.em-go{margin-left:auto;font-family:var(--fn);font-size:12px;background:none;border:0;color:var(--ac);cursor:pointer;padding:8px 0 8px 12px}
 /* 資料（ドライブ） */
 .drv-note{font-size:12px;color:var(--warn-fg);background:var(--warn-bg);border:1px solid var(--warn-bdr);border-radius:10px;padding:8px 11px;margin-bottom:10px;line-height:1.6}
 .drv-bar{display:flex;gap:8px;margin-bottom:8px}
@@ -5475,6 +5489,7 @@ function fbInit() {
                取れない日は掃除も止まっていた（数日開けると保持日数を超えて溜まる）。
                関数側に1日1回のガードがあるので、ここで呼んでも二重には走らない。 */
             cleanOldSnapshots();
+            refreshEndMiss();
             refreshPriorMemoAlert(); /* 入力中でも専用通知部分だけは他端末の完了/移動を反映 */
             renderCal();
             renderStfList(); renderPhsList(); renderTabletList();
@@ -6878,11 +6893,16 @@ function xlsxThen(fn) {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/28-233';
+var APP_VERSION = 'Ver.2026/12/28-234';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/28-234', date:'2026-12-28', title:'終了時間の入れ忘れを知らせるように', items:[
+    {t:'new', img:'img/whatsnew/end-miss.jpg', alt:'終了時間を入れる画面', cap:'①時刻を入れて「記録」。②対応が無かった日は「対応なし」', d:'オペ・カテ・6MW・オンコール・緊急透析で終了時間が入っていないと、連絡表の上に「終了時間が入っていません」と出ます。「入れる」を押すと、前の日の分もまとめて入れられます'},
+    {t:'new', d:'症例が17時を過ぎた日にオンコールの記録が無いときも、翌日からお知らせします。対応が無かった日は「対応なし」で消せます'},
+    {t:'imp', admin:true, d:'設定で消している機能（休憩ボタン・PHS番号など）の説明は、使い方・「？」・変更履歴・ナレッジの答えに出さないようにしました'}
+  ]},
   { ver:'Ver.2026/12/28-233', date:'2026-12-28', title:'資料（ドライブ）の画面の準備', items:[
     {t:'new', dev:true, d:'資料（ドライブ）の画面と中継役の受け渡し（worker/src/drive.js）を追加。DRIVE_URL が空のあいだは、どこにも入口を出しません'}
   ]},
@@ -6982,7 +7002,7 @@ function nextChangelogSeq() {
 function filterChangelogForGeneral(changelog) {
   var out = [];
   changelog.forEach(function(rel) {
-    var items = (rel.items || []).filter(function(it) { return !it.admin && it.t !== 'fix'; });
+    var items = (rel.items || []).filter(function(it) { return !it.admin && it.t !== 'fix' && gdOn(it.feat); });
     if (!items.length) return;
     out.push({ ver: rel.ver, date: rel.date, title: rel.title, items: items });
   });
@@ -7030,8 +7050,7 @@ function renderChangelog() {
 /* 管理者とデベロッパには全件（管理者向け・修正の項目も）を出す。管理資料の「変更履歴」はここへまとめた（2026-11-30） */
 /* dev:true の項目はデベロッパにだけ出す（2026-12-22 本人）。中身が無くなった版は出さない */
 function changelogSeen(list) {
-  if (isDev) return list;
-  return list.map(function(rel){ return { ver: rel.ver, date: rel.date, title: rel.title, items: (rel.items || []).filter(function(it){ return !it.dev; }) }; })
+  return list.map(function(rel){ return { ver: rel.ver, date: rel.date, title: rel.title, items: (rel.items || []).filter(function(it){ return (isDev || !it.dev) && gdOn(it.feat); }) }; })
     .filter(function(rel){ return rel.items.length; });
 }
 function changelogPublicHTML() { return buildChangelogHTML(adminLike() ? changelogSeen(changelogAll()) : filterChangelogForGeneral(changelogAll()), {heading:false}); }
@@ -7099,7 +7118,7 @@ function whatsNewReleases(seenSeq) {
   if (adminLike()) {
     base = [];
     newer.forEach(function(rel) {
-      var items = (rel.items || []).filter(function(it) { return it.t !== 'fix' && (isDev || !it.dev); });
+      var items = (rel.items || []).filter(function(it) { return it.t !== 'fix' && (isDev || !it.dev) && gdOn(it.feat); });
       if (items.length) base.push({ ver: rel.ver, date: rel.date, title: rel.title, items: items });
     });
   } else {
@@ -9630,12 +9649,14 @@ var GD_CARDS = [
   { id:'place', c:'gr', i:'users', t:'担当・人員配置', s:'名前をタップ → 行き先をタップ', steps:[
     '人員配置のボードで、動かしたい人の名前 → 行き先の順にタップ。人がいれば2人が入れ替わります',
     'スマホは名前を横に払って運べます。間違えたら下に出る「取り消す」',
-    '担当カードの名前を押すと、休み・業務のチェック・PHS・兼務・備考をまとめて直せます（「決定」で反映）',
-    '@brk' ] },
+    { on:'phs', t:'担当カードの名前を押すと、休み・業務のチェック・PHS・兼務・備考をまとめて直せます（「決定」で反映）' },
+    { on:'!phs', t:'担当カードの名前を押すと、休み・業務のチェック・兼務・備考をまとめて直せます（「決定」で反映）' },
+    { on:'brk', t:'担当者の下の ☕ を押すと、休憩に入った時刻が残ります' } ] },
   { id:'ops', c:'rd', i:'blade', t:'オペ・カテ', s:'症例の行を押して選ぶ', steps:[
     '症例の行を押して、術式・入室時間・使用物品を選び「決定」',
     '担当者を入れます',
-    '終わったら「終了」。時刻が自動で入ります。中止になったら ⛔' ] },
+    '終わったら「終了」。時刻が自動で入ります。中止になったら ⛔',
+    '入れ忘れると、連絡表の上に「終了時間が入っていません」と出ます。「入れる」からまとめて入れられます' ] },
   { id:'opspick', c:'rd', i:'blade', t:'術式・使用物品を選ぶ', s:'科を開いて、1つ選ぶ', steps:[
     '科の名前を押して開き、当てはまるものを1つ選びます。無ければ「一覧に無い術式を入力」へ',
     '入室時間を入れます。まだ決まっていなければ「AMOC」「PMOC」',
@@ -9652,7 +9673,8 @@ var GD_CARDS = [
   { id:'oc', c:'oc', i:'phone-call', t:'オンコール', s:'時刻を入れれば対応済み', steps:[
     '担当者を選びます',
     '呼ばれて出たら「🚑 OC出動対応」、手術の残りなら「🕔 残り当番」',
-    '開始と退勤の時刻を入れると対応済み。翌日の出勤ルールも出ます' ] },
+    '開始と退勤の時刻を入れると対応済み。翌日の出勤ルールも出ます',
+    '症例が17時を過ぎた日に記録が無いと、翌日から連絡表の上でお知らせします。呼ばれていなければ「対応なし」' ] },
   { id:'tablet', c:'gr', i:'device-tablet', t:'タブレット貸出', s:'貸出は今日の分だけ', steps:[
     'トップの「タブレット貸出」から記録します（連絡表の 📱 からも）',
     '貸出は今日の連絡表だけ。返却は日をまたいでも記録できます',
@@ -9678,7 +9700,7 @@ var GD_CARDS = [
     '日を押して希望を選び、「決定」を押します。「日勤希望＋OC×」のように重ねられるものもあります',
     '育休や連休は「まとめて入れる」。期間か、選んだ日へ一度に入れられます',
     '締切までは何度でも直せます。過ぎたあとの変更は管理者へ',
-    'ほかの人の希望が出る設定のときは「休2 準1」のように短く出ます。日を押すと内訳が見られます' ], imgs:{
+    { on:'srqOther', t:'ほかの人の希望は「休2 準1」のように短く出ます。日を押すと内訳が見られます' } ], imgs:{
     0:{ img:'img/whatsnew/srq-multi.jpg', alt:'勤務希望を選ぶ画面', cap:'①主な希望を1つ選び、②OC×などを足して、③「決定」' }
   } },
   { id:'dreq', c:'or', i:'hand-stop', t:'担当の希望', s:'本人と管理者だけに見える', steps:[
@@ -9761,10 +9783,24 @@ function gdPushAdd() {
   GD_FAQ.push.apply(GD_FAQ, GD_PUSH_FAQ);
 }
 /* カードの手順。使い方ページと「？」の小窓の両方がこれを描く（文を二重に持たない） */
+/* 設定で消している機能の説明は出さない（2026-12-28 本人）。別に切り替えを作らず、機能そのものの設定を見る。
+   手順を { on:'名前', t:'文' } と書くと、その機能を使っているときだけ出る（'!名前' は使っていないとき）。変更履歴の項目は feat:'名前'。
+   機能のオン・オフを足したら、ここに1行足すこと */
+var GD_ON = {
+  brk: function(){ return featOn('brk'); },
+  phs: function(){ return !(D.lk && D.lk.show_phs === true); },
+  srqOther: function(){ return shiftReqVisibility() !== 'self'; }
+};
+function gdOn(k) { if (!k) return true; var no = k.charAt(0) === '!', f = GD_ON[no ? k.slice(1) : k]; return f ? !!f() !== no : true; }
+/* いま出す手順だけ（[{t, i:元の番号}]）。使い方・「？」・ナレッジの答えがこれを通る */
+function gdSteps(c) {
+  return c.steps.map(function(x, i){ return typeof x === 'string' ? { t: x, i: i } : (gdOn(x.on) ? { t: x.t, i: i } : null); }).filter(Boolean);
+}
+function gdSig() { return Object.keys(GD_ON).map(function(k){ return gdOn(k) ? 1 : 0; }).join(''); }
 function gdStepsHTML(c) {
   var h = '';
-  c.steps.forEach(function(x, i){
-    if (x === '@brk') { if (!featOn('brk')) return; x = '担当者の下の ☕ を押すと、休憩に入った時刻が残ります'; }
+  gdSteps(c).forEach(function(s){
+    var x = s.t, i = s.i;
     h += '<li>' + escH(x) + (c.imgs && c.imgs[i] ? changelogImgHTML(c.imgs[i]) : '') + '</li>';
   });
   return '<ol class="gd2-st">' + h + '</ol>';
@@ -9835,7 +9871,8 @@ function guideOpen(el) {
 }
 function renderGuide() {
   var el = document.getElementById('guide-body');
-  if (!el || el.innerHTML) return;
+  if (!el || (el.innerHTML && el._sig === gdSig())) return; /* 機能のオン・オフが変わったら描き直す */
+  el._sig = gdSig();
   if (mstPreview() || PUSH_PUBLIC_KEY) gdPushAdd();
   gdDriveAdd();
   var SS = '<style>'
@@ -12829,6 +12866,7 @@ function closeItems(ds) {
     {key:'cath',      label:'🫀 カテ終了未チェック',   sel:'#ops-card-cath', items:[]},
     {key:'optime',    label:'⏱ 入室時間未入力',       sel:'.ops-time-warn', items:[]},
     {key:'supchk',    label:'🧰 使用物品のオーダー未確認', sel:'.ops-sup-pre',  items:[]},
+    {key:'mwend',     label:'🚶 6MW終了未チェック',    sel:'#ops-card-mw',   items:[]},
     {key:'mwchk',     label:'🚶 6MWの確認残り',        sel:'#ops-card-mw',   items:[]},
     {key:'psgchk',    label:'🌙 PSGの確認残り',        sel:'#ops-card-psg',  items:[]},
     {key:'tablet',    label:'📱 タブレット未返却',     sel:'#tablet-btn',    items:[]},
@@ -12895,6 +12933,10 @@ function closeItems(ds) {
   opsItemsOf(dat,'cath').forEach(function(it){
     if (opsItemFilled(it) && !it.done && !it.cancelled) byKey.cath.items.push({mine: myCath || !!(self && opsItemStaff(it).indexOf(self)!==-1)});
   });
+  /* 3c'. 6MWの終了。オペ・カテと同じく、入力した件は終了を押すまで残す */
+  if (mwCount(dat, true)) mwItems(dat).forEach(function(it){
+    if (mwItemFilled(it) && !it.done) byKey.mwend.items.push({mine: !!(self && opsItemStaff(it).indexOf(self) !== -1)});
+  });
   /* 3c. 6MW・PSGの確認残り。6MWは実施CEに自分がいれば、PSGは名前に「PSG」を含む担当枠の人が自分あて */
   var mwL = opsChkList('mw');
   if (mwL.length && mwCount(dat, true)) mwItems(dat).forEach(function(it){
@@ -12946,6 +12988,7 @@ function closeItems(ds) {
    ds が未指定・該当ページ無しのときはバーごと非表示にする（日ページを開いているときだけ表示） */
 function updateCloseBar(ds) {
   if (ds) refreshFlowBox(ds);
+  refreshEndMiss();
   updatePnavFloat(ds);
   refreshDutyReqBox(ds); /* 担当の割り当て経路はすべてここを通るので、希望の「叶った」もここで追随させる */
   var bar = document.getElementById('cbar'); if (!bar) return;
@@ -23636,7 +23679,7 @@ function renderPage(ds) {
   h+='<button class="btn btn-g btn-sm print-btn" onclick="printDay()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
   h+='<button class="btn btn-g btn-sm paper-btn" onclick="openPaperSheet(curDs)" title="停電・回線断のときに紙で使う様式を印刷">'+ico('file-text')+'<span class="hd-btn-text"> 紙用</span></button>';
   h+='</div>';
-  h+='<div id="prior-memo-alert" style="display:none">'+priorMemoAlertContents(ds)+'</div>';
+  h+='<div id="prior-memo-alert" style="display:none">'+priorMemoAlertContents(ds)+'</div><div id="end-miss">'+endMissBarHTML()+'</div>';
   /* イベント表示エリア */
   var allEvts = si.evts || [];
   var pageEvts = (dat.events || []);
@@ -26332,7 +26375,7 @@ function renderPageHD(ds) {
   h += '<button class="btn btn-g btn-sm print-btn" onclick="printDay()" title="印刷／PDF出力">'+ico('printer')+'<span class="hd-btn-text"> 印刷</span></button>';
   h += '<button class="btn btn-g btn-sm paper-btn" onclick="openPaperSheet(curDs)" title="停電・回線断のときに紙で使う様式を印刷">'+ico('file-text')+'<span class="hd-btn-text"> 紙用</span></button>';
   h += '</div>';
-  h += '<div id="prior-memo-alert" style="display:none">' + priorMemoAlertContents(ds) + '</div>';
+  h += '<div id="prior-memo-alert" style="display:none">' + priorMemoAlertContents(ds) + '</div><div id="end-miss">' + endMissBarHTML() + '</div>';
 
   /* イベント表示エリア（renderPageのCE版と同一ロジック） */
   var allEvts = si.evts || [];
@@ -26977,6 +27020,140 @@ function priorMemoAlertJump(ds,key){
     dashJump('#memo-post-'+key);
   },100);
 }
+/* ===== 終了時間の入れ忘れ（2026-12-28 本人） =====
+   連絡表の上の帯 #end-miss → 小窓でまとめて入れる。どの日を開いていても出る。直す権限の無い人には出さない。
+   対象（endMissList）：
+     CE＝オペ・カテ・6MW（入力があるのに終了していない）／OC（対応を始めた記録があるのに退勤が無い）／
+         OCの記録そのものが無い（その日の症例が END_LATE 以降まで続いたのに、対応も時刻も空。「対応なし」を押せば消える＝ocData.noResp）
+     HD＝緊急透析（終了が無い）
+   前日までの END_DAYS 日分。今日の分は症例・6MWだけを END_ASK から出す（日勤の終わる前。OC・緊急は夜まで続くので翌日から）。
+   それより古い分は出さない（6・7月に終了ボタンが無かった頃の記録が残っているため）。 */
+var END_DAYS = 14, END_ASK = '16:30', END_LATE = 17 * 60;
+function endMissList(now) {
+  now = now || new Date();
+  var today = toDS(now), nowMin = now.getHours() * 60 + now.getMinutes(), hd = _viewMode === 'hd', out = [];
+  var ops = can('ops'), duty = can('duty');
+  for (var n = END_DAYS; n >= 0; n--) {
+    var ds = toDS(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n)), pg = D.pages[ds];
+    if (!pg || (!n && nowMin < tabletHMToMin(END_ASK))) continue;
+    if (hd) {
+      if (n && ops) hdEmArr(pg).forEach(function(it, i){
+        if (hdEmFilled(it) && !it.end) out.push({ ds: ds, k: 'em', key: it.id || 'i' + i, t: '緊急透析' + (it.place ? '（' + hdEmPlaceLabel(it.place) + '）' : ''), s: (it.start ? it.start + '〜　' : '') + it.staff.join('・') });
+      });
+      continue;
+    }
+    if (ops) {
+      ['ope', 'cath'].forEach(function(k){
+        opsItemsOf(pg, k).forEach(function(it, i){
+          if (!opsItemFilled(it) || it.cancelled || (it.done && it.endTime != null)) return;
+          out.push({ ds: ds, k: k, key: i + '\u0002' + supRowSig(it), t: opsItemTitle(it, k) || (k === 'ope' ? 'オペ' : 'カテ'), s: (opsItemTimeLabel(it) ? opsItemTimeLabel(it) + '〜　' : '') + opsItemStaff(it).join('・') });
+        });
+      });
+      if (mwCount(pg, true)) mwItems(pg).forEach(function(it, i){
+        if (mwItemFilled(it) && !(it.done && it.endTime)) out.push({ ds: ds, k: 'mw', key: it._rid || 'i' + i, t: '6MW', s: (it.time ? it.time + '〜　' : '') + opsItemStaff(it).join('・') });
+      });
+    }
+    if (n && duty) {
+      var od = pg.ocData || {};
+      if ((od.done || od.startTime) && !od.endTime) out.push({ ds: ds, k: 'oc', key: '', t: 'オンコール' + (od.kind ? '（' + ocKindLabel(ocKind(od)) + '）' : ''), s: (od.startTime ? od.startTime + '〜　' : '') + (od.staff || ''), od: od });
+      else if (!od.done && !od.startTime && !od.endTime && !od.noResp) {
+        var last = -1;
+        ['ope', 'cath'].forEach(function(k){ opsItemsOf(pg, k).forEach(function(it){ if (!it.cancelled && it.endTime != null && +it.endTime > last) last = +it.endTime; }); });
+        if (last >= END_LATE) out.push({ ds: ds, k: 'ocnone', key: '', t: 'オンコールの記録なし', s: '症例は ' + schedMinToHM(last) + ' まで　' + (od.staff || ''), od: od });
+      }
+    }
+  }
+  return out;
+}
+function endMissBarHTML() {
+  var a = endMissList(); if (!a.length) return '';
+  var td = toDS(new Date()), t = a.filter(function(x){ return x.ds === td; }).length;
+  return '<div class="em-bar">' + ico('stopwatch', 15) + '<span>終了時間が入っていません <b>' + a.length + '件</b>' + (t && t < a.length ? '（今日 ' + t + '件）' : t ? '（今日）' : '') + '</span>'
+    + '<button type="button" class="btn btn-sm" onclick="openEndMiss()">入れる</button></div>';
+}
+function refreshEndMiss() {
+  var el = document.getElementById('end-miss'); if (!el) return;
+  var h = endMissBarHTML(); if (el._h === h) return;
+  el._h = h; el.innerHTML = h;
+}
+/* 日勤の終わる前に1回だけ、自分の担当している分を知らせる */
+function endMissRemind(ds, hhmm) {
+  if (hhmm !== END_ASK || _viewMode === 'hd' || !D.pages[ds] || _notifFired[ds + ':endmiss']) return;
+  var n = 0;
+  closeItems(ds).forEach(function(c){ if (/^(ope|cath|mwend)$/.test(c.key) && !c.skip) n += c.items.filter(function(x){ return x.mine; }).length; });
+  if (!n) return;
+  _notifFired[ds + ':endmiss'] = true;
+  showNotifToast('⏱ 終了がまだの記録 ' + n + '件', 'タップして時間を入れる（まだ続いているものはそのままで大丈夫です）');
+  document.getElementById('notif-toast').onclick = function(){ this.remove(); openEndMiss(); };
+}
+function closeEndMiss() { var ov = document.getElementById('end-ov'); if (ov) { document.removeEventListener('keydown', ov._key); ov.remove(); } }
+function openEndMiss() {
+  closeEndMiss();
+  var ov = document.createElement('div'); ov.id = 'end-ov'; ov.className = 'ov';
+  ov.innerHTML = '<div class="md" role="dialog" aria-modal="true" aria-label="終了時間を入れる" style="max-width:560px"><h3>' + ico('stopwatch', 16) + ' 終了時間を入れる</h3><p>まだ続いているものは、そのままで構いません。</p><div id="end-list"></div>'
+    + '<div style="margin-top:12px;text-align:right"><button type="button" class="btn btn-g" onclick="closeEndMiss()">閉じる</button></div></div>';
+  ov.onclick = function(e){
+    if (e.target === ov) { closeEndMiss(); return; }
+    var b = e.target.closest('[data-em]'); if (!b) return;
+    endMissAct(ov._list[+b.closest('.em-row').dataset.i], b.dataset.em, b.closest('.em-row'));
+  };
+  ov._key = function(e){ if (e.key === 'Escape') closeEndMiss(); };
+  document.addEventListener('keydown', ov._key);
+  document.body.appendChild(ov);
+  endMissRender();
+}
+function endMissRender() {
+  var ov = document.getElementById('end-ov'), el = document.getElementById('end-list'); if (!el) return;
+  var keep = {}; /* 1件記録しても、ほかの行の打ちかけの時刻は残す */
+  el.querySelectorAll('.em-row').forEach(function(r){ var x = ov._list[+r.dataset.i]; keep[x.ds + x.k + x.key] = [].map.call(r.querySelectorAll('input,select'), function(i){ return i.value; }); });
+  var a = ov._list = endMissList();
+  if (!a.length) { closeEndMiss(); return; }
+  el.innerHTML = a.map(function(x, i){
+    var oc = x.k === 'oc' || x.k === 'ocnone', h = '<div class="em-row" data-i="' + i + '"><div class="em-tx"><small>' + escH(fmtMD(x.ds) + '（' + WDL[new Date(x.ds + 'T00:00:00').getDay()] + '）') + '</small><button type="button" class="em-go" data-em="go">連絡表を開く</button><b>' + escH(x.t) + '</b><span>' + escH(x.s) + '</span></div><div class="em-in">';
+    if (oc && !x.od.kind) h += '<select data-f="kind" aria-label="対応の種類"><option value="' + OC_KIND_LEFTOVER + '">残り当番</option><option value="' + OC_KIND_DISPATCH + '"' + (x.k === 'oc' ? ' selected' : '') + '>OC出動対応</option></select>';
+    if (oc && !x.od.startTime) h += '<label>開始<input type="time" data-f="start" value="' + OC_LEFTOVER_START + '"></label>';
+    h += '<label>' + (oc ? '退勤' : '終了') + '<input type="time" data-f="end"></label><button type="button" class="btn btn-p btn-sm" data-em="save">記録</button>';
+    if (x.k === 'ope' || x.k === 'cath') h += '<button type="button" class="btn btn-g btn-sm" data-em="cancel">中止だった</button>';
+    if (x.k === 'ocnone') h += '<button type="button" class="btn btn-g btn-sm" data-em="none">対応なし</button>';
+    return h + '</div></div>';
+  }).join('');
+  el.querySelectorAll('.em-row').forEach(function(r, i){ var v = keep[a[i].ds + a[i].k + a[i].key], f = r.querySelectorAll('input,select'); if (v && v.length === f.length) v.forEach(function(s, j){ f[j].value = s; }); });
+}
+/* 書く直前に D.pages を読み直し、まだ空いているその1件だけに入れる（開いている間に他の人が入れていれば触らない） */
+function endMissAct(x, act, row) {
+  if (act === 'go') { closeEndMiss(); swTab('cal'); openPage(x.ds); return; }
+  var pg = D.pages[x.ds], val = function(f){ var e = row.querySelector('[data-f="' + f + '"]'); return e ? e.value : ''; }, end = val('end');
+  var oc = x.k === 'oc' || x.k === 'ocnone';
+  if (!can(oc ? 'duty' : 'ops')) { toast('編集する権限がありません'); return; }
+  if (act === 'save' && !end) { toast((oc ? '退勤' : '終了') + 'の時刻を入れてください', 'warn'); row.querySelector('[data-f="end"]').focus(); return; }
+  if (!endMissList().some(function(y){ return y.ds === x.ds && y.k === x.k && y.key === x.key; })) { toast('ほかの人が先に入れたか、内容が変わりました。一覧を更新しました', 'warn'); endMissRender(); refreshEndMiss(); return; }
+  var me = opsSelfName(), what = x.t + '（' + fmtJ(x.ds) + '）', it;
+  if (x.k === 'ope' || x.k === 'cath') {
+    it = opsItemsOf(pg, x.k)[parseInt(x.key, 10)];
+    if (act === 'cancel') { if (!confirm(what + 'を中止にしますか？')) return; it.cancelled = true; it.done = false; delete it.endTime; delete it.doneBy; }
+    else { it.done = true; it.endTime = tabletHMToMin(end); if (me && !it.doneBy) it.doneBy = me; } /* 後から別の人が入れることがあるので、担当者には自分を足さない */
+  } else if (x.k === 'mw' || x.k === 'em') {
+    var arr = x.k === 'mw' ? mwLiveArr(x.ds) : hdEmEnsureArr(pg);
+    it = arr.filter(function(r, i){ return (x.k === 'mw' ? r._rid : r.id) === x.key || 'i' + i === x.key; })[0];
+    if (x.k === 'em') it.end = end;
+    else { it.done = true; it.endTime = end; if (me && !it.doneBy) it.doneBy = me; }
+  } else {
+    var od = pg.ocData || (pg.ocData = {});
+    if (act === 'none') od.noResp = { by: me || '', ts: Date.now() };
+    else {
+      if (val('start')) od.startTime = val('start');
+      od.endTime = end;
+    }
+  }
+  saveDPage(x.ds);
+  writeLog(act === 'cancel' ? '症例を中止にした' : act === 'none' ? 'OCは対応なしと記録' : '終了時間を後から入れた', what + (act === 'save' ? ' ' + end : ''));
+  if (oc && act === 'save') ocSetDone(x.ds, true, val('kind') || (pg.ocData && pg.ocData.kind)); /* 対応済み・知らせ・翌日の出勤ルールは今までの口を通す */
+  if (x.k === 'em' && act === 'save') notifyHdEmRule(x.ds, it);
+  toast(act === 'none' ? '対応なしにしました' : act === 'cancel' ? '中止にしました' : '記録しました', 'ok');
+  if (curDs) { if (curDs === x.ds) safeRenderPage(); updateCloseBar(curDs); }
+  endMissRender(); refreshEndMiss();
+}
+
 function findMemoByKey(ds, key) {
   var memos = memosOf(D.pages[ds]);
   for (var i = 0; i < memos.length; i++) {
@@ -31046,6 +31223,7 @@ function checkTimeNotifs() {
     memoCarryOnDayChange();
     if (document.getElementById('tablet-panel-ov')) renderTabletPanelBody(_tabletPanelDs || curDs);
   }
+  refreshEndMiss(); endMissRemind(ds, hhmm);
   refreshPriorMemoAlert(); /* 日付をまたいだ未完了をページ全体の再描画なしで反映 */
   taskDailyCheck(); /* 開いたまま日付が変わったら期限の知らせ（同じ日は2回目以降なにもしない） */
   /* 毎日業務 */
@@ -34092,7 +34270,7 @@ function printCopy(source, id) {
   copy.querySelectorAll('#staffz-body,#ce-ref-body,#hd-ref-body,.mp-body,.edu-cat-body').forEach(function(el){ el.style.display = 'block'; });
   copy.querySelectorAll('details.ops-chk,details.ops-type,details.hdwt-sum-list').forEach(function(el){ el.open = true; });
   copy.querySelectorAll('#hnedu-body,.screen-only,.memo-input-area,.mp-edit-form,.mp-reply-form,.mp-actions button,.mp-acts,.mp-rdel,'+
-    '.flow-box,#prior-memo-alert,#dreq-box,.hdr-note-tx,.hdr-tray,.oc-hint,#evt-area button,.sum-toolbar,.sum-filter-bar,'+
+    '.flow-box,#prior-memo-alert,#end-miss,#dreq-box,.hdr-note-tx,.hdr-tray,.oc-hint,#evt-area button,.sum-toolbar,.sum-filter-bar,'+
     '#duty-editor-wrap,.pl2-hint,.pl2-more,.pl2-add,.duty-drag-handle,.ops-item-drag-handle,.ops-item-del,'+
     '.ops-staff-chip-x,.ops-staff-chip-edu,.ops-add-btn,.ops-done-btn:not(.on),[id^="ops-note-add-"],.cli-peek,'+
     '.at-zoom-bar,.hn-tools,.seg-group,script,iframe').forEach(function(el){ el.remove(); });
