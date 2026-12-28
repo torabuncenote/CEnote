@@ -1495,6 +1495,15 @@ D.makers = {
 - **評価**：`tools/kb-eval.json`（20問、正解の投稿キーの末尾）と `node tools/kb-eval.mjs [--nosem|--ai]`（本番を読むだけ。本文・名前は出さない）。2026-12-06：上位5件に正解 18/18、言い回しを変えた6問は 4/6（`KB_SEM_W`・`KB_REC_W`・`KB_RRF_K` はこの結果で決めた。変えたら測り直す）。記録の無い2問のうち「停電の透析室」は `kbWeak` では見分けられない（意味の近さの数値が正解のある問いと重なる）ので、「記録なし」の判断は AI の答えに任せる。単体試験は `node .github/scripts/kb-test.mjs`（CI でも実行）。
 - **本番で使うには `database.rules.json` の `kb` の反映が必要**（未反映だと意味の数値は端末にだけ残り毎回作り直し、写真の文字は保存できない）。
 
+### 見出しの「？」（`helpBtnHTML(id)` / `openHelp(id, ev)`、2026-12-28）
+
+見出しの横の「？」を押すと、今の画面のまま小窓（`#help-ov`）が開き、その場面の手順だけを出す。
+- **文の正本は使い方ページの `GD_CARDS`**（`{id, c:色, i:アイコン, t, s, steps[], imgs?}`）。小窓用の文を別に持たない。手順の描画は `gdStepsHTML(c)` を両方で使う。**画面や操作を変えたらカードを直す**——「？」の説明も同時に変わる。
+- 置くのは**1つの見出しに1つまで**。JSで描く見出しは `helpBtnHTML('id')`、静的HTMLは `<span class="hp-host" data-help="id"></span>`（`helpFillHosts` が読み込み時に埋める）。知らない id なら何も出ない。
+- 折りたたみの見出しの中にも置くので `openHelp` は `stopPropagation` する。画面は描き直さない（書きかけの文字を消さないため）。押せる範囲は34pxで、余白を打ち消して見出しの高さは変えない。印刷では隠す。
+- 「使い方をぜんぶ見る」（`helpAll`）は、術式・勤務希望など**選びかけの小窓の上では出さない**（画面を移ると選びかけが残るため。掲示板・タブレットは閉じて移る）。
+- 押した回数は `usageAct('help_{id}')`（アナリティクスに「「？」 › カードの題名」で出る。よく押される所＝分かりにくい所）。
+
 ### Changelog System
 
 `APP_VERSION` (string) and `APP_CHANGELOG` (array, newest release first) live near line 3480, hand-maintained — there is no build step that generates them. Each release is `{ ver, date, title, items:[{t, d, admin?}] }` where `t` is `'new'|'fix'|'imp'`.
