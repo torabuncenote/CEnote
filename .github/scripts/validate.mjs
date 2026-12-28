@@ -58,6 +58,16 @@ if (existsSync('kb.js')) {
     fail('kb.js 構文エラー: ' + e.message);
   }
 }
+/* ===== 2b2. docs.js（管理資料とルールの控え）・changelog.js（古い変更履歴）。どちらも開いたときだけ読み込む ===== */
+for (const f of ['docs.js', 'changelog.js']) {
+  if (!existsSync(f)) { fail(f + ' が見つかりません（index.html から読み込んでいます）'); continue; }
+  try {
+    new Function(readFileSync(f, 'utf8'));
+    ok(f + ' 構文OK');
+  } catch (e) {
+    fail(f + ' 構文エラー: ' + e.message);
+  }
+}
 /* ===== 2c. glass.js（見た目「液体ガラス」の描画。選んだ端末と試験ページ tools/glass-test.html だけが読み込む） ===== */
 if (existsSync('glass.js')) {
   try {
@@ -139,7 +149,7 @@ if (existsSync(htmlPath) && existsSync('database.rules.json') && existsSync('sto
     }
   } catch (e) { fail('DATA_WRITE_PERM の照合に失敗: ' + e.message); }
   for (const [name, text] of [['DB', dbText], ['Storage', storageText]]) {
-    const m = H.match(new RegExp('var LATEST_' + name.toUpperCase() + '_RULES = ("(?:\\\\.|[^"\\\\])*");'));
+    const m = readFileSync('docs.js', 'utf8').match(new RegExp('var LATEST_' + name.toUpperCase() + '_RULES = ("(?:\\\\.|[^"\\\\])*");'));
     if (!m || JSON.parse(m[1]) !== text) fail(name + 'ルールのアプリ内表示とファイルが一致しません');
     else ok(name + 'ルールのアプリ内表示一致');
   }
@@ -222,7 +232,7 @@ if (existsSync(htmlPath)) {
     for (const m of MD.matchAll(/`([a-zA-Z_][a-zA-Z0-9_]*)\(\)`/g)) names.add(m[1]);
     for (const row of MD.matchAll(/^\|\s*`([^`]+)`/gm))
       for (const f of row[1].matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) names.add(f[1]);
-    const HK = H + (existsSync('kb.js') ? '\n' + readFileSync('kb.js', 'utf8') : ''); /* ナレッジの関数は kb.js にある */
+    const HK = H + ['kb.js', 'docs.js'].map(f => existsSync(f) ? '\n' + readFileSync(f, 'utf8') : '').join(''); /* ナレッジの関数は kb.js、管理資料は docs.js にある */
     const ghosts = [...names].filter(n =>
       !IGNORE.has(n) && !new RegExp('\\bfunction ' + n + '\\s*\\(').test(HK));
     if (ghosts.length) fail(`CLAUDE.md が存在しない関数を参照: ${ghosts.join(', ')}`);
@@ -235,18 +245,34 @@ if (existsSync(htmlPath)) {
      機器リストが一切出なくなった（例外も出ないので気づけない）。 */
   {
     const seen = new Map(), dups = new Set();
-    /* kb.js も同じ画面（グローバル）で動くので、index.html と名前がぶつかっても上書きになる */
-    const KBJ = existsSync('kb.js') ? readFileSync('kb.js', 'utf8') : '';
-    for (const src of [H, KBJ]) for (const m of src.matchAll(/^function ([A-Za-z0-9_$]+)\s*\(/gm)) {
+    /* kb.js・docs.js も同じ画面（グローバル）で動くので、index.html と名前がぶつかっても上書きになる */
+    for (const src of [H, ...['kb.js', 'docs.js'].map(f => existsSync(f) ? readFileSync(f, 'utf8') : '')]) for (const m of src.matchAll(/^function ([A-Za-z0-9_$]+)\s*\(/gm)) {
       if (seen.has(m[1])) dups.add(m[1]); else seen.set(m[1], true);
     }
     if (dups.size) fail(`同じ名前のトップレベル関数が複数あります（後の定義が前を上書きします）: ${[...dups].join(', ')}`);
     else ok(`トップレベル関数名の重複なし（${seen.size}件）`);
   }
 
+  /* --- 4-4c. XLSX（SheetJS）は使うときだけ読み込む。FileReader の onload は xlsxThen() で包む --- */
+  {
+    const lines = H.split('\n');
+    const bare = lines.flatMap((l, i) => /XLSX\.read\(/.test(l) && !lines.slice(Math.max(0, i - 5), i + 1).some(x => x.includes('xlsxThen(')) ? [i + 1] : []);
+    if (bare.length || /<script src="https:\/\/cdn\.sheetjs/.test(H)) fail(`XLSX を xlsxThen() を通さずに使っています（行 ${bare.join(', ') || 'head'}）`);
+    else ok('Excelの読み取りは xlsxThen() 経由');
+  }
+
   /* --- 4-4b. 変更履歴の画像（img:'img/whatsnew/…'）はファイルがあること（無いとお知らせに壊れた画像が出る） --- */
   {
-    const cl = seg('var APP_CHANGELOG = [', 400000).split('\n];')[0];
+    const cur = seg('var APP_CHANGELOG = [', 400000).split('\n];')[0];
+    const old = existsSync('changelog.js') ? readFileSync('changelog.js', 'utf8') : '';
+    const cl = cur + old;
+    /* 新しい順に並び、2つのファイルで版が重ならない・抜けない（お知らせは番号で新旧を見る） */
+    const vers = [...cl.matchAll(/^  \{ ver:'([^']+)'/gm)].map(m => m[1]);
+    const nums = vers.map(v => (/^Ver\..*-(\d+)$/.exec(v) || [])[1]).filter(Boolean).map(Number);
+    if (new Set(vers).size !== vers.length || nums.some((n, i) => i && n >= nums[i - 1])) fail('変更履歴の版が重なっているか、新しい順に並んでいません');
+    const curN = [...cur.matchAll(/^  \{ ver:'/gm)].length;
+    if (curN > 30) fail(`index.html の APP_CHANGELOG が${curN}版あります。古い版を changelog.js の先頭へ移してください（起動のたびに全員が読むため）`);
+    else ok(`変更履歴の分け方OK（index.html ${curN}版・changelog.js ${vers.length - curN}版）`);
     const imgs = [...cl.matchAll(/img\s*:\s*'([^']*)'/g)].map(m => m[1]);
     const bad = imgs.filter(p => !/^img\/whatsnew\/[\w.-]+\.(jpg|png|webp)$/.test(p) || !existsSync(p));
     if (bad.length) fail(`変更履歴の画像が見つからないか、置き場所が img/whatsnew/ ではありません: ${bad.join(', ')}`);

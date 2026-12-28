@@ -11,6 +11,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 This is a **single-file web app**: all HTML, CSS, and JavaScript lives in `index.html` (about 1.3MB / 21,000+ lines — grep for a function name or CSS class to navigate). There is no build system, no bundler, no package manager, and no test framework.
 
 Additional files:
+- `docs.js` — 管理資料（仕様書・操作マニュアル・管理者設定・法令・引き継ぎ）と、資料に載せる Firebase ルールの控え（`LATEST_DB_RULES`／`LATEST_STORAGE_RULES`）。開いたときだけ `docsLoad(cb)` が読み込む
+- `changelog.js` — 変更履歴の古い分（`APP_CHANGELOG_OLD`）。下の Changelog System 節
 - `manifest.json` / `sw.js` — PWA support (offline caching, cache name `cenote-v5`)
 - `icon-192.svg` / `icon-512.svg` — PWA icons
 - `.github/scripts/validate.mjs` — lightweight syntax checker (run after every change)
@@ -43,6 +45,13 @@ python3 -m http.server 8080
 - `?preview=3` — developer mode (see デベロッパ below, local storage only)
 
 **On localhost the app does not connect to Firebase unless the URL has `?live=1`** (`localNeedsLiveFlag()` / `showLocalGuard()`, hosts matched by `LOCAL_HOST_RE`). Without a flag it shows a card with links to `?preview=1` / `?preview=2`. Reason: on 2026-10-28 a plain `localhost:8080` tab still had an admin login, so an unreleased branch (Ver-142) saved to production and raised `/data/_appSeq`; every device on the published Ver-140 was locked out by `checkStaleApp` until `_appSeq` was set back by hand. Only use `?live=1` when the local code has the same `APP_SEQ` as the published app. Do not remove this guard.
+
+## 起動の速さ（2026-12-28）
+
+起動のたびに全員が `index.html` を丸ごと読むので、**開いたときだけ要るものを `index.html` に足さない**。10月から3か月で1.8MB→3.1MBに増え、起動が遅いと指摘された。
+- 別ファイル・外部の部品は `jsLoad(url, ready)` で使うときに読む（失敗したら次に押したときにやり直す）。`docsLoad(cb)`＝管理資料、`changelogLoad()`＝古い変更履歴、`xlsxThen(fn)`＝Excelの読み取り（SheetJS。`FileReader` の `onload` を必ずこれで包む。validate.mjs が確かめる）。`kbLoad`・`srqLoadExcelJS`・`glass.js` は従来どおり
+- ログイン直後、権限の確認（`/admins` など）と同時に `/data` の受信を始める（`fbInit` の `dataWarm`＝何もしない受け手）。`D` に入れて `_fbDataLoaded` を立てるのは、退職・未承認の締め出しが済んだ後に付ける本来の受け手だけ。**`dataWarm` の中で `D` に触らないこと**
+- 受信直後の処理（マスタの一覧・控えの保存など）はCPUを4倍遅くしても合計0.1秒未満だった。遅さの主因は通信量なので、ここを先に削らないこと
 
 ## Architecture
 
@@ -647,6 +656,7 @@ All class names are abbreviated:
 | `renderAdminUsers()` / `deleteAppUser(uid, name)` | User management (soft-delete removes `/users/{uid}`, `/admins/{uid}`, `/userPerms/{uid}`) |
 | `saveUserPerm(uid, permId, grant)` | Grant/revoke single permission in `/userPerms/{uid}`; calls `updateTabVisibility()` when uid === currentUser.uid |
 | `can(id)` / `lk(id)` | Access control helpers |
+| `jsLoad(url, ready)` / `docsLoad(cb)` / `changelogLoad()` / `xlsxThen(fn)` | 使うときだけ読み込む部品（「起動の速さ」節） |
 | `opsHeaderChips(opeN, cathN, mwN, psgN, psgRemoval, opeDone, cathDone)` | Builds 業務 header chips (5th arg = PSG外し flag; 6th/7th = 業務終了済み件数 → 「2/3件終了」進捗表示) |
 | `updateOpsHeader(ds)` | Refreshes `#ops-header-row` DOM element dynamically |
 | `updatePsgRemovalBanner(ds)` | Shows/hides `#psg-removal-banner` (today only, within `psgBannerStart`–`psgBannerEnd`) |
@@ -1103,7 +1113,7 @@ Fixed bar at the bottom of the screen, shown only while a day page is open — `
 
 ### Shift Import
 
-**Excelの読み込みは SheetJS 0.20.3 を公式CDN（`cdn.sheetjs.com`）から読む。** 0.18.5 で npm/cdnjs への公開が止まり、修正版（CVE-2023-30533 細工したファイルでの prototype 汚染・CVE-2024-22363 ReDoS）は公式CDNにしか無い。**cdnjs の 0.18.5 に戻さないこと。** 版を上げるときは、勤務表とメーカー連絡先の取り込み結果が旧版と一致するかを架空のExcelで比べる。EmailJS も `@4.4.1` のように版を固定する（`@4` のままだと配布元の更新がそのまま全員の画面に入る）。
+**Excelの読み込みは SheetJS 0.20.3 を公式CDN（`cdn.sheetjs.com`）から、使うときだけ読む（`XLSX_URL`・`xlsxThen(fn)`）。** 0.18.5 で npm/cdnjs への公開が止まり、修正版（CVE-2023-30533 細工したファイルでの prototype 汚染・CVE-2024-22363 ReDoS）は公式CDNにしか無い。**cdnjs の 0.18.5 に戻さないこと。** 版を上げるときは、勤務表とメーカー連絡先の取り込み結果が旧版と一致するかを架空のExcelで比べる。EmailJS も `@4.4.1` のように版を固定する（`@4` のままだと配布元の更新がそのまま全員の画面に入る）。
 
 `parseShiftSheet(wb, fileName)` parses Excel → `D.shift[ym][name][day] = { shift, hd, oc }`. **The month comes from the sheet name first** (`202611`, `分202611`…): the in-sheet date (C2) is copied from the previous year's sheet and its year is sometimes left unchanged (the 2026 original had 2027 inside the 202611 sheet), so when the sheet name has a valid YYYYMM it wins and the preview shows a ⚠ line if the in-sheet date disagreed. The in-sheet date is used only when the sheet name has no year-month. `doSaveSIM()` protects days with existing duty assignments from being overwritten. Shift codes: `'CE'` (clinical engineer on duty), `'OC'` (on-call flag), HD day codes `['M','A1','A2',...]`, HD night codes `['準','準夜']`.
 
@@ -1488,6 +1498,7 @@ D.makers = {
 
 `APP_VERSION` (string) and `APP_CHANGELOG` (array, newest release first) live near line 3480, hand-maintained — there is no build step that generates them. Each release is `{ ver, date, title, items:[{t, d, admin?}] }` where `t` is `'new'|'fix'|'imp'`.
 
+- **2つのファイルに分けている（2026-12-28）**：新しい約15版は `index.html` の `APP_CHANGELOG`、古い分は `changelog.js` の `APP_CHANGELOG_OLD`。読むのは必ず `changelogAll()`（読み込み前は新しい分だけ）、画面に出すのは `changelogFill(el)`（新しい分をすぐ出し、古い分は届いてから書き直す）。久しぶりに開いた端末のお知らせは、古い分を読んでから出す。`index.html` 側が30版を超えると validate.mjs が落ちるので、古い版を `changelog.js` の先頭へ移す。
 - **`admin` flag**: optional on each item; omit for general-audience items (default), set `admin:true` for entries that only matter to admins (master-data editing, backups, EmailJS/FCM config, user management, `/logs`, monthly bulk auto-assign, etc.). `filterChangelogForGeneral(changelog)` strips `admin:true` items and drops any release left with zero items.
 - **`dev` flag**: `dev:true`（`admin:true` と併せて付ける）の項目はデベロッパにだけ出す（`changelogSeen`）。**デベロッパ関連の変更は、管理者に見える形で変更履歴に書かない**（2026-12-23 本人。以前の分は削除した）。版の題名にも入れない。
 - **`fix` items are always hidden from general users, regardless of `admin`**: `filterChangelogForGeneral` also strips every `t:'fix'` item (`it.t !== 'fix'`) — a bug fix has no "here's what you can now do" framing for someone who never knew the bug existed, so surfacing it is just noise. General users only ever see `new`/`imp`; the admin-only `renderChangelog()` view still shows all types including `fix`. When writing a new release entry, phrase every non-`admin` item as something the user can now *do* (`new`/`imp`), and keep actual bug-fix wording under `t:'fix'` even if the fix is user-facing.
