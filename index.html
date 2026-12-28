@@ -975,6 +975,7 @@ body.pnav-kb #pnav-float{display:none!important}
 .flow-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
 .flow-ttl{font-size:12px;font-weight:700;color:var(--txt2);display:inline-flex;align-items:center;gap:4px}
 .flow-all{background:none;border:none;color:var(--ac);font-size:12px;font-weight:600;cursor:pointer;padding:4px 0;font-family:inherit}
+.flow-row.flow-late{color:var(--or);font-weight:700;font-size:13px;gap:5px}
 .flow-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 0;border:none;border-top:1px solid var(--bdr);background:none;font-family:inherit;color:var(--txt);text-align:left;cursor:pointer}
 .flow-row.dim{opacity:.45}
 .flow-tm{font-size:13px;font-weight:700;min-width:44px;flex-shrink:0}
@@ -6901,6 +6902,7 @@ var APP_CHANGELOG = [
   { ver:'Ver.2026/12/28-234', date:'2026-12-28', title:'終了時間の入れ忘れを知らせるように', items:[
     {t:'new', img:'img/whatsnew/end-miss.jpg', alt:'終了時間を入れる画面', cap:'①時刻を入れて「記録」。②対応が無かった日は「対応なし」', d:'オペ・カテ・6MW・オンコール・緊急透析の終了時間を入れ忘れたまま日が変わると、連絡表の上でお知らせします。「入れる」を押すと、まとめて入れられます'},
     {t:'new', d:'症例が16:45を過ぎた日にオンコールの記録が無いときも、同じ所でお知らせします。対応が無かった日は「対応なし」で消せます'},
+    {t:'imp', d:'連絡表の「次の予定」に、時刻を過ぎても終了していない症例・6MWを「終了がまだ ○件」と出すようにしました。押すとその欄へ移ります'},
     {t:'imp', admin:true, d:'設定で消している機能（休憩ボタン・PHS番号など）の説明は、使い方・「？」・変更履歴・ナレッジの答えに出さないようにしました'}
   ]},
   { ver:'Ver.2026/12/28-233', date:'2026-12-28', title:'資料（ドライブ）の画面の準備', items:[
@@ -34435,8 +34437,7 @@ function timelineEvents(ds){
   if (mwCount(dat, true)) mwItems(dat).forEach(function(it){
     if (!it.time) return;
     var st6 = tabletHMToMin(it.time); if (st6 == null || isNaN(st6)) return;
-    var ck6 = mwChk(it), l6 = opsChkList('mw'), dn6 = l6.length && l6.every(function(c){ return ck6[c.id]; });
-    out.push({kind:'mw', kl:'6MW', title:'6MW' + (it.doc ? '（' + it.doc + '）' : ''), staff:opsItemStaff(it), start:st6, end:null, done:!!dn6});
+    out.push({kind:'mw', kl:'6MW', title:'6MW' + (it.doc ? '（' + it.doc + '）' : ''), staff:opsItemStaff(it), start:st6, end:null, done:!!it.done}); /* 済＝終了を押した（消し込みバーの mwend と同じ） */
   });
   if (tlIsPsgRemovalDay(ds)) {
     out.push({kind:'psg', kl:'PSG', title:'PSG取り外し', staff:[], start:tabletHMToMin(D.psgBannerStart||'07:30'),
@@ -34487,6 +34488,8 @@ function flowUpcoming(e, now) {
   var end = (e.end != null && e.end > (e.start || 0)) ? e.end : (e.start || 0) + 30;
   return end > now;
 }
+/* 予定の時刻は過ぎたのに、終了を押していない症例・6MW（今日）。OC は夜まで続くので数えない */
+function flowLate(e, now) { return !e.done && /^(ope|cath|mw)$/.test(e.kind) && !flowUpcoming(e, now); }
 function flowRowHTML(e, dim) {
   var tm = e.band ? FLOW_BAND[e.band] : tlHM(e.start || 0);
   var who = (e.staff || []).join('・') + (e.assumed && (e.staff || []).length ? '（担当枠）' : '');
@@ -34504,8 +34507,12 @@ function flowBoxHTML(ds) {
     + (evs.length > FLOW_SHOW || (today && head.length < evs.length) ? '<button type="button" class="flow-all" data-flow="__all">' + (_flowOpen ? '閉じる' : 'すべて（' + evs.length + '件）') + '</button>' : '') + '</div>';
   h += lookFlowBandHTML(evs, today, now); /* 見た目「計器盤」の今日の流れの帯 */
   if (_flowOpen) h += evs.map(function(e){ return flowRowHTML(e, today && !flowUpcoming(e, now)); }).join('');
-  else if (head.length) h += head.slice(0, FLOW_SHOW).map(function(e){ return flowRowHTML(e, false); }).join('');
-  else h += '<div class="flow-none">今日の予定はすべて終わりました</div>';
+  else {
+    h += head.slice(0, FLOW_SHOW).map(function(e){ return flowRowHTML(e, false); }).join('');
+    var late = today ? evs.filter(function(e){ return flowLate(e, now); }) : [];
+    if (late.length) h += '<button type="button" class="flow-row flow-late" data-flow="' + late[0].kind + '">' + ico('stopwatch', 14) + ' 終了がまだ ' + late.length + '件</button>';
+    else if (!head.length) h += '<div class="flow-none">このあとの予定はありません</div>';
+  }
   return h;
 }
 function refreshFlowBox(ds) {

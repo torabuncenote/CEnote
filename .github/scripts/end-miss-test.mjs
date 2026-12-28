@@ -32,7 +32,7 @@ ctx.can = k => ctx.perms[k];
 vm.createContext(ctx);
 vm.runInContext(['END_DAYS', 'normArr', 'pad', 'toDS', 'parseItemTime', 'opsItemStaff', 'opsItemSup', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemFilled', 'opsItemsOf', 'opsItemTimeLabel',
   'supRowSig', 'mwItems', 'mwChk', 'mwItemFilled', 'mwCount', 'HD_EM_PLACES', 'hdEmPlaceLabel', 'hdEmNorm', 'hdEmArr', 'hdEmFilled', 'OC_KIND_DISPATCH', 'OC_LEFTOVER_START', 'ocKind', 'ocKindLabel',
-  'tabletHMToMin', 'schedMinToHM', 'endMissList', 'GD_ON', 'gdOn', 'gdSteps', 'featOn', 'shiftReqVisibility'].map(grab).join('\n') + "\nfunction opsItemTitle(it){ return opsItemName(it); }", ctx);
+  'tabletHMToMin', 'schedMinToHM', 'endMissList', 'GD_ON', 'gdOn', 'gdSteps', 'featOn', 'shiftReqVisibility', 'flowUpcoming', 'flowLate'].map(grab).join('\n') + "\nfunction opsItemTitle(it){ return opsItemName(it); }", ctx);
 const at = (h, m) => new Date(2026, 11, 28, h, m), P = ctx.D.pages, L = (h = 9, m = 0) => ctx.endMissList(at(h, m)).map(x => x.ds.slice(8) + x.k);
 const op = o => ({ dept: '外科', name: '架空の術式', sel: '架空の術式', ...o }), page = (ops, oc) => ({ ops_cards: ['ope', 'cath', 'mw'], ops, ocData: oc || {} });
 
@@ -58,4 +58,7 @@ ctx._viewMode = 'ce'; eq(L(), [], 'CEも同じ');
 const c = { steps: ['いつも', { on: 'brk', t: '休憩' }, { on: '!brk', t: '休憩なし' }, { on: 'srqOther', t: 'ほか' }, { on: '知らない名前', t: '残す' }] }, G = () => ctx.gdSteps(c).map(x => x.t);
 ctx.D.shiftReqCfg = {}; eq(G(), ['いつも', '休憩', '残す'], '使っているとき'); ctx.D.featCfg = { brk: false }; ctx.D.shiftReqCfg = { visibility: 'count' };
 eq(G(), ['いつも', '休憩なし', 'ほか', '残す'], '消しているとき'); eq(ctx.gdSteps(c).map(x => x.i), [0, 2, 3, 4], '画像を付ける番号はずれない');
+const fl = (e, h, m = 0) => ctx.flowLate(e, h * 60 + m);
+eq([fl({ kind: 'ope', start: 540 }, 9, 20), fl({ kind: 'ope', start: 540 }, 9, 31), fl({ kind: 'ope', start: 540, done: true }, 17)], [false, true, false], '次の予定：時刻を過ぎて終了なしだけ「終了がまだ」');
+eq([fl({ kind: 'cath', band: 'am' }, 11), fl({ kind: 'cath', band: 'am' }, 12), fl({ kind: 'ope', band: 'tbd' }, 20), fl({ kind: 'oc', start: 1005 }, 20), fl({ kind: 'mw', start: 600 }, 11)], [false, true, false, false, true], '午前の帯は12時から。時刻未定・OCは数えない');
 console.log('✅ 終了時間・説明の省略：' + pass + '件すべて成功');

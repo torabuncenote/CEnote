@@ -1038,6 +1038,7 @@ Structure: `.ato#ato-wrap` > `#at-zoom-inner` > `#at-body` (table content).
 
 連絡表の進捗カードの下（HDはイベントの下）に「次の予定」を出す。今日はこれからの予定を `FLOW_SHOW`（3）件、他の日は「この日の予定」。「すべて（N件）」でその場に1日分を開く（`_flowOpen`、非永続）。行を押すとその欄へ飛ぶ（`FLOW_JUMP`、タブレットは `openTabletPanel`）。**手で入れる操作は無い。**
 - 中身は `timelineEvents(ds)` が唯一の入口（症例＝担当者が無ければその日のオペ／カテ担当枠の人を仮に `assumed`、6MW・PSG外し・OC・タブレット貸出と前日以前からの未返却・通知時刻付きのチェック）。書き込みはしない。並べるのは `flowEvents`、これからかの判定は `flowUpcoming`（終わりの時刻まで、無ければ始まりから30分。午前の帯は12時、午後は18時まで）。
+- 時刻を過ぎても終了していない今日の症例・6MWは「終了がまだ N件」（`flowLate`。押すとその欄へ）。6MWの済は終了ボタン（`it.done`）で見る。何も残っていなければ「このあとの予定はありません」。
 - 描き直しは `refreshFlowBox(ds)`：`updateCloseBar` の先頭（担当・症例・貸出の変更がすべて通る）と毎分の `checkTimeNotifs`。同じ中身なら触らない（`el._h`）。印刷では隠す。
 - 以前の「🕒 タイムライン」の小窓（流れ／担当別）・手で置く予定・マスタの「タイムラインのプリセット」は撤去した（10月以降、手で置いた日は0日）。`D.schedPresets` と `dat.schedule`／`dat.hdSchedule` は消さずに持ち回るだけ（`DEF_SCHED_PRESETS` は読み込みのため残す）。使用回数の `sched` は過去の分、トップの古いタイル `sched` は連絡表として読む（`HOME_ID_MAP`）。
 
