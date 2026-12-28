@@ -3167,6 +3167,16 @@ select.srq-in{-webkit-appearance:none;appearance:none;padding-right:30px;cursor:
   .hdr-note-tx{display:none!important}
 }
 /* ===== 通知トースト ===== */
+.nt-hint{font-size:12px;color:var(--txt3);margin:2px 0 4px}
+.nt-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font-family:var(--fn);background:none;border:0;border-bottom:1px solid var(--bdr);padding:11px 4px;color:var(--txt);cursor:pointer}
+.nt-row:hover,.nt-row:focus-visible{background:var(--ac-bg)}
+.nt-row>.ico{color:var(--txt3)}
+.nt-tx{flex:1;min-width:0;display:block}
+.nt-tx b{display:block;font-size:13px}
+.nt-tx span{display:block;font-size:12px;color:var(--txt2);margin-top:2px;overflow-wrap:anywhere;white-space:pre-line}
+.nt-tx small{display:block;font-size:11px;color:var(--txt3);margin-top:2px}
+#notif-chip{position:fixed;left:12px;bottom:calc(14px + var(--cbar-h,0px));z-index:255;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border:0;border-radius:20px;background:var(--ac);color:var(--on-ac);font-family:var(--fn);font-size:13px;font-weight:700;cursor:pointer;box-shadow:var(--shl)}
+@media print{#notif-chip{display:none!important}}
 .notif-toast{position:fixed;bottom:80px;right:16px;z-index:9998;background:var(--toast-bg);color:var(--toast-fg);padding:12px 16px;border-radius:10px;font-size:13px;box-shadow:0 4px 20px rgba(0,0,0,.35);max-width:300px;cursor:pointer;line-height:1.5;animation:notifSlideIn .3s ease}
 @keyframes notifSlideIn{from{transform:translateX(120%);opacity:0}to{transform:translateX(0);opacity:1}}
 /* ===== 操作フィードバックのトースト（alert の置き換え） ===== */
@@ -5095,7 +5105,7 @@ function fbInit() {
         D.emailjsCfg={}; D.psgAlertTime='10:00'; D.psgBannerStart='07:30'; D.psgBannerEnd='08:30'; D.stfLinks={}; D.fcmCfg={}; D.stfEdu={}; D.stfHidden={}; D.autoAssignMode='weekday';
         D.autoDelCfg={enabled:false,period:365,interval:30,lastClean:0}; D.tablets=[]; D.ocFlow=''; D.makers={cats:[],list:[]}; D.wdDepts=[]; D.devMaster=[]; D.opsChk={}; D.evtRanges=[]; D.hnEduItems=[]; D.boardCats=[]; D.lendBook={}; D.supReq={}; D.supReqItems={}; D.supReqCats=[]; D.hnEdu={}; D.hdTreatments=[]; D.hdDly=[]; D.hdWd={}; D.hdTablets=[]; D.eduProgress={}; D.eduCfg={ceEdu:false}; D.eduItems={ward:[],device:[],hd:[]}; D.roboLayouts=[]; D.roboPool=[]; D.roboRooms=[]; D.featCfg={}; D.homeCfg={}; D.shiftReq={}; D.shiftReqCodes=[]; D.shiftReqCfg={}; D.holidayOv={}; D.hdShiftTimes={}; D.shiftImpCfg={}; D.stfNo={}; D.disasterCfg={};
         _roboImgCache = {}; /* 配置図のキャッシュも次の人に残さない */
-        _fcmToken=null; _messaging=null; _pendingNotifKeys=[];
+        _fcmToken=null; _messaging=null; notifReset();
         clearTimeout(_toastTimer);
         showEmpty();
         document.getElementById('login-ov').classList.remove('hd');
@@ -6816,11 +6826,15 @@ function xlsxThen(fn) {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/28-231';
+var APP_VERSION = 'Ver.2026/12/28-232';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/28-232', date:'2026-12-28', title:'お知らせを押すと、その場所が開くように', items:[
+    {t:'new', img:'img/whatsnew/notif-open.jpg', alt:'お知らせの一覧', cap:'①お知らせを押すと、そのタスクや申し送りが開きます', d:'「お知らせ」を押すと、そのタスク・申し送り・勤務希望・物品請求などが直接開きます。開いた1件だけが既読になり、残りは左下の「お知らせ あとN件」から見られます'},
+    {t:'imp', d:'スマホの通知の履歴からも、押すとその場所が開きます'}
+  ]},
   { ver:'Ver.2026/12/28-231', date:'2026-12-28', title:'見出しの「？」で、その場で使い方が見られるように', items:[
     {t:'new', img:'img/whatsnew/help-btn.jpg', alt:'見出しの「？」と開いた説明', cap:'①見出しの横の「？」を押すと、②その場面の使い方だけが出ます', d:'連絡表や各画面の見出しに「？」を付けました。押すと、今の画面のまま、その場面の使い方が見られます'},
     {t:'imp', d:'使い方に、カレンダー・勤務希望・担当の希望・集計・メーカー連絡先・本分院の貸出返却・血液浄化・HD担当表の説明を足しました'}
@@ -9970,6 +9984,7 @@ function usageActLabel(id) {
   if (USAGE_ACT_LABELS[id]) return USAGE_ACT_LABELS[id][0];
   var m = /^(t|f)_(.+)$/.exec(id);
   if (m) { var f = (typeof homeFeat === 'function') ? homeFeat(m[2]) : null; return (m[1] === 't' ? 'トップのタイル › ' : 'すべての機能 › ') + (f ? f.n : m[2]); }
+  if (id.indexOf('notif_') === 0) { var nl = null; PUSH_GROUPS.forEach(function(g){ g.slice(1).forEach(function(x){ if (x[0] === id.slice(6)) nl = x[1]; }); }); return 'お知らせから開いた › ' + (nl || id.slice(6)); }
   if (id.indexOf('help_') === 0) { var gc = gdCard(id.slice(5)); return '「？」 › ' + (gc ? gc.t : id.slice(5)); }
   return '名前の無い操作（' + id + '）';
 }
@@ -14691,7 +14706,7 @@ function srqReqSubmit(ym, name, day, code, note) {
   cur.req[k] = r;
   saveDPaths([['shiftReq', ym, name, 'req', k]]);
   writeLog('勤務希望の申請', ym + ' ' + name + ' ' + day + '日：' + code);
-  srqNotifyAdmins('📝 休の申請', name + ' さんが ' + (+ym.split('-')[1]) + '/' + day + ' の「' + code + '」を申請しました（休の上限を超えるため）');
+  srqNotifyAdmins('📝 休の申請', name + ' さんが ' + (+ym.split('-')[1]) + '/' + day + ' の「' + code + '」を申請しました（休の上限を超えるため）', ym);
   toast('管理者に申請しました。確認されると希望に入ります', 'ok', 5000);
   renderShiftReq();
 }
@@ -14711,7 +14726,7 @@ function srqReqDecide(ym, name, day, ok) {
   if (ok) {
     if (!shiftReqSave(ym, name, day, rq.c, { approve: true })) return; /* 入れられたら req も shiftReqSave が消す */
     writeLog('勤務希望の申請', ym + ' ' + name + ' ' + day + '日：承認（' + rq.c + '）');
-    srqNotifyUser(name, '📝 休の申請', md + ' の「' + rq.c + '」が承認され、勤務希望に入りました');
+    srqNotifyUser(name, '📝 休の申請', md + ' の「' + rq.c + '」が承認され、勤務希望に入りました', ym);
     toast('承認して希望に入れました', 'ok');
   } else {
     var why = prompt('見送りの理由（任意。本人に届きます）', ''); if (why === null) return;
@@ -14720,20 +14735,20 @@ function srqReqDecide(ym, name, day, ok) {
     delete cur.req[k]; if (!Object.keys(cur.req).length) delete cur.req;
     saveDPaths([['shiftReq', ym, name, 'req', k]]);
     writeLog('勤務希望の申請', ym + ' ' + name + ' ' + day + '日：見送り');
-    srqNotifyUser(name, '📝 休の申請', md + ' の「' + rq.c + '」は見送りになりました' + (why ? '（' + why + '）' : ''));
+    srqNotifyUser(name, '📝 休の申請', md + ' の「' + rq.c + '」は見送りになりました' + (why ? '（' + why + '）' : ''), ym);
     renderShiftReq();
   }
 }
-function srqNotifyUser(name, title, body) {
+function srqNotifyUser(name, title, body, ym) {
   if (_offlineMode || !FB_ON || !fbDB) return;
-  getUidByName(name, function (uid) { if (uid) notifyInApp(uid, title, body, 'shiftreq'); });
+  getUidByName(name, function (uid) { if (uid) notifyInApp(uid, title, body, 'shiftreq', { ym: ym }); });
 }
 /* 管理者全員へアプリ内のお知らせ（メールは送らない） */
-function srqNotifyAdmins(title, body) {
+function srqNotifyAdmins(title, body, ym) {
   if (_offlineMode || !FB_ON || !fbDB) return;
   fbDB.ref('/admins').once('value').then(function (snap) {
     var a = snap.val() || {};
-    Object.keys(a).forEach(function (uid) { if (a[uid] === true) notifyInApp(uid, title, body, 'approval'); });
+    Object.keys(a).forEach(function (uid) { if (a[uid] === true) notifyInApp(uid, title, body, 'approval', { ym: ym }); });
   }).catch(function () {});
 }
 /* 申請中の一覧（全部の月）。古い申請から並べる */
@@ -27356,10 +27371,11 @@ function memoReplySent(job, reply, ds) {
   if (mentioned.length) {
     var mTitle = '💬 ' + reply.name + 'さんから返信でメンション';
     var mBody = (text || '').slice(0, 50) + (text && text.length > 50 ? '…' : '') + '（' + fmtJ(ds) + '）';
+    var mGo = { ds: ds, mkey: mkey, hd: job.mk === 'hdMemos' };
     mentioned.forEach(function(name) {
       var uid = D.stfLinks && D.stfLinks[name];
-      if (uid) sendNotificationToUid(uid, name, mTitle, mBody, 'mention','r'+reply.ts);
-      else sendNotification(name, mTitle, mBody, 'mention');
+      if (uid) sendNotificationToUid(uid, name, mTitle, mBody, 'mention','r'+reply.ts, mGo);
+      else sendNotification(name, mTitle, mBody, 'mention', mGo);
     });
   }
 }
@@ -28689,10 +28705,11 @@ function memoPostResult(job,ok) {
   if (mentioned.length) {
     var mTitle = '💬 ' + entry.name + 'さんからメンション';
     var mBody = (text || '').slice(0,50) + (text && text.length > 50 ? '…' : '') + '（' + fmtJ(ds) + '）';
+    var mGo = { ds: ds, mkey: memoKeyOf(entry), hd: job.mk === 'hdMemos' };
     mentioned.forEach(function(name) {
       var uid = D.stfLinks && D.stfLinks[name];
-      if (uid) sendNotificationToUid(uid, name, mTitle, mBody, 'mention');
-      else sendNotification(name, mTitle, mBody, 'mention');
+      if (uid) sendNotificationToUid(uid, name, mTitle, mBody, 'mention', undefined, mGo);
+      else sendNotification(name, mTitle, mBody, 'mention', mGo);
     });
   }
 }
@@ -28964,7 +28981,7 @@ function maybeLateToast(dat, did, name, oldName) {
   if (cfg && cfg.label && cfg.label.indexOf('遅出') !== -1) {
     showNotifToast('🔔 遅出担当割り当て', cfg.label + '：' + name + ' さんが割り当てられました');
     var body = (curDs ? fmtJ(curDs) + '　' : '') + cfg.label + 'の担当に割り当てられました';
-    sendNotification(name, '🔔 遅出担当の割り当て', body, 'duty');
+    sendNotification(name, '🔔 遅出担当の割り当て', body, 'duty', curDs ? { ds: curDs } : null);
   }
 }
 function getDutyMaster() {
@@ -30884,7 +30901,7 @@ function ocSetDone(ds, val, kind) {
     if (od.endTime)   lines.push('退勤：' + od.endTime);
     if (od.nenkyu)    lines.push('年休取得あり');
     if (od.note)      lines.push('備考：' + od.note);
-    sendAdminNotification(ocKindIcon(nextKind) + ' ' + ocKindLabel(nextKind) + '完了', lines.join('\n'));
+    sendAdminNotification(ocKindIcon(nextKind) + ' ' + ocKindLabel(nextKind) + '完了', lines.join('\n'), { ds: ds });
   }
 }
 /* 2つのチェックボックスの見た目を台帳の値に合わせる（排他はここで担保する） */
@@ -31044,10 +31061,11 @@ function getUidByName(name, cb) {
     cb(uid);
   });
 }
-function sendNotificationToUid(uid, dispName, title, body, type, ref) {
+/* extra＝お知らせを押したときの行き先（{ds, mkey, hd}・{taskId}など。notifOpen が読む）。本文には足さない */
+function sendNotificationToUid(uid, dispName, title, body, type, ref, extra) {
   if (_offlineMode) return; /* 災害モードは通知を送らない（Firebase とつながっていない） */
   if (!FB_ON || !fbDB || !uid) return;
-  pushNote(uid,{type:type||'info',title:title,body:body,ts:Date.now(),read:false},type==='mention'||type==='task'?type:null,ref);
+  pushNote(uid,Object.assign({type:type||'info',title:title,body:body,ts:Date.now(),read:false},extra||{}),type==='mention'||type==='task'?type:null,ref);
   var cfg = D.emailjsCfg;
   if (cfg && cfg.publicKey && cfg.serviceId && cfg.templateId) {
     fbDB.ref('/users/' + uid + '/email').once('value', function(s) {
@@ -31070,20 +31088,20 @@ function sendNotificationToUid(uid, dispName, title, body, type, ref) {
   }
 
 }
-function sendNotification(targetName, title, body, type) {
+function sendNotification(targetName, title, body, type, extra) {
   if (!FB_ON || !fbDB) return;
   getUidByName(targetName, function(uid) {
     if (!uid) { console.warn('[通知] UID未解決 — スタッフ名簿に紐付けてください:', targetName); return; }
-    sendNotificationToUid(uid, targetName, title, body, type);
+    sendNotificationToUid(uid, targetName, title, body, type, undefined, extra);
   });
 }
-function sendAdminNotification(title, body) {
+function sendAdminNotification(title, body, extra) {
   if (!FB_ON || !fbDB) return;
   var cfg = D.emailjsCfg;
   fbDB.ref('/admins').once('value', function(snap) {
     var admins = snap.val() || {};
     Object.keys(admins).forEach(function(uid) {
-      pushNote(uid,{type:'oc',title:title,body:body,ts:Date.now(),read:false},'oc');
+      pushNote(uid,Object.assign({type:'oc',title:title,body:body,ts:Date.now(),read:false},extra||{}),'oc');
       if (cfg && cfg.publicKey && cfg.serviceId && cfg.templateId) {
         fbDB.ref('/users/' + uid + '/email').once('value', function(s) {
           var email = s.val(); if (!email) return;
@@ -31109,45 +31127,216 @@ function startNotifListener() {
     var items = [];
     snap.forEach(function(c) { items.push(Object.assign({ key: c.key }, c.val())); });
     taskNoteNotifs(items); /* コメントの知らせが来たタスクに未読の印（タブのバッジ） */
-    if (items.length > 0) {
-      var hasNew = !document.getElementById('notif-popup-ov') ||
-                   items.some(function(it) { return _pendingNotifKeys.indexOf(it.key) === -1; });
-      if (hasNew) showNotifPopup(items);
-    }
+    notifReceive(items);
   });
+}
+/* 未読の知らせが届いた・減ったとき。まだ見せていないものがあれば一覧を出す。
+   1件を押して開いた後の残りは、行き先の画面にかぶせずに「お知らせ あとN件」のボタンにする（_notifShown＝一度見せたキー） */
+var _notifItems = [], _notifShown = {};
+function notifReceive(items) {
+  _notifItems = items;
+  if (!items.length) { notifChip(); return; }
+  if (items.some(function(it){ return !_notifShown[it.key]; })) showNotifPopup(items);
+  else notifChip();
+}
+function notifChip() {
+  var c = document.getElementById('notif-chip'), n = _notifItems.length;
+  if (!n || document.getElementById('notif-popup-ov')) { if (c) c.remove(); return; }
+  if (!c) {
+    c = document.createElement('button'); c.type = 'button'; c.id = 'notif-chip';
+    c.onclick = function(){ showNotifPopup(_notifItems); };
+    document.body.appendChild(c);
+  }
+  c.innerHTML = ico('mail', 15) + ' お知らせ あと' + n + '件';
+}
+function notifReset() {
+  _notifItems = []; _notifShown = {}; _pendingNotifKeys = [];
+  ['notif-chip', 'notif-popup-ov', 'push-history'].forEach(function(id){ var e = document.getElementById(id); if (e) e.remove(); });
 }
 function showNotifPopup(items) {
   var existing = document.getElementById('notif-popup-ov');
   if (existing) existing.remove();
+  _notifItems = items;
   _pendingNotifKeys = items.map(function(it) { return it.key; });
+  items.forEach(function(it){ _notifShown[it.key] = true; });
   var ov = document.createElement('div');
   ov.id = 'notif-popup-ov'; ov.className = 'ov';
   var md = document.createElement('div'); md.className = 'md';
   md.style.maxWidth = '420px';
-  var h = '<div class="md-ttl">' + ico('mail', 14) + ' お知らせ（' + items.length + '件）</div>';
-  items.forEach(function(it) {
-    h += '<div style="padding:10px 0;border-bottom:1px solid var(--bdr)">'
-       + '<div style="font-weight:700;font-size:13px">' + escH(it.title) + '</div>'
-       + '<div style="font-size:12px;color:var(--txt3);margin-top:2px">' + escH(it.body) + '</div>'
-       + '<div style="font-size:11px;color:var(--txt3);margin-top:2px">' + fmtTS(it.ts) + '</div>'
-       + '</div>';
+  var h = '<div class="md-ttl">' + ico('mail', 14) + ' お知らせ（' + items.length + '件）</div>'
+    + '<div class="nt-hint">押すと、その場所が開きます</div>';
+  items.forEach(function(it, i) {
+    h += '<button type="button" class="nt-row" data-i="' + i + '"><span class="nt-tx"><b>' + escH(it.title) + '</b>'
+       + (it.body ? '<span>' + escH(it.body) + '</span>' : '') + '<small>' + fmtTS(it.ts) + '</small></span>' + ico('chevron-right', 16) + '</button>';
   });
   h += '<div style="margin-top:14px;display:flex;justify-content:flex-end">'
-     + '<button class="btn btn-p" onclick="dismissNotifPopup()">確認しました</button></div>';
+     + '<button class="btn btn-p" onclick="dismissNotifPopup()">' + (items.length > 1 ? 'すべて確認しました' : '確認しました') + '</button></div>';
   md.innerHTML = h;
+  md.querySelectorAll('.nt-row').forEach(function(b){ b.onclick = function(){ notifPick(items[+b.dataset.i]); }; });
   ov.appendChild(md); document.body.appendChild(ov);
+  notifChip();
+}
+/* 1件を押した：その1件だけ既読にして開く。残りは未読のまま「あとN件」のボタンに残す */
+function notifPick(it) {
+  if (!notifCanOpen()) return;
+  var el = document.getElementById('notif-popup-ov'); if (el) el.remove();
+  _pendingNotifKeys = [];
+  _notifItems = _notifItems.filter(function(x){ return x.key !== it.key; });
+  notifMarkRead([it.key]);
+  notifChip();
+  notifOpen(it);
+}
+function notifMarkRead(keys) {
+  if (!FB_ON || !fbDB || !currentUser) return;
+  keys.forEach(function(key) {
+    fbDB.ref('/notifications/' + currentUser.uid + '/' + key).update({ read: true }).then(function(){pilotSeen(key);}).catch(function(){});
+  });
 }
 function dismissNotifPopup() {
   var el = document.getElementById('notif-popup-ov');
   if (el) el.remove();
-  if (FB_ON && fbDB && currentUser && _pendingNotifKeys.length) {
-    /* 先にキー配列をクリアしてから既読化（更新中にリスナーが再発火しても再表示しない） */
-    var keysToMark = _pendingNotifKeys.slice();
-    _pendingNotifKeys = [];
-    keysToMark.forEach(function(key) {
-      fbDB.ref('/notifications/' + currentUser.uid + '/' + key).update({ read: true }).then(function(){pilotSeen(key);});
-    });
+  /* 先にキー配列をクリアしてから既読化（更新中にリスナーが再発火しても再表示しない） */
+  var keysToMark = _pendingNotifKeys.slice();
+  _pendingNotifKeys = [];
+  _notifItems = _notifItems.filter(function(x){ return keysToMark.indexOf(x.key) === -1; });
+  notifMarkRead(keysToMark);
+  notifChip();
+}
+/* ===== お知らせから、その場所を開く（2026-12-28） =====
+   画面内のお知らせ（/notifications の type）とスマホの通知履歴（/pushInbox の kind）の両方が notifOpen を通る。
+   行き先は taskId／ds・mkey・hd／ym／reqId／postId。行き先を持たない以前のお知らせは、その種類の画面だけを開く。
+   新しい種類の知らせを足すときは、送る側で行き先を付け、ここに開き方を足す。 */
+/* 選びかけの小窓が開いているときは移らない（上に小窓が残り、選びかけも分からなくなるため） */
+function notifCanOpen() {
+  var busy = [].some.call(document.querySelectorAll('.ov'), function(o){
+    return ['notif-popup-ov', 'push-history', 'board-panel-ov', 'tablet-panel-ov', 'help-ov'].indexOf(o.id) === -1 && getComputedStyle(o).display !== 'none';
+  });
+  if (busy) toast('開いている小窓を閉じてから、もう一度押してください', 'warn');
+  return !busy;
+}
+/* 受信を待つ。届かなければ ng */
+function notifWait(test, fn, ng) {
+  var uid = currentUser && currentUser.uid, end = Date.now() + 8000;
+  (function go(){
+    if ((currentUser && currentUser.uid) !== uid) return;
+    if (test()) { fn(); return; }
+    if (Date.now() > end) { (ng || notifNone)(); return; }
+    setTimeout(go, 120);
+  })();
+}
+function notifNone() { toast('見つかりませんでした（消されたか、ほかへ移された可能性があります）', 'warn'); }
+/* find＝行き先の要素を返す関数。開いた直後は受信（掲示板の既読など）で何度か描き直されて目印が消えるので、
+   目印を出している間は探し直して付け直す。画面を動かすのは最初と、開いて1秒以内に作り直されたときだけ（自分で動かし始めた人を引き戻さない） */
+var _notifFlashTm = null;
+function notifFlash(find) {
+  clearInterval(_notifFlashTm); /* 続けて別のお知らせを開いたら、前の行き先には戻さない */
+  if (!find()) { notifNone(); return; }
+  var tab = curTab, t0 = Date.now(), last = null;
+  var tick = function(){
+    var el = curTab === tab ? find() : null, dt = Date.now() - t0;
+    if (dt > 2400 || curTab !== tab) { clearInterval(_notifFlashTm); if (el) el.classList.remove('dash-highlight'); return; }
+    if (!el || el === last) return;
+    if (dt < 1000) el.scrollIntoView({ block: 'center' });
+    el.classList.add('dash-highlight'); last = el;
+  };
+  tick(); _notifFlashTm = setInterval(tick, 120);
+}
+function notifOpen(it) {
+  ['board-panel-ov'].forEach(function(id){ var b = document.getElementById(id); if (b && getComputedStyle(b).display !== 'none') closeBoardPanel(); });
+  ['tablet-panel-ov', 'help-ov'].forEach(function(id){ var b = document.getElementById(id); if (b) b.remove(); });
+  var k = it.type || it.kind || '';
+  usageAct('notif_' + k);
+  if (k === 'task' || k === 'taskc' || k === 'taskdone' || k === 'taskdue') return notifGoTask(it.taskId, k === 'taskc');
+  if (k === 'mention' || k === 'memo') return notifGoMemo(it);
+  if (k === 'board' || k === 'reply') return notifGoBoard(it.postId);
+  if (k === 'supreq') return notifGoSupReq(it.reqId);
+  if (k === 'shiftreq' || k === 'approval' || k === 'deadline') return notifGoShiftReq(it.ym, k === 'approval');
+  if (k === 'duty' || k === 'shift') return notifGoMy(it.ds || it.ym);
+  if (k === 'oc') return notifGoDay(it.ds, false, '.oc-card');
+  if (k === 'treatment') return notifGoDay(it.ds, true, '.hdash');
+  if (k === 'release') return swTab('chglog');
+  if (k === 'feedback') return devOn() ? fbOpenInbox() : swTab('feedback');
+  swTab('home');
+}
+function notifGoTask(id, cmt) {
+  swTab('task');
+  if (!id) return;
+  notifWait(function(){ return _tasksLoaded || !FB_ON || !fbDB; }, function(){
+    var t = _tasksData[id];
+    if (!t) { notifNone(); return; }
+    /* 絞り込みで隠れないよう、全体の一覧で開く（自分のページに出ている仕事なら自分のページのまま） */
+    if (!_taskView || taskAssignees(t).indexOf(_taskView) === -1) { _taskView = null; _taskFilter = 'all'; _taskWho = 'all'; }
+    if (t.status === 'done') { _taskDoneOpen[_taskView ? 'person' : 'all'] = true; _taskDoneItemOpen['t:' + id] = true; }
+    if (cmt) { _taskCmtOpen[id] = true; taskMarkSeen(id); }
+    renderTasks();
+    notifFlash(function(){ return [].filter.call(document.querySelectorAll('#task-body [data-task]'), function(e){ return e.dataset.task === id; })[0]; });
+  });
+}
+/* 申し送りは繰り越し・移動で別の日に移っていることがあるので、印（mkey）で全部の日から探す */
+function notifFindMemo(it) {
+  var dss = [it.ds].concat(Object.keys(D.pages || {}).sort().reverse()), rts = /^r\d+$/.test(it.ref || '') ? +it.ref.slice(1) : 0;
+  for (var i = 0; i < dss.length; i++) {
+    var pg = dss[i] && D.pages[dss[i]]; if (!pg) continue;
+    for (var j = 0; j < 2; j++) {
+      var mk = j ? 'hdMemos' : 'memos', list = normArr(pg[mk]);
+      for (var n = 0; n < list.length; n++) {
+        var m = list[n]; if (!m) continue;
+        if (it.mkey ? memoKeyOf(m) === it.mkey : rts && memoReplies(m).some(function(r){ return r.ts === rts; })) return { ds: dss[i], hd: !!j, key: memoKeyOf(m) };
+      }
+    }
   }
+  return null;
+}
+function notifGoMemo(it) {
+  if (!it.mkey && !it.ref) { homeOpenToday(); return; }
+  notifWait(function(){ return !!notifFindMemo(it); }, function(){
+    var f = notifFindMemo(it);
+    notifGoDay(f.ds, f.hd, '#memo-post-' + f.key);
+  });
+}
+/* その日の連絡表を、必要なら CE／HD を切り替えて開き、欄まで動かす */
+function notifGoDay(ds, hd, sel) {
+  if (!ds) { homeOpenToday(); return; }
+  if (!D.pages[ds]) { notifNone(); return; }
+  if ((_viewMode === 'hd') !== !!hd) { setViewMode(hd ? 'hd' : 'ce'); toast((hd ? 'HD' : 'CE') + 'の画面に切り替えました', 'ok', 3000); }
+  swTab('cal'); openPage(ds);
+  setTimeout(function(){
+    if (curDs !== ds) return;
+    /* 同じ日を開いていて、届いたばかりの投稿がまだ描かれていないとき */
+    if (sel.indexOf('#memo-post-') === 0 && !document.getElementById(sel.slice(1))) renderMemos(ds, D.pages[ds], !can('memo'));
+    if (document.querySelector('#main ' + sel)) dashJump(sel); else notifNone();
+  }, 100);
+}
+function notifGoBoard(id) {
+  openBoardPanel();
+  if (!id) return;
+  notifWait(function(){ return !!(_boardData && _boardData[id]); }, function(){
+    if (_boardFilter !== 'all') _boardFilter = 'all';
+    _boardShowN = Object.keys(_boardData).length; /* 古い投稿でも一覧に出るように */
+    renderBoard();
+    notifFlash(function(){ return document.getElementById('bpost-' + id); });
+  });
+}
+function notifGoSupReq(id) {
+  if (id && D.supReq && D.supReq[id]) {
+    var q = document.getElementById('sr-search'); if (q) q.value = '';
+    _srQ = ''; _srCat = 'all'; _srFilter = 'all'; _srShowN = Object.keys(D.supReq).length;
+  }
+  swTab('supreq');
+  if (id) notifFlash(function(){ return [].filter.call(document.querySelectorAll('#sr-body [data-req]'), function(e){ return e.dataset.req === id; })[0]; });
+}
+function notifGoShiftReq(ym, admin) {
+  var m = /^(\d{4})-(\d\d)$/.exec(ym || '');
+  if (m) { _srqY = +m[1]; _srqM = +m[2] - 1; }
+  swTab('shiftreq');
+  var find = function(){ var r = document.getElementById('srq-reqs'); return r && r.offsetParent ? r : null; };
+  if (admin && find()) notifFlash(find);
+}
+function notifGoMy(d) {
+  var m = /^(\d{4})-(\d\d)/.exec(d || '');
+  if (m) { asY = +m[1]; asM = +m[2] - 1; }
+  _mySchedName = null; _mySchedPick = false; /* 前に見ていたほかの人ではなく、自分の分を出す */
+  homeOpen('my');
 }
 function renderEmailjsCfg() {
   var sec = document.getElementById('emailjs-cfg-section');
@@ -31646,7 +31835,7 @@ function pushInbox(){
   document.body.appendChild(ov);
   var labels={},list=ov.querySelector('[data-list]'),uid=currentUser.uid;
   pushOptions().forEach(function(g){g.slice(1).forEach(function(x){labels[x[0]]=x[1];});});
-  ov.querySelector('button').onclick=function(){ov.remove();};
+  ov.querySelector('.btn').onclick=function(){ov.remove();};
   if(!pushLive()){list.textContent='新しい通知はありません。';return;}
   fbDB.ref('pushInbox/'+uid).once('value').then(function(s){
     if(!currentUser||currentUser.uid!==uid)return ov.remove();
@@ -31654,10 +31843,34 @@ function pushInbox(){
     list.innerHTML=Object.keys(data).sort(function(a,b){return data[b].ts-data[a].ts;}).map(function(k){
       var e=data[k];if(!labels[e.kind]||e.read)return '';
       patch[k+'/read']=true;
-      return '<p>'+escH(e.kind==='treatment'?pushTreatLabel(e.tx):labels[e.kind])+' <small>'+escH(fmtTS(e.ts))+'</small></p>';
+      return '<button type="button" class="nt-row" data-k="'+escH(k)+'"><span class="nt-tx"><b>'+escH(e.kind==='treatment'?pushTreatLabel(e.tx):labels[e.kind])+'</b><small>'+escH(fmtTS(e.ts))+'</small></span>'+ico('chevron-right',16)+'</button>';
     }).join('')||'新しい通知はありません。';
-    ov.querySelector('button').onclick=function(){ov.remove();if(Object.keys(patch).length)s.ref.update(patch).catch(function(){toast('既読を保存できませんでした','warn');});};
+    var failed=function(){toast('既読を保存できませんでした','warn');};
+    /* 1件を押したら、その1件だけ既読にして開く（残りは未読のまま） */
+    list.querySelectorAll('.nt-row').forEach(function(b){b.onclick=function(){
+      var k=b.dataset.k,e=data[k];
+      if(!notifCanOpen())return;
+      ov.remove();s.ref.child(k+'/read').set(true).catch(failed);
+      pushOpenItem(e);
+    };});
+    ov.querySelector('.btn').onclick=function(){ov.remove();if(Object.keys(patch).length)s.ref.update(patch).catch(failed);};
   }).catch(function(){list.textContent='履歴を取得できませんでした。';});
+}
+/* 通知履歴の1件を開く。ref は種類ごとに意味が違うので、画面内のお知らせと同じ形に直して notifOpen へ渡す。
+   note があれば元のお知らせ（/notifications/{自分}/{note}）から行き先を読み、そちらも既読にする */
+function pushOpenItem(e){
+  var it={type:e.kind,ref:e.ref},k=e.kind;
+  if(k==='board'||k==='reply')it.postId=e.ref;
+  else if(k.indexOf('task')===0)it.taskId=e.ref;
+  else if(k==='duty')it.ds=e.ref;
+  else if(k==='shift'||k==='deadline')it.ym=e.ref;
+  else if(k==='treatment')it.ds=e.tx&&e.tx.d;
+  if(!e.note||!/^[a-zA-Z0-9_-]{1,128}$/.test(e.note)){notifOpen(it);return;}
+  fbDB.ref('/notifications/'+currentUser.uid+'/'+e.note).once('value').then(function(s){
+    var n=s.val();
+    if(n){['ds','mkey','hd','ym','reqId','taskId'].forEach(function(f){if(n[f]!==undefined)it[f]=n[f];});if(!n.read){_notifShown[e.note]=true;notifMarkRead([e.note]);}}
+    notifOpen(it);
+  }).catch(function(){notifOpen(it);});
 }
 /* 通知は種類と参照キーだけ（特殊治療は日付と治療名も）。Firebaseの保存完了後に作る。 */
 function pushEvent(kind,to,ref,note,more){
@@ -32728,7 +32941,7 @@ function notifyTaskAssigned(name, t, id) {
     var body = (t.title || '')
       + (t.due ? '（期限: ' + t.due.replace(/-/g,'/') + '）' : '')
       + (by ? ' / 依頼: ' + by : '');
-    sendNotificationToUid(uid, name, '📋 新しいタスクが割り当てられました', body, 'task', id);
+    sendNotificationToUid(uid, name, '📋 新しいタスクが割り当てられました', body, 'task', id, id ? { taskId: id } : null);
   });
 }
 
@@ -33107,7 +33320,7 @@ function taskCardHTML(id, t, today) {
   var over = t.due && st !== 'done' && t.due <= today;
   var dueH = taskDueHTML(t, today);
   var urg = t.urgent && st !== 'done' ? '<span class="task-urgent">' + ico('flame', 14) + ' 急ぎ</span>' : '';
-  var h = '<div class="task-card st-'+st+(over?' due-over':'')+(t.urgent && st !== 'done'?' urgent':'')+'">'
+  var h = '<div class="task-card st-'+st+(over?' due-over':'')+(t.urgent && st !== 'done'?' urgent':'')+'" data-task="'+escH(id)+'">'
     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
     + tag + urg + '<span style="font-weight:700;font-size:13px;flex:1;min-width:120px">'+escH(t.title||'')+'</span>' + dueH;
   if (st === 'done') h += '<button class="btn btn-g btn-sm" style="font-size:10px;padding:2px 8px" onclick="toggleTaskDoneItem(\'t:'+escJs(id)+'\')">▴ たたむ</button>';
@@ -37879,7 +38092,7 @@ function rmSrCat(i) {
 function srCardHTML(r) {
   var st = srState(r), S = SR_ST[st];
   var b = function(lbl, act, cls){ return '<button class="btn ' + (cls || 'btn-g') + ' btn-sm" data-id="' + escH(r.id) + '" onclick="' + act + '(this.dataset.id)">' + lbl + '</button>'; };
-  var h = '<div class="sr-card ' + st + '">';
+  var h = '<div class="sr-card ' + st + '" data-req="' + escH(r.id) + '">';
   var cid = srCatOf(r);
   h += '<div class="sr-top"><span class="sr-st" style="background:' + S.c + '">' + S.l + '</span>'
     + '<span class="brd-cat" style="color:' + boardCatColor(cid).fg + '">' + escH(srCatName(cid)) + '</span><span class="sr-n">' + escH(r.n) + '</span>'
@@ -38031,7 +38244,7 @@ function srDateModal(id, kind) {
     srSave(id, rec);
     writeLog(kind === 'ord' ? '物品の発注' : '物品の受取', cur.n + ' ' + d);
     toast(kind === 'ord' ? '🛒 発注を記録しました' : '📥 受取を記録しました', 'ok');
-    notifyInApp(cur.reqUid, '📦 物品請求', '「' + cur.n + '」を' + (kind === 'ord' ? '発注' : '受け取り') + 'ました（' + me.name + '、' + lendFmt(d) + '）', 'supreq');
+    notifyInApp(cur.reqUid, '📦 物品請求', '「' + cur.n + '」を' + (kind === 'ord' ? '発注' : '受け取り') + 'ました（' + me.name + '、' + lendFmt(d) + '）', 'supreq', { reqId: id });
   };
 }
 function srOrder(id) { srDateModal(id, 'ord'); }
