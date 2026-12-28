@@ -6899,8 +6899,8 @@ var APP_VERSION = 'Ver.2026/12/28-234';
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
   { ver:'Ver.2026/12/28-234', date:'2026-12-28', title:'終了時間の入れ忘れを知らせるように', items:[
-    {t:'new', img:'img/whatsnew/end-miss.jpg', alt:'終了時間を入れる画面', cap:'①時刻を入れて「記録」。②対応が無かった日は「対応なし」', d:'オペ・カテ・6MW・オンコール・緊急透析で終了時間が入っていないと、連絡表の上に「終了時間が入っていません」と出ます。「入れる」を押すと、前の日の分もまとめて入れられます'},
-    {t:'new', d:'症例が17時を過ぎた日にオンコールの記録が無いときも、翌日からお知らせします。対応が無かった日は「対応なし」で消せます'},
+    {t:'new', img:'img/whatsnew/end-miss.jpg', alt:'終了時間を入れる画面', cap:'①時刻を入れて「記録」。②対応が無かった日は「対応なし」', d:'オペ・カテ・6MW・オンコール・緊急透析の終了時間を入れ忘れたまま日が変わると、連絡表の上でお知らせします。「入れる」を押すと、まとめて入れられます'},
+    {t:'new', d:'症例が16:45を過ぎた日にオンコールの記録が無いときも、同じ所でお知らせします。対応が無かった日は「対応なし」で消せます'},
     {t:'imp', admin:true, d:'設定で消している機能（休憩ボタン・PHS番号など）の説明は、使い方・「？」・変更履歴・ナレッジの答えに出さないようにしました'}
   ]},
   { ver:'Ver.2026/12/28-233', date:'2026-12-28', title:'資料（ドライブ）の画面の準備', items:[
@@ -9656,7 +9656,7 @@ var GD_CARDS = [
     '症例の行を押して、術式・入室時間・使用物品を選び「決定」',
     '担当者を入れます',
     '終わったら「終了」。時刻が自動で入ります。中止になったら ⛔',
-    '入れ忘れると、連絡表の上に「終了時間が入っていません」と出ます。「入れる」からまとめて入れられます' ] },
+    '終了を入れ忘れたまま日が変わると、連絡表の上でお知らせします。「入れる」からまとめて入れられます' ] },
   { id:'opspick', c:'rd', i:'blade', t:'術式・使用物品を選ぶ', s:'科を開いて、1つ選ぶ', steps:[
     '科の名前を押して開き、当てはまるものを1つ選びます。無ければ「一覧に無い術式を入力」へ',
     '入室時間を入れます。まだ決まっていなければ「AMOC」「PMOC」',
@@ -9674,7 +9674,7 @@ var GD_CARDS = [
     '担当者を選びます',
     '呼ばれて出たら「🚑 OC出動対応」、手術の残りなら「🕔 残り当番」',
     '開始と退勤の時刻を入れると対応済み。翌日の出勤ルールも出ます',
-    '症例が17時を過ぎた日に記録が無いと、翌日から連絡表の上でお知らせします。呼ばれていなければ「対応なし」' ] },
+    '症例が16:45を過ぎた日に記録が無いと、次の日に連絡表の上でお知らせします。対応していなければ「対応なし」' ] },
   { id:'tablet', c:'gr', i:'device-tablet', t:'タブレット貸出', s:'貸出は今日の分だけ', steps:[
     'トップの「タブレット貸出」から記録します（連絡表の 📱 からも）',
     '貸出は今日の連絡表だけ。返却は日をまたいでも記録できます',
@@ -27021,23 +27021,21 @@ function priorMemoAlertJump(ds,key){
   },100);
 }
 /* ===== 終了時間の入れ忘れ（2026-12-28 本人） =====
+   決まりは1つ：今日の分は画面下のバー（closeItems）、前の日までの分はこの帯。種類や時刻で分けない。
    連絡表の上の帯 #end-miss → 小窓でまとめて入れる。どの日を開いていても出る。直す権限の無い人には出さない。
-   対象（endMissList）：
-     CE＝オペ・カテ・6MW（入力があるのに終了していない）／OC（対応を始めた記録があるのに退勤が無い）／
-         OCの記録そのものが無い（その日の症例が END_LATE 以降まで続いたのに、対応も時刻も空。「対応なし」を押せば消える＝ocData.noResp）
-     HD＝緊急透析（終了が無い）
-   前日までの END_DAYS 日分。今日の分は症例・6MWだけを END_ASK から出す（日勤の終わる前。OC・緊急は夜まで続くので翌日から）。
-   それより古い分は出さない（6・7月に終了ボタンが無かった頃の記録が残っているため）。 */
-var END_DAYS = 14, END_ASK = '16:30', END_LATE = 17 * 60;
+     CE＝オペ・カテ・6MW・OC　HD＝緊急透析
+     OCは、残り当番の始まる時刻（OC_LEFTOVER_START）を過ぎて症例が終わったのに何も記録が無い日も入れる（'ocnone'。「対応なし」＝ocData.noResp で消える）
+   さかのぼるのは END_DAYS 日（それより前は、終了ボタンが無かった頃の記録が残っているため）。 */
+var END_DAYS = 14;
 function endMissList(now) {
   now = now || new Date();
-  var today = toDS(now), nowMin = now.getHours() * 60 + now.getMinutes(), hd = _viewMode === 'hd', out = [];
+  var hd = _viewMode === 'hd', out = [];
   var ops = can('ops'), duty = can('duty');
-  for (var n = END_DAYS; n >= 0; n--) {
+  for (var n = END_DAYS; n > 0; n--) {
     var ds = toDS(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n)), pg = D.pages[ds];
-    if (!pg || (!n && nowMin < tabletHMToMin(END_ASK))) continue;
+    if (!pg) continue;
     if (hd) {
-      if (n && ops) hdEmArr(pg).forEach(function(it, i){
+      if (ops) hdEmArr(pg).forEach(function(it, i){
         if (hdEmFilled(it) && !it.end) out.push({ ds: ds, k: 'em', key: it.id || 'i' + i, t: '緊急透析' + (it.place ? '（' + hdEmPlaceLabel(it.place) + '）' : ''), s: (it.start ? it.start + '〜　' : '') + it.staff.join('・') });
       });
       continue;
@@ -27053,13 +27051,13 @@ function endMissList(now) {
         if (mwItemFilled(it) && !(it.done && it.endTime)) out.push({ ds: ds, k: 'mw', key: it._rid || 'i' + i, t: '6MW', s: (it.time ? it.time + '〜　' : '') + opsItemStaff(it).join('・') });
       });
     }
-    if (n && duty) {
+    if (duty) {
       var od = pg.ocData || {};
       if ((od.done || od.startTime) && !od.endTime) out.push({ ds: ds, k: 'oc', key: '', t: 'オンコール' + (od.kind ? '（' + ocKindLabel(ocKind(od)) + '）' : ''), s: (od.startTime ? od.startTime + '〜　' : '') + (od.staff || ''), od: od });
       else if (!od.done && !od.startTime && !od.endTime && !od.noResp) {
         var last = -1;
         ['ope', 'cath'].forEach(function(k){ opsItemsOf(pg, k).forEach(function(it){ if (!it.cancelled && it.endTime != null && +it.endTime > last) last = +it.endTime; }); });
-        if (last >= END_LATE) out.push({ ds: ds, k: 'ocnone', key: '', t: 'オンコールの記録なし', s: '症例は ' + schedMinToHM(last) + ' まで　' + (od.staff || ''), od: od });
+        if (last > tabletHMToMin(OC_LEFTOVER_START)) out.push({ ds: ds, k: 'ocnone', key: '', t: 'オンコールの記録なし', s: '症例は ' + schedMinToHM(last) + ' まで　' + (od.staff || ''), od: od });
       }
     }
   }
@@ -27067,8 +27065,7 @@ function endMissList(now) {
 }
 function endMissBarHTML() {
   var a = endMissList(); if (!a.length) return '';
-  var td = toDS(new Date()), t = a.filter(function(x){ return x.ds === td; }).length;
-  return '<div class="em-bar">' + ico('stopwatch', 15) + '<span>終了時間が入っていません <b>' + a.length + '件</b>' + (t && t < a.length ? '（今日 ' + t + '件）' : t ? '（今日）' : '') + '</span>'
+  return '<div class="em-bar">' + ico('stopwatch', 15) + '<span>前の日までの終了時間が入っていません <b>' + a.length + '件</b></span>'
     + '<button type="button" class="btn btn-sm" onclick="openEndMiss()">入れる</button></div>';
 }
 function refreshEndMiss() {
@@ -27076,21 +27073,11 @@ function refreshEndMiss() {
   var h = endMissBarHTML(); if (el._h === h) return;
   el._h = h; el.innerHTML = h;
 }
-/* 日勤の終わる前に1回だけ、自分の担当している分を知らせる */
-function endMissRemind(ds, hhmm) {
-  if (hhmm !== END_ASK || _viewMode === 'hd' || !D.pages[ds] || _notifFired[ds + ':endmiss']) return;
-  var n = 0;
-  closeItems(ds).forEach(function(c){ if (/^(ope|cath|mwend)$/.test(c.key) && !c.skip) n += c.items.filter(function(x){ return x.mine; }).length; });
-  if (!n) return;
-  _notifFired[ds + ':endmiss'] = true;
-  showNotifToast('⏱ 終了がまだの記録 ' + n + '件', 'タップして時間を入れる（まだ続いているものはそのままで大丈夫です）');
-  document.getElementById('notif-toast').onclick = function(){ this.remove(); openEndMiss(); };
-}
 function closeEndMiss() { var ov = document.getElementById('end-ov'); if (ov) { document.removeEventListener('keydown', ov._key); ov.remove(); } }
 function openEndMiss() {
   closeEndMiss();
   var ov = document.createElement('div'); ov.id = 'end-ov'; ov.className = 'ov';
-  ov.innerHTML = '<div class="md" role="dialog" aria-modal="true" aria-label="終了時間を入れる" style="max-width:560px"><h3>' + ico('stopwatch', 16) + ' 終了時間を入れる</h3><p>まだ続いているものは、そのままで構いません。</p><div id="end-list"></div>'
+  ov.innerHTML = '<div class="md" role="dialog" aria-modal="true" aria-label="終了時間を入れる" style="max-width:560px"><h3>' + ico('stopwatch', 16) + ' 終了時間を入れる</h3><p>前の日までの、入れ忘れの分です。</p><div id="end-list"></div>'
     + '<div style="margin-top:12px;text-align:right"><button type="button" class="btn btn-g" onclick="closeEndMiss()">閉じる</button></div></div>';
   ov.onclick = function(e){
     if (e.target === ov) { closeEndMiss(); return; }
@@ -31223,7 +31210,7 @@ function checkTimeNotifs() {
     memoCarryOnDayChange();
     if (document.getElementById('tablet-panel-ov')) renderTabletPanelBody(_tabletPanelDs || curDs);
   }
-  refreshEndMiss(); endMissRemind(ds, hhmm);
+  refreshEndMiss();
   refreshPriorMemoAlert(); /* 日付をまたいだ未完了をページ全体の再描画なしで反映 */
   taskDailyCheck(); /* 開いたまま日付が変わったら期限の知らせ（同じ日は2回目以降なにもしない） */
   /* 毎日業務 */

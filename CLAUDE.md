@@ -1096,11 +1096,11 @@ Weekday-master items (`D.wd[曜日][i]`) are either a plain string (legacy) or a
 
 ### 終了時間の入れ忘れ（`endMissList` / `openEndMiss`、2026-12-28）
 
-連絡表の上の帯 `#end-miss`（`refreshEndMiss`。どの日を開いていても、`updateCloseBar`・毎分・`/data` 受信で見直す）→ 小窓 `openEndMiss()` でまとめて入れる。直す権限（症例・6MW・緊急は `ops`、OCは `duty`）の無い人には出さない。
-- **対象は `endMissList(now)` が唯一の入口**。CE＝オペ・カテ・6MWの終了なし／OCの開始か対応済みがあるのに退勤なし（`oc`）／症例が `END_LATE`（17時）以降まで続いたのにOCの記録が空（`ocnone`）、HD＝緊急透析の終了なし。前日まで `END_DAYS`（14日）分。今日は症例・6MWだけを `END_ASK`（16:30）から（OC・緊急は夜まで続くので翌日から）。古い分を出さないのは、終了ボタンが無かった6・7月の記録が残っているため。
+**決まりは1つ：今日の分は画面下のバー（`closeItems` の `ope`・`cath`・`mwend`）、前の日までの分は連絡表の上の帯。** 種類や時刻ごとに出し始めを変えない（一度 16:30・17時・翌日と分けて、ごちゃつくと言われて戻した）。
+帯 `#end-miss`（`refreshEndMiss`。どの日を開いていても、`updateCloseBar`・毎分・`/data` 受信で見直す）→ 小窓 `openEndMiss()` でまとめて入れる。直す権限（症例・6MW・緊急は `ops`、OCは `duty`）の無い人には出さない。
+- **対象は `endMissList(now)` が唯一の入口**。CE＝オペ・カテ・6MWの終了なし／OCの開始か対応済みがあるのに退勤なし（`oc`）／症例が `OC_LEFTOVER_START`（16:45、残り当番の始まり）を過ぎて終わったのにOCの記録が空（`ocnone`）、HD＝緊急透析の終了なし。さかのぼるのは `END_DAYS`（14日）。それより前は、終了ボタンが無かった6・7月の記録が残っているため出さない。
 - `ocnone` は「対応なし」で `ocData.noResp = {by, ts}` を付けると出なくなる。
 - 書き込みは `endMissAct` だけ：直前に `endMissList()` を引き直し、まだ空いている1件にだけ入れる。**症例の担当者には自分を足さない**（後から別の人が入れることがあるため。`opsToggleDone` とは違う）。OCは `ocSetDone` を通す（知らせ・翌日の出勤ルールは今までどおり）。
-- `endMissRemind`：16:30 に1回だけ、自分の担当分があれば画面内で知らせる。消し込みバーには `mwend`（6MWの終了）を足した。
 - 試験は `node .github/scripts/end-miss-test.mjs`（CI でも実行）。
 
 ### 消し込みバー（`.cbar` / `closeItems(ds)` / `updateCloseBar(ds)`）

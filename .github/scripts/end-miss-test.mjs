@@ -31,7 +31,7 @@ const ctx = { D: { pages: {}, opsCfg: [] }, _viewMode: 'ce', perms: { ops: true,
 ctx.can = k => ctx.perms[k];
 vm.createContext(ctx);
 vm.runInContext(['END_DAYS', 'normArr', 'pad', 'toDS', 'parseItemTime', 'opsItemStaff', 'opsItemSup', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemFilled', 'opsItemsOf', 'opsItemTimeLabel',
-  'supRowSig', 'mwItems', 'mwChk', 'mwItemFilled', 'mwCount', 'HD_EM_PLACES', 'hdEmPlaceLabel', 'hdEmNorm', 'hdEmArr', 'hdEmFilled', 'OC_KIND_DISPATCH', 'ocKind', 'ocKindLabel',
+  'supRowSig', 'mwItems', 'mwChk', 'mwItemFilled', 'mwCount', 'HD_EM_PLACES', 'hdEmPlaceLabel', 'hdEmNorm', 'hdEmArr', 'hdEmFilled', 'OC_KIND_DISPATCH', 'OC_LEFTOVER_START', 'ocKind', 'ocKindLabel',
   'tabletHMToMin', 'schedMinToHM', 'endMissList', 'GD_ON', 'gdOn', 'gdSteps', 'featOn', 'shiftReqVisibility'].map(grab).join('\n') + "\nfunction opsItemTitle(it){ return opsItemName(it); }", ctx);
 const at = (h, m) => new Date(2026, 11, 28, h, m), P = ctx.D.pages, L = (h = 9, m = 0) => ctx.endMissList(at(h, m)).map(x => x.ds.slice(8) + x.k);
 const op = o => ({ dept: '外科', name: '架空の術式', sel: '架空の術式', ...o }), page = (ops, oc) => ({ ops_cards: ['ope', 'cath', 'mw'], ops, ocData: oc || {} });
@@ -44,11 +44,11 @@ delete P['2026-12-25'];
 P['2026-12-14'] = page({ ope_items: [op()] }); P['2026-12-13'] = page({ ope_items: [op()] }); eq(L(), ['14ope'], '14日より前は出さない');
 delete P['2026-12-14']; delete P['2026-12-13'];
 P['2026-12-28'] = page({ ope_items: [op()], mw_items: [{ time: '9:00' }] }, { startTime: '16:45' });
-eq(L(16, 29), [], '今日は16:30より前は出さない'); eq(L(16, 30), ['28ope', '28mw'], '16:30から症例と6MW（OCは翌日から）');
-P['2026-12-28'] = page({ ope_items: [op({ done: true, endTime: 1200 })] }); eq(L(23, 0), [], '今日のOCの記録なしは翌日から');
+eq(L(23, 59), [], '今日の分は何時でも出さない（画面下のバーで見る）');
+P['2026-12-28'] = page({ ope_items: [op({ done: true, endTime: 1200 })] }); eq(L(23, 0), [], '今日のOCも出さない');
 delete P['2026-12-28'];
 const oc = (end, o) => { P['2026-12-26'] = page({ ope_items: [op({ done: true, endTime: end })] }, o); return L(); };
-eq(oc(1019), [], '16:59までならOCを聞かない'); eq(oc(1020), ['26ocnone'], '17:00から聞く');
+eq(oc(1005), [], '16:45までに終わればOCを聞かない'); eq(oc(1006), ['26ocnone'], '過ぎたら聞く');
 eq(oc(1100, { noResp: { ts: 1 } }), [], '対応なしなら聞かない'); eq(oc(1100, { startTime: '16:45' }), ['26oc'], '開始だけ');
 eq(oc(600, { done: true, kind: 'dispatch' }), ['26oc'], '対応済みだけ'); eq(oc(1100, { done: true, startTime: '16:45', endTime: '18:00' }), [], '全部入っていれば出さない');
 P['2026-12-26'] = { hdCount: { em: [{ id: 'x', start: '22:30' }, { id: 'y' }, { id: 'z', start: '1:00', end: '2:00' }] }, ops: { ope_items: [op()] }, ops_cards: ['ope'] };
