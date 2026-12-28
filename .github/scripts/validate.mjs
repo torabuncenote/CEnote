@@ -59,7 +59,7 @@ if (existsSync('kb.js')) {
   }
 }
 /* ===== 2b2. docs.js（管理資料とルールの控え）・changelog.js（古い変更履歴）。どちらも開いたときだけ読み込む ===== */
-for (const f of ['docs.js', 'changelog.js']) {
+for (const f of ['docs.js', 'changelog.js', 'drive.js']) {
   if (!existsSync(f)) { fail(f + ' が見つかりません（index.html から読み込んでいます）'); continue; }
   try {
     new Function(readFileSync(f, 'utf8'));
@@ -232,7 +232,7 @@ if (existsSync(htmlPath)) {
     for (const m of MD.matchAll(/`([a-zA-Z_][a-zA-Z0-9_]*)\(\)`/g)) names.add(m[1]);
     for (const row of MD.matchAll(/^\|\s*`([^`]+)`/gm))
       for (const f of row[1].matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) names.add(f[1]);
-    const HK = H + ['kb.js', 'docs.js'].map(f => existsSync(f) ? '\n' + readFileSync(f, 'utf8') : '').join(''); /* ナレッジの関数は kb.js、管理資料は docs.js にある */
+    const HK = H + ['kb.js', 'docs.js', 'drive.js'].map(f => existsSync(f) ? '\n' + readFileSync(f, 'utf8') : '').join(''); /* ナレッジの関数は kb.js、管理資料は docs.js にある */
     const ghosts = [...names].filter(n =>
       !IGNORE.has(n) && !new RegExp('\\bfunction ' + n + '\\s*\\(').test(HK));
     if (ghosts.length) fail(`CLAUDE.md が存在しない関数を参照: ${ghosts.join(', ')}`);
@@ -246,7 +246,7 @@ if (existsSync(htmlPath)) {
   {
     const seen = new Map(), dups = new Set();
     /* kb.js・docs.js も同じ画面（グローバル）で動くので、index.html と名前がぶつかっても上書きになる */
-    for (const src of [H, ...['kb.js', 'docs.js'].map(f => existsSync(f) ? readFileSync(f, 'utf8') : '')]) for (const m of src.matchAll(/^function ([A-Za-z0-9_$]+)\s*\(/gm)) {
+    for (const src of [H, ...['kb.js', 'docs.js', 'drive.js'].map(f => existsSync(f) ? readFileSync(f, 'utf8') : '')]) for (const m of src.matchAll(/^function ([A-Za-z0-9_$]+)\s*\(/gm)) {
       if (seen.has(m[1])) dups.add(m[1]); else seen.set(m[1], true);
     }
     if (dups.size) fail(`同じ名前のトップレベル関数が複数あります（後の定義が前を上書きします）: ${[...dups].join(', ')}`);

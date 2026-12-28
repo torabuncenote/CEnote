@@ -11,6 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 This is a **single-file web app**: all HTML, CSS, and JavaScript lives in `index.html` (about 1.3MB / 21,000+ lines — grep for a function name or CSS class to navigate). There is no build system, no bundler, no package manager, and no test framework.
 
 Additional files:
+- `drive.js` — 資料（ドライブ）の画面。開いたときだけ `driveLoad(cb)` が読み込む（「資料（ドライブ）」節）
 - `docs.js` — 管理資料（仕様書・操作マニュアル・管理者設定・法令・引き継ぎ）と、資料に載せる Firebase ルールの控え（`LATEST_DB_RULES`／`LATEST_STORAGE_RULES`）。開いたときだけ `docsLoad(cb)` が読み込む
 - `changelog.js` — 変更履歴の古い分（`APP_CHANGELOG_OLD`）。下の Changelog System 節
 - `manifest.json` / `sw.js` — PWA support (offline caching, cache name `cenote-v5`)
@@ -1494,6 +1495,17 @@ D.makers = {
 - **横断検索はナレッジにまとめた（2026-12-06）**：🔍ボタンと Ctrl/Cmd+K は `openSearch()` → ナレッジ。以前の横断検索のモーダルは外し、`_doSearch(q)` は「連絡表の記録」を探して `[{ds, snippets}]` を返すだけにした（空白で区切った言葉が同じ日に全部出てくる日、新しい順に100日まで。担当は枠名、症例はオペ／カテ・担当者でも当たる）。ナレッジは `kbRecHTML` でその結果を並べ、決まり・知識の記録が弱いときは先に出す。押すと `kbOpenDay(ds)`。
 - **評価**：`tools/kb-eval.json`（20問、正解の投稿キーの末尾）と `node tools/kb-eval.mjs [--nosem|--ai]`（本番を読むだけ。本文・名前は出さない）。2026-12-06：上位5件に正解 18/18、言い回しを変えた6問は 4/6（`KB_SEM_W`・`KB_REC_W`・`KB_RRF_K` はこの結果で決めた。変えたら測り直す）。記録の無い2問のうち「停電の透析室」は `kbWeak` では見分けられない（意味の近さの数値が正解のある問いと重なる）ので、「記録なし」の判断は AI の答えに任せる。単体試験は `node .github/scripts/kb-test.mjs`（CI でも実行）。
 - **本番で使うには `database.rules.json` の `kb` の反映が必要**（未反映だと意味の数値は端末にだけ残り毎回作り直し、写真の文字は保存できない）。
+
+### 資料（ドライブ）（`drive.js`・`worker/src/drive.js`、2026-12-28）
+
+Googleドライブの**専用フォルダ1つ**を、中継役を通して読むだけの画面（`pane-drive`、すべての機能の「資料（ドライブ）」、一般職員も可）。本人が行う設定の手順は `worker/DRIVE_SETUP.md`。
+- **`DRIVE_URL`（`index.html`）が空のあいだは、どこにも入口を出さない**（`driveOk()`。プレビューは架空の見本 `drvSample`）。災害モードでも出さない。使い方のカード `GD_DRIVE` も `driveOk()` のときだけ足す。試し用の上書きは `localStorage.ce2_drive_url`（`*.workers.dev`・管理者とデベロッパだけ）。
+- **中継役の入口は3つ**：`POST /drive/list`・`POST /drive/ticket`（ログインの証明＋承認を `index.js` が確かめた後だけ）・`GET /drive/f?t=札`。PDF・動画の表示枠は証明を付けられないので、署名付きの札（ファイル1つ・約10分）で通す。署名の鍵は `DRIVE_SA` から作る。書き込みの入口は作らない。Google へも読み取り専用の範囲だけを求める。
+- **決めたフォルダの外は返さない**：一覧は `DRIVE_FOLDER` から `'親' in parents` で下へたどり（親を指定しない一覧は、入れ子のファイルが漏れることがある）、札は親をさかのぼって（`isInside`）確かめる。外のもの・ごみ箱は「無い」と同じ返事。
+- 中継役の住所で動くと困るもの（HTML・SVGなど）は `INLINE` に無いので必ず保存扱い。種類→見せ方は `kindOf(mime, name)` が唯一の判定で、アプリ側は `DRV_KIND` で名前とアイコンを付ける。
+- 中身はためずにそのまま流す（無料枠は1回10ミリ秒の計算まで。一覧1400件で約4ミリ秒）。Googleドキュメント・スライドはPDF、スプレッドシートはExcelに変換（10MBまで）。
+- アプリ側：表は SheetJS で読み自前の `<table>`（`drvTableHTML`、`escH`）、Word は mammoth（SRI付き、`jsLoad` の第3引数）→ **プログラムの動かない枠（`sandbox`）の中にだけ**出す。スマホのPDFは別の画面で開く。動画は札が切れたら取り直して同じ所から続ける。一覧も中身も端末に保存しない。ログアウトは `drvReset()`。
+- 試験は `node .github/scripts/drive-test.mjs`（偽の Google。CI でも実行）。
 
 ### お知らせから、その場所を開く（`notifOpen(it)`、2026-12-28）
 
