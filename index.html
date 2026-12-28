@@ -5954,7 +5954,7 @@ function clearSensitiveLocalCache() {
   try {
     /* 端末内の自動バックアップ（AUTO_BK_KEY）は消さない——Firebase が使えなくなったときの最後の控え。
        作業中のデータ（ce2）だけを消す（2026-10-18 本人判断） */
-    ['ce2', 'ce2_srqtpl'].forEach(function(k){ localStorage.removeItem(k); });
+    ['ce2', 'ce2_srqtpl', 'ce2_drive_url', 'ce2_kb_ai_url'].forEach(function(k){ localStorage.removeItem(k); });
     Object.keys(localStorage).forEach(function(k){
       if (k.indexOf('ce2_roboimg_') === 0) localStorage.removeItem(k); /* 掲示板の既読時刻（ce2_boardread_*）は消さない——消すとログインのたびに全部未読に戻る */
     });
@@ -36863,11 +36863,13 @@ function homeOpen(id) {
 /* ===== 資料（ドライブ）の入口。画面の中身は drive.js、中継役は worker/src/drive.js =====
    DRIVE_URL＝中継役の住所。空のあいだは、どこにも入口を出さない（プレビューでは見本を出す） */
 var DRIVE_URL = '';
+/* 自分たちの Cloudflare アカウント（cenote-kb-lbgo7）の中継役だけ。workers.dev は誰でも作れるので、ここを広げるとログインの証明が他人へ届く。kb.js の kbAiUrl も使う */
+var WORKER_OWN_RE = /^https:\/\/[a-z0-9-]+\.cenote-kb-lbgo7\.workers\.dev\/?$/;
 function driveUrl() {
-  /* 試し用の上書き（端末ごと）。ログインの証明を送る先になるので、Cloudflare Workers の住所だけ・管理者とデベロッパだけ。手元の試験は localhost どうしだけ */
+  /* 試し用の上書き（端末ごと）。ログインの証明を送る先になるので、自分たちの中継役（WORKER_OWN_RE）だけ・管理者とデベロッパだけ。手元の試験は localhost どうしだけ */
   try {
     var o = localStorage.getItem('ce2_drive_url') || '';
-    if (/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.workers\.dev\/?$/.test(o) && adminLike()) return o.replace(/\/+$/, '');
+    if (WORKER_OWN_RE.test(o) && adminLike()) return o.replace(/\/+$/, '');
     if (/^http:\/\/127\.0\.0\.1:\d+$/.test(o) && LOCAL_HOST_RE.test(location.hostname) && mstPreview()) return o;
   } catch (e) {}
   return DRIVE_URL;

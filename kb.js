@@ -882,10 +882,10 @@ function kbNetDown() { return (typeof _offlineMode !== 'undefined' && _offlineMo
 function kbTimeout(p, ms, val) { return Promise.race([p, new Promise(function(res) { setTimeout(function() { res(val); }, ms); })]); }
 function kbIsLocal() { return (typeof roboIsLocal === 'function') ? roboIsLocal() : true; }
 function kbAiUrl() {
-  /* 試し用の上書き（端末ごと）。ログインの証明を送る先になるので、Cloudflare Workers の住所だけ・管理者とデベロッパだけ受け付ける */
+  /* 試し用の上書き（端末ごと）。ログインの証明を送る先になるので、自分たちの中継役（index.html の WORKER_OWN_RE）だけ・管理者とデベロッパだけ受け付ける。ログアウトで消える */
   try {
     var o = localStorage.getItem('ce2_kb_ai_url');
-    if (o && /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.workers\.dev\/?$/.test(o) && (kbIsLocal() || (typeof adminLike === 'function' && adminLike()))) return o.replace(/\/+$/, '');
+    if (o && WORKER_OWN_RE.test(o) && (kbIsLocal() || (typeof adminLike === 'function' && adminLike()))) return o.replace(/\/+$/, '');
   } catch (e) {}
   return KB_AI_URL;
 }
