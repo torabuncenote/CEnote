@@ -168,6 +168,69 @@ const HOL = { '2027-01-01': '元日', '2027-01-11': '成人の日' };
   ok(r.ok && r.confirm, '管理者は止めずに確認だけ');
 }
 
+/* ---------- 勤務希望のまとめ入力・ほかの人の略字 ---------- */
+{
+  const mk = ({ cfg = {}, reqs = {}, admin = false, late = [], vis = 'all', stf = ['あ 一', 'い 二', 'う 三', 'え 四'] } = {}) => {
+    const c = srqCtx({ cfg, hol: HOL, admin, stf }), sent = [];
+    c.D.shiftReq = JSON.parse(JSON.stringify(reqs));
+    Object.assign(c, { toDS: toDSf, sent, logs: [], toasts: [], confirm: () => true, saveDPaths: p => sent.push(p), writeLog: (a, b) => c.logs.push(b), toast: (m) => c.toasts.push(m), renderShiftReq() {},
+      srqPastDeadline: ym => late.includes(ym), shiftReqVisibility: () => vis, escH: x => String(x), srqCodeColor: () => ({ fg: 'x', bg: 'y' }) });
+    vm.runInContext(['shiftReqOf', 'srqRecObj', 'SRQ_BULK_MAX', 'srqPlanMany', 'shiftReqSaveMany', 'srqPutDay', 'srqDayPaths', 'srqTidyRecs', 'srqUndoMany', 'srqUniq', 'srqDaysLabel', 'srqRangeDates', 'srqOthers', 'srqShort', 'srqCellExtraHTML', 'srqOthersHTML'].map(grab).join('\n'), c);
+    return c;
+  };
+  const R = (c, a, b, w) => c.srqRangeDates(a, b, w).dates, N = 'あ 一';
+  // 育休1年（月またぎ）
+  let c = mk(), t0 = Date.now(), r = c.shiftReqSaveMany(N, R(c, '2027-01-10', '2028-01-09'), '出張', false, 'x');
+  ok(r.plan.ok.length === 365 && c.sent.length === 1 && c.sent[0].length === 365 && c.logs.length === 1, '1年分を1回の送信・1行のログで入れる');
+  ok(c.D.shiftReq['2027-01'][N]['10'] === '出張' && !c.D.shiftReq['2027-01'][N]['9'] && c.D.shiftReq['2028-01'][N]['9'] === '出張' && !c.D.shiftReq['2028-01'][N]['10'], '期間の端が正しい');
+  ok(Date.now() - t0 < 1000, '1年分でも1秒かからない');
+  c.srqUndoMany(N, r.undo); ok(!Object.values(c.D.shiftReq).some(m => Object.keys(m[N]).length), '取り消しで全部戻る');
+  // 期間の誤り
+  ok(c.srqRangeDates('2027-01-02', '2027-01-01').err && c.srqRangeDates('', '2027-01-01').err && c.srqRangeDates('2027-01-01', '2028-02-01').err && c.srqRangeDates('0001-01-01', '9999-01-01').err, '逆順・空・1年超えを断る');
+  ok(R(c, '2027-01-08', '2027-01-12', true).join() === '2027-01-08,2027-01-12', '土日と祝日（成人の日）を除く');
+  // 上限3回で止まり、残りは飛ばす
+  c = mk(); r = c.shiftReqSaveMany(N, R(c, '2027-01-04', '2027-01-08'), '休み', false, 'x');
+  ok(r.plan.ok.length === 3 && r.plan.skip.length === 2 && /上限/.test(r.plan.skip[0].why), '休は上限の3回まで入り、超える日は飛ばす');
+  // 管理者は超えて入れられる（警告は出る）、断れば入らない
+  c = mk({ admin: true }); r = c.shiftReqSaveMany(N, R(c, '2027-01-04', '2027-01-08'), '休み', false, 'x'); ok(r.plan.ok.length === 5 && r.plan.warns.length === 2, '管理者は確認のうえ上限を超えられる');
+  c = mk({ admin: true }); c.confirm = () => false; ok(c.shiftReqSaveMany(N, R(c, '2027-01-04', '2027-01-08'), '休み', false, 'x') === null && !c.sent.length && !c.D.shiftReq['2027-01'], '確認で断れば何も変わらない');
+  // 休める人数の上限
+  c = mk({ cfg: { restCap: { d1: 1, d2: 1 } }, reqs: { '2027-01': { 'い 二': { 4: '休み' } } } }); r = c.srqPlanMany(N, R(c, '2027-01-04', '2027-01-05'), '休み', false);
+  ok(r.ok.join() === '2027-01-05' && /人数/.test(r.skip[0].why), '休める人数に達した日は飛ばす');
+  // 既存の希望・付け足し・上書き
+  const ex = { '2027-01': { [N]: { 5: '日勤希望', 6: 'OC×' } } };
+  c = mk({ reqs: ex }); r = c.srqPlanMany(N, R(c, '2027-01-05', '2027-01-07'), '出張', false);
+  ok(r.ok.join() === '2027-01-06,2027-01-07' && /すでに/.test(r.skip[0].why) && c.srqParts(r.next['2027-01'].recs['6']).sort().join() === 'OC×,出張', '主な希望がある日は飛ばし、OC× だけの日は残して足す');
+  ok(c.srqPlanMany(N, ['2027-01-05'], '出張', true).next['2027-01'].recs['5'] === '出張', '上書きを選べば置き換わる');
+  ok(c.srqParts(c.srqPlanMany(N, ['2027-01-05'], 'OC×', false).next['2027-01'].recs['5']).length === 2, 'OC× は今の希望を残して足す');
+  // 準夜：続けて選んだ日は準夜、最後の翌日だけ自動の休み
+  c = mk(); r = c.shiftReqSaveMany(N, R(c, '2027-01-05', '2027-01-07'), '準夜勤希望', false, 'x'); let m = c.D.shiftReq['2027-01'][N];
+  ok(r.plan.ok.length === 3 && m['5'] === '準夜勤希望' && m['7'] === '準夜勤希望' && m['8'] === '休み' && m.auto['8'] === true && !m.auto['6'], '準夜を続けて入れると、最後の翌日だけ自動の休み');
+  ok(c.sent[0].some(p => p.join('/') === '2027-01/x'.replace('2027-01/x', 'shiftReq/2027-01/' + N + '/auto/8')), '自動の印も送る');
+  r = c.shiftReqSaveMany(N, R(c, '2027-01-01', '2027-01-31'), '', false, 'x'); ok(Object.keys(c.D.shiftReq['2027-01'][N]).length === 0 && r.plan.ok.length === 3, '期間で消すと自動の休みも一緒に外れる');
+  // 取り消し：あとから直した日は残す
+  c = mk(); r = c.shiftReqSaveMany(N, R(c, '2027-01-05', '2027-01-06'), '出張', false, 'x'); c.D.shiftReq['2027-01'][N]['5'] = '日勤希望'; c.srqUndoMany(N, r.undo);
+  ok(c.D.shiftReq['2027-01'][N]['5'] === '日勤希望' && !c.D.shiftReq['2027-01'][N]['6'], 'あとから直した日は取り消しで触らない');
+  // 締切後の月は飛ばす、管理者は入れられる／申請は入れ直したら消え、取り消しで戻る
+  c = mk({ late: ['2027-01'] }); r = c.srqPlanMany(N, R(c, '2027-01-31', '2027-02-01'), '出張', false); ok(r.ok.join() === '2027-02-01' && /締切/.test(r.skip[0].why), '締切後の月は飛ばす');
+  c = mk({ reqs: { '2027-01': { [N]: { req: { 5: { c: '休み' } } } } } }); r = c.shiftReqSaveMany(N, ['2027-01-05'], '出張', false, 'x'); ok(!c.D.shiftReq['2027-01'][N].req, '入れ直した日の申請は消える');
+  c.srqUndoMany(N, r.undo); ok(c.D.shiftReq['2027-01'][N].req['5'].c === '休み', '取り消しで申請も戻る');
+  // パートは上限なし／Firebase が配列で返した月も壊さない
+  c = mk({ cfg: { part: [N] } }); ok(c.srqPlanMany(N, R(c, '2027-01-04', '2027-01-15'), '休み', false).ok.length === 12, 'パートは上限で止めない');
+  c = mk({ reqs: { '2027-01': { [N]: [null, '日勤希望', '日勤希望'] } } }); c.shiftReqSaveMany(N, ['2027-01-03'], '出張', false, 'x'); m = c.D.shiftReq['2027-01'][N]; ok(!Array.isArray(m) && m['1'] === '日勤希望' && m['3'] === '出張', '配列で届いた月も素の形に直して足す');
+  // 管理者だけの種類
+  c = mk(); ok(/管理者だけ/.test(c.srqPlanMany(N, ['2027-01-05'], '計画年休', false).skip[0].why), '管理者だけの種類は本人が入れられない');
+  // 略字と内訳
+  const o = { '2027-01': { 'い 二': { 5: '休み' }, 'う 三': { 5: '休み' }, 'え 四': { 5: ['準夜勤希望', 'OC×'].join(c.SRQ_SEP) }, [N]: { 5: '出張' } } };
+  c = mk({ reqs: o }); let h = c.srqCellExtraHTML('2027-01', 5, N).replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ').trim();
+  ok(/^休 2 (準|OC×) 1 \+1$/.test(h), '多い順に2つと残りの数：' + h);
+  ok(!/二|三|四|出張/.test(h), 'マスに名前も自分の分も出さない');
+  ok(/い・う/.test(c.srqOthersHTML('2027-01', 5, N)) && c.srqShort('有休') === '年休' && c.srqShort('知らない種類') === '知ら', '内訳に名前、略字は Excel と同じ');
+  c = mk({ reqs: o, vis: 'count' }); h = c.srqOthersHTML('2027-01', 5, N); ok(/2人/.test(h) && !/[いうえ](・|<| )/.test(h.replace(/<[^>]+>/g, '|')), '「件数だけ」では名前を出さない');
+  c = mk({ reqs: o, vis: 'self' }); ok(c.srqOthersHTML('2027-01', 5, N) === '', '「自分だけ」では内訳を出さない');
+  ok(c.srqDaysLabel(['2027-01-04', '2027-01-05', '2027-01-31', '2027-02-01']) === '1/4〜1/5、1/31〜2/1', '日の並びを範囲にまとめる（月またぎも）');
+}
+
 /* ---------- 曜日別業務の振替 ---------- */
 const WD = ['WD_MV_RANGE', 'CL_CE', 'wdHm', 'clWorkday', 'clNextWorkday', 'dsAdd', 'wdMvKey', '_clMvRec', '_clWdMovedTo', '_clWdMovedIn',
   '_clWdEntries', 'wdApplies', 'wdWeeks', 'nthWk', 'isLastWeek', 'wdText', '_clStatusNs', '_clWdOnceDoneOn', 'isDlyShownOnDate', '_getDlySkip', 'dlyText', 'itemRoles'];
