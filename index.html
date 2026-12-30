@@ -6894,11 +6894,14 @@ function xlsxThen(fn) {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2026/12/28-234';
+var APP_VERSION = 'Ver.2026/12/29-235';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2026/12/29-235', date:'2026-12-29', title:'物品請求の表示を「請求済」に', items:[
+    {t:'imp', d:'物品請求で、請求したあとの表示を「未発注」から「請求済」に変えました。「請求済 → 発注済 → 受取済」と進みます。まだ発注していない物は「請求済」で絞り込めます'}
+  ]},
   { ver:'Ver.2026/12/28-234', date:'2026-12-28', title:'終了時間の入れ忘れを知らせるように', items:[
     {t:'new', notify:true, img:'img/whatsnew/end-miss.jpg', alt:'終了時間を入れる画面', cap:'①時刻を入れて「記録」。②対応が無かった日は「対応なし」', d:'オペ・カテ・6MW・オンコール・緊急透析の終了時間を入れ忘れたまま日が変わると、連絡表の上でお知らせします。「入れる」を押すと、まとめて入れられます。オンコールの記録そのものの入れ忘れも出るので、対応が無かった日は「対応なし」を押してください'},
     {t:'new', d:'症例が16:45を過ぎた日にオンコールの記録が無いときも、同じ所でお知らせします。対応が無かった日は「対応なし」で消せます'},
@@ -38263,13 +38266,13 @@ function rmBoardCat(i) {
 /* ===== 物品請求（D.supReq、2026-11-24 現場要望・本人合意） =====
    紙・Excelで管理していた物品請求を、品名・メーカー・数量・型番・備考・発注日・受取日（＋依頼者・依頼日は自動）で管理する。
    ・D.supReq = { id: {n, mk?, model?, qty?, note?, reqDs, reqBy, reqUid, ts, ordDs?, ordBy?, ordUid?, rcvDs?, rcvBy?, rcvUid?, cxl?:{by,uid,ts}, upd?, updBy?} }
-   ・状態は保存せず日付から出す（srState）：取消 > 受取済 > 発注済 > 未発注
+   ・状態は保存せず日付から出す（srState）：取消 > 受取済 > 発注済 > 請求済（まだ発注していない。2026-12-29 本人：「未発注」だと請求できていないように見えるため改めた）
    ・請求・発注・受取は全員できる。直す・取り消すのは入れた本人だけ（品目の中身と取消＝依頼者、発注日＝発注を入れた人、受取日＝受取を入れた人）。
      完全に消すのは管理者だけ。この「本人だけ」は database.rules.json の supReq/$id の .validate でも強制している（uid で照合）
    ・1件ずつ別のキーで持ち、srSave → saveDPaths で1件だけ送る（同時に書いても他の人の請求を消さない）
    ・発注・受取を入れたら依頼者へアプリ内のお知らせ（自分で入れたときは送らない＝notifyInApp）。メールは送らない
    ・品名などの自由入力は患者IDなど赤（氏名以外）だけ止める（lendCheckText と同じ。メーカー名・担当者名が氏名に当たるため） */
-var SR_ST = { req: { l: '未発注', c: 'var(--or)' }, ord: { l: '発注済', c: 'var(--ac)' }, rcv: { l: '受取済', c: 'var(--gr)' }, cxl: { l: '取消', c: 'var(--txt3)' } };
+var SR_ST = { req: { l: '請求済', c: 'var(--or)' }, ord: { l: '発注済', c: 'var(--ac)' }, rcv: { l: '受取済', c: 'var(--gr)' }, cxl: { l: '取消', c: 'var(--txt3)' } };
 var SR_ORDER = { req: 0, ord: 1, rcv: 2, cxl: 3 };
 var _srFilter = 'open', _srQ = '', _srShowN = 30, _srCat = 'all';
 function srList() {
@@ -38404,7 +38407,7 @@ function renderSupReq() {
   var all = srList().filter(function(r){ return srMatches(r, _srQ) && (_srCat === 'all' || srCatOf(r) === _srCat); });
   var cnt = { open: 0, req: 0, ord: 0, rcv: 0, cxl: 0, all: all.length };
   all.forEach(function(r){ var st = srState(r); cnt[st]++; if (st === 'req' || st === 'ord') cnt.open++; });
-  if (chips) chips.innerHTML = [['open', '未完了'], ['req', '未発注'], ['ord', '発注済'], ['rcv', '受取済'], ['cxl', '取消'], ['all', 'すべて']].map(function(f){
+  if (chips) chips.innerHTML = [['open', '未完了'], ['req', '請求済'], ['ord', '発注済'], ['rcv', '受取済'], ['cxl', '取消'], ['all', 'すべて']].map(function(f){
     return '<button class="btn ' + (_srFilter === f[0] ? 'btn-p' : 'btn-g') + ' btn-sm" onclick="setSrFilter(\'' + f[0] + '\')">' + f[1] + ' ' + cnt[f[0]] + '</button>';
   }).join('');
   var rows = all.filter(srFilterOk).sort(function(a, b){

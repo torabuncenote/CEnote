@@ -1448,11 +1448,11 @@ The day page does **not** show an inline tablet section (it would occupy too muc
 ### 物品請求（`D.supReq`、📦 物品請求タブ、2026-11-24）
 
 紙・Excelで管理していた物品請求。トップレベルタブ `pane-supreq`（全ユーザー・主観で出し分けない。トップページを作るときにそちらへ移す）。
-- 1件＝`{n:品名, mk?:メーカー, model?:型番, qty?:数量(文字), note?, reqDs:依頼日, reqBy, reqUid, ts, ordDs?/ordBy?/ordUid?, rcvDs?/rcvBy?/rcvUid?, cxl?:{by,uid,ts}, upd?, updBy?}`。状態は保存せず `srState(r)`（取消＞受取済＞発注済＞未発注）。
+- 1件＝`{n:品名, mk?:メーカー, model?:型番, qty?:数量(文字), note?, reqDs:依頼日, reqBy, reqUid, ts, ordDs?/ordBy?/ordUid?, rcvDs?/rcvBy?/rcvUid?, cxl?:{by,uid,ts}, upd?, updBy?}`。状態は保存せず `srState(r)`（取消＞受取済＞発注済＞請求済。請求済＝まだ発注していない）。
 - **書き込みは `srSave(id, rec)` だけ**（`saveDPaths([['supReq', id]])`）。作りは `lendBook` と同じ：`DATA_WRITE_PERM` は `'rec'`、`syncSigMap` で1件ずつの経路、ルールの子 `$id` に `.validate`。**本番で一般職員が書くには `database.rules.json` の `supReq` の反映が必要**。
 - 請求・発注・受取は全員。直す・取り消すのは入れた本人だけ（品目と取消＝`reqUid`、発注の取消＝`ordUid`、受取の取消＝`rcvUid`）。**ルールの `.validate` でも強制**：新規は `reqUid === auth.uid`、`reqUid` は変えられない、品目（n/mk/model/qty/note/reqDs/reqBy）と `cxl` を変えられるのは `reqUid` 本人だけ、`ord*`/`rcv*` は空のときに自分の uid で入れるか、入れた本人が直す・消すだけ。取消は消さずに `cxl` を付けて一覧に残す。完全に消すのは `isAdmin`（`srDelete`）。
 - 発注・受取を入れたら依頼者へ `notifyInApp`（アプリ内だけ、type `'supreq'`）。自由入力は `lendCheckText`（赤の氏名以外だけ止める）。
-- 一覧は未完了（未発注→発注済）が上、絞り込み `_srFilter`、検索 `_srQ`。`/data` 受信で `refreshSupReqIfOpen()`。
+- 一覧は未完了（請求済→発注済）が上、絞り込み `_srFilter`、検索 `_srQ`。`/data` 受信で `refreshSupReqIfOpen()`。
 - **カテゴリ（`D.supReqCats`、2026-11-24 本人）**：請求とよく使う物品に固定ID `cat` を付ける（任意）。マスタは掲示板のカテゴリと同じ作りの別物（マスタタブ「備品・台帳」の「📦 物品請求のカテゴリ」、`mst`）。読み出しは `srCats()`（空なら `DEF_SR_CATS`。D は読むだけ）、書き換えは `srCatsForWrite()`、各記録は `srCatOf(r)`（マスタに無いIDは未分類）。一覧はカテゴリのチップ（`_srCat`）×状態のチップで絞る。よく使う物品から呼び出すとカテゴリも入る。
 - **よく使う物品（`D.supReqItems`）**：一覧の「⭐ 登録」（`srItemFromReq`）か、請求するときの「よく使う物品にも登録する」で登録し、請求の入力画面の「⭐ よく使う物品から選ぶ」ボタン（`openSrItems(true)`＝入力画面の上にポップアップ、カテゴリ別に絞れる。押すと `srFillFromItem` で入れて閉じる）で品名・メーカー・型番・数量を呼び出す（備考は入れない）。部署で共通、誰でも1件ずつ登録・削除できる（`DATA_WRITE_PERM` は `'recd'`＝子 `$id` は職員も書ける・消せる、`/data/supReqItems` 丸ごとは管理者とデベロッパだけ。`syncSigMap` で1件ずつの経路。ルールは項目ごとの `.validate` と `$other: false` で知らない欄を拒否）。同じ品名・メーカー・型番は1つだけ（`srItemFind`）。書き込みは `srItemSave` だけ。ヘッダーの「⭐ よく使う物品」（`openSrItems`）で一覧・削除・そのまま請求。
 
