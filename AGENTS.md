@@ -4,7 +4,7 @@
 
 ## 最重要ルールの要約
 
-- **単一ファイルアプリ**: HTML/CSS/JSのすべてが `index.html`（~570KB）にある。ビルドシステム・パッケージマネージャ・テストフレームワークは無い。
+- **単一ファイルアプリ**: HTML/CSS/JSのすべてが `index.html`（約2.8MB）にある。人が直す流れは [`EDITING.md`](./EDITING.md)。ビルドシステム・パッケージマネージャ・テストフレームワークは無い。
 - **コミット前に必ず** `node .github/scripts/validate.mjs` を実行して構文チェックを通すこと。
 - **グローバル状態 `D`**: トップレベルプロパティを追加するときは5箇所（初期化 / `loadD()` / Firebase `/data` リスナー / ログアウトリセット / バックアップキー配列×2）をすべて更新する。詳細はCLAUDE.mdの「Adding New D Properties」。
 - **保存**: `D` を変更したら `saveD()`。単一ページ（`D.pages[ds]`）で完結する変更のみ `saveDPage(ds)` 可。使い分けの条件はCLAUDE.mdの「saveDPage(ds)」節に従う。
