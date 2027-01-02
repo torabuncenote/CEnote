@@ -532,6 +532,8 @@ CSVは担当表・スキルマップと集計3つで出せる。印刷ボタン�
 
 `<head>` に小さなインラインスクリプトがあり、CSSより先に `data-theme` を当てている。`init()` を待つと、暗い設定の端末で起動時に一瞬ライトの画面が見える。
 
+**`--txt3`（説明文の灰色）は地に対して約4以上の明暗差を保つこと**（2027-01 に濃くした。以前は2.3〜2.6で読めなかった）。**`.btn` は `word-break:keep-all`**（「閉じ／る」と語の途中で折れない）。
+
 **新しい色は直書きせずCSS変数を足す。** ライト `:root` とダークブロックの2箇所に定義すれば全体に効く。既存の意味色に加えて `--rd-bdr`（赤系ボーダー）、`--ac-bg2`（`--ac-bg` より一段濃い青。担当表のホバー時に日付列 `td.sc` を通常セルと見分けるためだけに存在する——同じ `--ac-bg` にすると区別が消える）、`--alert-fg`/`--alert-bg`/`--alert-bdr`（**患者個人情報の警告専用**。通常の `--rd` より鮮やかにして他の赤より強く目に入るようにしている。`--rd` で代用しないこと）、`--warn-bg`/`--warn-fg`/`--warn-fg2`/`--warn-bdr`（PHI警告・OCアラート・PSGバナーで共有）、`--toast-bg`/`--toast-fg`/`--toast-warn`、`--code-bg`/`--code-fg`（資料ページのコードブロック）、`--on-ac`（**意味色をベタ塗りした上に載せる文字色**。ライトは白、ダークは地の色。ダークでは意味色を明るくしてあるので、白のままだとコントラストが2倍前後まで落ちて10pxのバッジが読めなくなる。`background:var(--ac)` 等と組で使い、`#fff` を直書きしないこと）がある。トーストはライトでは地より暗く、ダークでは地より明るい——「反転」ではなく「浮かせる」方向で揃えている。
 
 `color-scheme` を `light`/`dark` で切り替えているので、背景色を指定していない `input`/`textarea`/`select`、日付・時刻ピッカー、スクロールバーもまとめて追従する。加えて `input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select{background:var(--sur);color:var(--txt)}` を1行だけ置いている（詳細度が低いのでクラスで色を持つ入力欄には影響しない）。
@@ -608,10 +610,15 @@ All class names are abbreviated:
 | `ocSetDone(ds, val)` / `updateOcDashChip(ds)` | OC「対応済み」の唯一の書き換え口／ダッシュボードチップの部分更新 |
 | `taskMediaArr(t)` / `taskMediaHTML(t)` / `taskMediaCleanup(list)` | タスク・自分専用メモの添付画像の正規化・表示・Storage削除 |
 | `clStatus(ds)` | Single done/total counting entry point for the checklist (`{done,total,undone,exists}`); `getPct`/dashboard/`closeItems` all call it |
+| `riHeadHTML(icon, text, tools, mv)` / `riMvHTML(i, edit, mv, rm)` / `riDaysHTML(it, i, tog, ok, withHol)` / `riNotifHTML(i, n, tog, set)` | マスタの業務の行の部品（共通・曜日別、CE/HD共用）。業務名（`.rn`）とボタン（`.ri-tools`）は広ければ1行、狭ければ2行に分かれる。**1行に詰め直さないこと**（スマホで業務名が1文字ずつ縦に並び ↓× が画面外へ出た、2027-01）。出す日は打ち消し線ではなく色で示す |
+| `mstItemSame(item, text)` / `editTargetNow(st)` / `editOrigMark()` | 設定の窓は項目を番号で指すので、開いている間にほかの人が並べ替え・改名していたら保存を止める（部署・機器の設定／名前の編集）。**番号で保存する窓を足すときは必ずどちらかを通す** |
+| `manualRename(oldT, newT)` / `opeKeyRename(oldP, newP)` | 改名の引き継ぎ：業務名→`D.manual`（同じ名前の業務が残っていれば写すだけ）／オペの科・中カテゴリ・術式→`D.supPresets`・`D.roboLayouts` の `op` |
+| `clNotifDue(ds, now)` | 通知の時刻が来たCEの業務。その日に出さない・済み・振替で出た業務は除き、振替で来た業務は入れる。時刻ちょうどではなく前回の見直しから今まで（最大60分）で見る |
 | `itemRebuild(oldIt, patch)` | Merges `patch` into a `D.dly`/`D.wd` item without dropping unmentioned keys (`null`/`undefined` in patch deletes that key); all writes to those items go through this |
 | `wdEntriesForDate(ds)` / `wdOnce(it)` / `wdSubs(it)` / `wdSid(it)` | Accessors for weekday-item flags (`{t,it}` pairs for a date / once flag / installed-location array / stable id) |
 | `wdOnceDoneOn(ds, ent)` | Returns the earlier date this month (if any) an `once` item was already done — only scans backward, never forward |
 | `wdSubProgress(ds, sid)` | `{locationName: doneDs}` map for a `subs`-bearing item, scanning only pages in `ds`'s calendar month (monthly reset) |
+| `subsChecksHTML(boxId, sel)` / `subsPicked(boxId)` | 設置部署のチェック欄（CE/HD共用）。マスタから消えた部署も選ばれていれば「（マスタに無い）」で出す（出さないと保存しただけで外れる） |
 | `renderWdDeptList()` / `addWdDept()` / `rmWdDept(i)` / `mvWdDept(i,d)` | `D.wdDepts` master list editor (add/reorder/remove) in the 曜日別業務 master section, gated by `can('wm')` |
 | `openWdSubsModal(i)` / `renderWdSubsModalBody(i)` / `addWdDeptFromModal(i)` / `saveWdSubs(i)` | Per-item department picker modal — checkboxes sourced from `D.wdDepts`; `addWdDeptFromModal` adds to the master inline without closing the modal |
 | `timelineEvents(ds)` / `refreshFlowBox(ds)` / `flowBoxHTML(ds)` | 自動の予定を集める唯一の入口／連絡表の「次の予定」の描き直し・中身（書き込まない）／流れの一覧／担当別で重なる自動の予定を横に並べる |
