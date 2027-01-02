@@ -17,7 +17,7 @@ function grab(name) {
   assert.ok(v >= 0, name + ' が index.html に見つかりません');
   return html.slice(v + 1, html.indexOf('\n', v + 1));
 }
-const FN = ['escH', 'pad', 'fbSafeKey', 'normArr', 'opsIsRobotText', 'opsIsLapText', 'OPS_TYPE_NONE', 'opsTypeNames', 'opsTypeOf', 'opsTypeKey', 'opsCntLabel',
+const FN = ['escH', 'pad', 'fbSafeKey', 'fbSafeName', 'normArr', 'opsIsRobotText', 'opsIsLapText', 'OPS_TYPE_NONE', 'opsTypeNames', 'opsTypeOf', 'opsTypeKey', 'opsCntLabel',
   'opsTypeAgg', 'opsItemDept', 'opsItemCat', 'opsItemName', 'opsItemStaff', 'opsItemSup', 'opsItemFilled', 'opsItemsOf', 'opsItemScopeDr', 'opsItemScopeReq',
   'opsDetailRows', 'opsDetFilterDef', '_opsDetFilter', 'setOpsDetFilter', 'opsDetailFiltered', 'opsFreeCards', 'opsFreeFilled', 'exportOpsCsv', 'exportOpsDetailCsv', 'exportOpsTypeCsv',
   'HD_DAY_CODES', 'HD_SHIFT_ALIAS', 'HD_NIGHT_VALS', 'NIGHT_DUTY_VALS', 'SUPPORT_ROW_RE', 'HN_OFF_RE', 'normShiftCode', 'hdCodeNorm', 'plHdRole',
@@ -127,14 +127,14 @@ const g = sheet(list);
 const base = plain(ctx.simReadRows(g, C2D, 5, -1));
 assert.deepEqual(base.result['大野 五'][8], { hn: '本CE' }); assert.equal(base.stfNo['大野 五'], '9101');
 assert.deepEqual(base.result['久保'], { 4: { help: true, shift: 'ヘルプ' }, 5: { help: true, shift: 'A1' } }, '線が無くてもサポート行は今までどおり');
-assert.deepEqual(base.people.map(p => p.name), ['青木 一', '井上 二', '大野 五', '加藤_六'], '集計の行は人に数えない・名前は fbSafeKey 済み');
+assert.deepEqual(base.people.map(p => p.name), ['青木 一', '井上 二', '大野 五', '加藤／六'], '集計の行は人に数えない・名前は fbSafeName 済み');
 assert.ok(base.people.every(p => !p.help));
 const line = base.people[2].row;
 const got = plain(ctx.simReadRows(g, C2D, 5, line));
 assert.deepEqual(got.result['青木 一'], base.result['青木 一']); assert.deepEqual(got.result['井上 二'], base.result['井上 二']);
 assert.deepEqual(got.result['大野 五'], { 4: { help: true, shift: 'A3' }, 5: { help: true, shift: 'ヘルプ' }, 6: { help: true, shift: '準' }, 11: { help: true, shift: 'A2' } },
   'OC・宿直・本院の印は付けない。役割の無いサポート行で A3 を消さない');
-assert.deepEqual(got.result['加藤_六'], { 5: { help: true, shift: 'ヘルプ' }, 6: { help: true, shift: '遅1' } }, '職員番号が無い人も入る');
+assert.deepEqual(got.result['加藤／六'], { 5: { help: true, shift: 'ヘルプ' }, 6: { help: true, shift: '遅1' } }, '職員番号が無い人も入る');
 assert.deepEqual(got.result['久保'], base.result['久保']);
 assert.deepEqual(Object.keys(got.stfNo), ['青木 一', '井上 二'], 'ヘルプの職員番号は取り込まない');
 assert.ok(!got.result['CE勤務者数'] && !got.result['準夜']);
@@ -150,7 +150,7 @@ const cfg = plain(ctx.simLineCfg(base.people, line));
 assert.deepEqual(cfg, { helpAfter: '井上 二' }, '覚えるのは職員の一番下の人だけ');
 assert.deepEqual(find(list, {}).slice(0, 2), ['none', '']); assert.equal(find(list, undefined)[0], 'none');
 assert.deepEqual(find([N, A, B, H], cfg).slice(0, 2), ['ok', '大野 五'], '上に人が増えて行がずれても同じ人の下');
-assert.deepEqual(find([A, B, H2], cfg).slice(0, 2), ['ok', '加藤_六'], 'ヘルプの顔ぶれが変わっても自動で通る');
+assert.deepEqual(find([A, B, H2], cfg).slice(0, 2), ['ok', '加藤／六'], 'ヘルプの顔ぶれが変わっても自動で通る');
 assert.deepEqual(find([A, B, N, H], cfg).slice(0, 2), ['ok', '小林 八']);
 assert.deepEqual(find([A, B], cfg).slice(0, 2), ['ok', '下に誰もいない'], 'ヘルプが1人もいない月も止めない');
 const gone = find([A, N, H], cfg); assert.equal(gone[0], 'lost', '設定した人がいないと止まる'); assert.match(gone[2], /井上 二.*見つかりません/);
@@ -161,7 +161,7 @@ assert.deepEqual(plain(ctx.simLineCfg(base.people, base.people[0].row)), { helpF
 assert.deepEqual(plain(ctx.simLineCfg(base.people, -1)), {}); assert.deepEqual(plain(ctx.simLineCfg([], 5)), {});
 assert.deepEqual(find([H, H2], { helpFrom: '大野 五' }).slice(0, 2), ['ok', '大野 五']);
 assert.deepEqual(find([A, H], { helpFrom: '大野 五', helpAfter: '' }).slice(0, 2), ['check', '大野 五']); assert.equal(find([A, B], { helpFrom: '大野 五' })[0], 'lost');
-assert.deepEqual(find([A, B, H2], { helpFrom: '大野 五', helpAfter: '井上 二' }).slice(0, 2), ['ok', '加藤_六'], '2人とも覚えた形は職員の側だけを見る');
+assert.deepEqual(find([A, B, H2], { helpFrom: '大野 五', helpAfter: '井上 二' }).slice(0, 2), ['ok', '加藤／六'], '2人とも覚えた形は職員の側だけを見る');
 console.log('区分けラインの読み取りと、翌月の当てはめ OK');
 
 /* ===== 3. 保存と、つながる先 ===== */
@@ -194,5 +194,5 @@ freshD(); ctx.D.stf.push('大野 五');
 const read = ctx.simReadRows(g, C2D, 5, line), iss = plain(ctx.simLineIssues(read.people)).map(x => x.msg).join('\n');
 assert.match(iss, /大野 五」は名簿の職員ですが/); assert.match(iss, /読まなかった文字.*日×1/);
 ctx.D.stf.pop();
-assert.ok(!plain(ctx.validateShiftData(read.result, '2027-01')).some(i => /大野 五|加藤_六/.test(i.msg)), 'ヘルプに「名簿に未登録」を出さない');
+assert.ok(!plain(ctx.validateShiftData(read.result, '2027-01')).some(i => /大野 五|加藤／六/.test(i.msg)), 'ヘルプに「名簿に未登録」を出さない');
 console.log('保存・保護・配置・分院ルールの説明へのつながり OK');

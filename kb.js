@@ -133,11 +133,15 @@ function kbCollect(Dx, board, imgs) {
       });
     });
   });
-  var man = Dx.manual || {};
+  /* マニュアルのキーは使えない文字を _ に置き換えてあるので、題名は業務マスタの元の書き方で出す */
+  var man = Dx.manual || {}, tnm = {};
+  [Dx.dly, Dx.hdDly].concat(Object.values(Dx.wd || {}), Object.values(Dx.hdWd || {})).forEach(function(a) {
+    kbArr(a).forEach(function(it) { var x = it && typeof it === 'object' ? it.t : it; if (x) tnm[String(x).replace(/[.#$\[\]\/]/g, '_')] = String(x); });
+  });
   Object.keys(man).forEach(function(n) {
     var v = man[n]; var t = v && typeof v === 'object' ? v.text : '';
     if (!t || !String(t).trim()) return;
-    docs.push({ key: 'u_' + kbSafeKey(n), kind: 'manual', ts: 0, ds: '', cat: '業務マニュアル', title: n, text: String(t), task: n });
+    docs.push({ key: 'u_' + kbSafeKey(n), kind: 'manual', ts: 0, ds: '', cat: '業務マニュアル', title: tnm[n] || n, text: String(t), task: tnm[n] || n });
   });
   if (Dx.ocFlow && String(Dx.ocFlow).trim()) {
     docs.push({ key: 'o_flow', kind: 'ocflow', ts: 0, ds: '', cat: 'OC', title: 'OC対応フローチャート', text: String(Dx.ocFlow) });
