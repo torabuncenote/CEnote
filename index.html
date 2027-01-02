@@ -6830,7 +6830,7 @@ function checkRegPwStrength(pw) {
 function doRegister() {
   if(!isAdmin) return;
   var nmEl  = document.getElementById('reg-name');
-  var name  = nmEl ? fbSafeKey(nmEl.value.trim()) : '';
+  var name  = nmEl ? fbSafeName(nmEl.value.trim()) : '';
   var email = document.getElementById('reg-email').value.trim();
   var pass  = document.getElementById('reg-pass').value;
   var errEl = document.getElementById('reg-err');
@@ -6929,11 +6929,18 @@ function xlsxThen(fn) {
 }
 
 /* ===== 変更履歴（バージョン履歴） ===== */
-var APP_VERSION = 'Ver.2027/01/03-236';
+var APP_VERSION = 'Ver.2027/01/03-237';
 /* リリース番号（APP_VERSION の末尾 -N）。保存のたびに /data._appSeq へ書き、
    自分より新しい番号が書かれていたら古いアプリとして保存を止める（checkStaleApp 参照） */
 var APP_SEQ = (function(){ var m = /-(\d+)$/.exec(APP_VERSION); return m ? parseInt(m[1], 10) : 0; })();
 var APP_CHANGELOG = [
+  { ver:'Ver.2027/01/03-237', date:'2027-01-03', title:'「No.5」などの名前を、入力したとおりに表示', items:[
+    {t:'imp', d:'イベントの名前に「.」や「/」などを入れても、「_」に変わらず入力したとおりに出るようにしました'},
+    {t:'imp', admin:true, d:'設置部署・特殊治療・教育項目の名前も、入力したとおりに出るようにしました'},
+    {t:'new', admin:true, d:'設置部署マスタで、部署の名前を変えられるようにしました（鉛筆のボタン）。選んでいる業務と、これまでの消し込みも引き継ぎます。「No_5」になっている部署は、ここで「No.5」に直せます'},
+    {t:'imp', admin:true, d:'職員・ヘルプの氏名に「.」などを入れたときは、「_」ではなく全角の「．」にします'},
+    {t:'fix', d:'ナレッジで、業務マニュアルの題名の「/」などが「_」になっていたのを直しました'}
+  ]},
   { ver:'Ver.2027/01/03-236', date:'2027-01-03', title:'スマホの表示と、業務の通知を直しました', items:[
     {t:'imp', notify:true, img:'img/whatsnew/mobile-rows.jpg', alt:'スマホの連絡表の業務の欄', cap:'業務名が上、役割や部署のボタンが下に並びます', d:'スマホで、連絡表の長い業務名やボタンの文字が縦につぶれないようにしました。文字サイズを「特大」にしたときも読めます'},
     {t:'imp', d:'説明文などの薄い灰色の文字を、読みやすい濃さにしました'},
@@ -10639,6 +10646,11 @@ function escJs(s) { return escH(String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\
 /* Firebase RTDBキーに使えない文字（. # $ [ ] /）を _ に置換する共通ヘルパー。
    sanitizeManualKeys はD.manualの既存キーの後始末、こちらは保存前に弾く用途。 */
 function fbSafeKey(s) { return String(s).replace(/[.#$\[\]/]/g, '_'); }
+/* 人の名前用。氏名は何十か所でそのままキーになるので、表示とキーを分けずに、使えない文字だけを全角にする
+   （「J.スミス」→「J．スミス」）。部署・イベント・特殊治療・教育項目は入力したまま持ち、キーにするときだけ fbSafeKey を通す */
+function fbSafeName(s) { return String(s).replace(/[.#$\[\]/]/g, function(c){ return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); }); }
+/* 表示は違っても同じキーになる名前（「No.1」と「No_1」）は、記録が混ざるので同じ名前とみなす */
+function sameKeyName(a, b) { return fbSafeKey(a) === fbSafeKey(b); }
 
 /* Firebase RTDBキーに使えない文字を除去（. # $ [ ] /） */
 /* 業務名からマニュアルを引く唯一の口。保存先の名前は fbSafeKey 済み（「A / B」→「A _ B」）なので、
@@ -11293,7 +11305,9 @@ function eduKeyLabel(key) {
     EDU_CATEGORIES.forEach(function (c) { if (c.id === rest) found = c.label; });
     return found || rest;
   }
-  return rest;
+  /* キーは文字を置き換えてあるので、マスタにある項目は元の表記で出す */
+  var it = eduCatItems(prefix).filter(function (x) { return x.key === key; })[0];
+  return it ? [it.dept, it.cat, it.name].filter(Boolean).join('|') : rest;
 }
 /* 年度（4月始まり）ヘルパー */
 function eduFyOf(ds) { var y = +ds.slice(0, 4), m = +ds.slice(5, 7); return m >= 4 ? y : y - 1; }
@@ -12282,10 +12296,10 @@ function eduItemsOf(kind) {
 }
 function eduItemAdd(kind, raw) {
   if (!eduItemMasterOk()) return false;
-  var v = fbSafeKey(String(raw || '').trim()); /* 項目名は到達度のキーになる（「ユーザー入力がキーになる箇所」の表） */
+  var v = String(raw || '').trim(); /* 入力したまま持つ。到達度のキーは eduKey() が作る */
   if (!v) return false;
   var list = eduItemsOf(kind);
-  if (list.indexOf(v) !== -1) { toast('すでに登録されています', 'warn'); return false; }
+  if (list.some(function (x) { return sameKeyName(x, v); })) { toast('すでに登録されています', 'warn'); return false; }
   list.push(v); saveD(); renderEduItemList(kind);
   return true;
 }
@@ -12308,7 +12322,7 @@ function eduItemSeed(kind) {
   if (!eduItemMasterOk() || !EDU_SEED_ITEMS[kind]) return;
   var list = eduItemsOf(kind);
   if (list.length) return; /* 空の分類にだけ入れる（既存の項目に混ぜない） */
-  EDU_SEED_ITEMS[kind].forEach(function (s) { list.push(fbSafeKey(s)); });
+  EDU_SEED_ITEMS[kind].forEach(function (s) { list.push(s); });
   saveD(); renderEduItemList(kind);
   writeLog('教育項目のたたき台を追加', kind + ' ' + list.length + '項目');
 }
@@ -12319,10 +12333,10 @@ function eduMasterRename(kind, i, newName) {
   if (isTreat ? !treeEditOk() : !eduItemMasterOk()) return false;
   var list = isTreat ? D.hdTreatments : eduItemsOf(kind);
   if (!list || list[i] == null) return false;
-  var v = fbSafeKey(String(newName || '').trim()); /* 追加と同じく Firebase のキーになるため */
+  var v = String(newName || '').trim();
   if (!v) { toast('内容は空にできません', 'warn'); return false; }
   if (v === list[i]) return true;
-  if (list.some(function (x, k) { return k !== i && x === v; })) { toast('すでに登録されています', 'warn'); return false; }
+  if (list.some(function (x, k) { return k !== i && sameKeyName(x, v); })) { toast('すでに登録されています', 'warn'); return false; }
   var old = list[i];
   list[i] = v;
   /* 過去の連絡表に記録された治療名（dat.hdCount.sp[].n）は書き換えない（記録を消さない方針） */
@@ -12775,7 +12789,7 @@ function wdSubProgress(ds, sid) {
       if (!doneMap[name] || pds < doneMap[name]) doneMap[name] = pds; // 最初に実施した日を採る
     });
   });
-  return doneMap; // { 'ICU': '2026-08-16', ... }
+  return doneMap; // { 'ICU': '2026-08-16', ... }。キーは fbSafeKey(部署名)。引くときも必ず通す
 }
 
 /* ===== チェックリスト添字の付け替え =====
@@ -13332,7 +13346,7 @@ function stfAdoptAccount(uid){
   if (!isAdmin || !_stfAcct) return;
   var u = _stfAcct.users[uid] || {};
   plDialog({title:'名簿に入れて紐付け', body: escH(u.email || '') + ' のアカウントを、名簿の職員として登録します。', input:{label:'氏名', value:(u.displayName && u.displayName.indexOf('@') === -1) ? u.displayName : '', placeholder:'例：山田 太郎'}, okLabel:'登録'}, function(v){
-    var name = fbSafeKey(String(v || '').trim()); if (!name) return;
+    var name = fbSafeName(String(v || '').trim()); if (!name) return;
     if (D.stf.indexOf(name) === -1) D.stf.push(name);
     else if (D.stfLinks && D.stfLinks[name]) { toast('その氏名にはすでに別のアカウントが紐付いています', 'warn'); return; }
     if (_stfAcct.demo) { _stfAcct.demoLinks[name] = uid; }
@@ -13532,8 +13546,8 @@ function setStfNo(name, val) {
    D.shift[ym] のキーになる。Firebase RTDB はキーに . # $ [ ] / を使えず、含まれると
    set() が同期throwして _saveWriting が立ったままアプリ全体の保存が止まるため、
    氏名が D に入る入り口（ここ・改名・ヘルプ職員の手入力・勤務表インポート）で必ず
-   fbSafeKey() を通す。入り口さえ押さえれば、下流のキーはすべて安全になる。 */
-function addStf() { if(!isAdmin)return; var v=fbSafeKey(document.getElementById('in-stf').value.trim()); if(!v)return; D.stf.push(v); document.getElementById('in-stf').value=''; renderStfList(); saveD(); if(curDs)safeRenderPage(); }
+   fbSafeName() を通す。入り口さえ押さえれば、下流のキーはすべて安全になる。 */
+function addStf() { if(!isAdmin)return; var v=fbSafeName(document.getElementById('in-stf').value.trim()); if(!v)return; D.stf.push(v); document.getElementById('in-stf').value=''; renderStfList(); saveD(); if(curDs)safeRenderPage(); }
 function rmStf(i) { if(!isAdmin)return; if (D.stf[i]) retireStaff(D.stf[i]); } /* 確認なしで消していた旧ボタンの受け皿。退職処理に寄せる */
 function mvStf(i,d) { if(!isAdmin)return; var j=i+d; if(j<0||j>=D.stf.length)return; var t=D.stf[i];D.stf[i]=D.stf[j];D.stf[j]=t; renderStfList(); saveD(); if(curDs)safeRenderPage(); }
 
@@ -13559,6 +13573,7 @@ function editTargetNow(st) {
   if (st.type === 'dly' || st.type === 'hdDly') { var d = at(st.type === 'dly' ? D.dly : D.hdDly); return d === undefined ? undefined : dlyText(d); }
   if (st.type === 'wdly' || st.type === 'hdWdly') { var w = at(st.type === 'wdly' ? D.wd[selWd] : D.hdWd[_hdSelWd]); return w === undefined ? undefined : wdText(w); }
   if (st.type === 'dutyMaster') return (at(getDutyMaster()) || {}).label;
+  if (st.type === 'wdDept') return at(D.wdDepts);
   if (st.type === 'hdTreat') return at(D.hdTreatments);
   if (st.type === 'eduItem') return at(D.eduItems && D.eduItems[st.kind]);
   if (st.type === 'tree') {
@@ -13606,8 +13621,8 @@ function confirmEditModal() {
   if (state.type === 'stf') {
     // スタッフ編集
     if (!isAdmin) return;
-    /* 改名も addStf と同じ理由で fbSafeKey を通す（氏名は各所でFirebaseキーになる） */
-    newValue = fbSafeKey(newValue);
+    /* 改名も addStf と同じ理由で fbSafeName を通す（氏名は各所でFirebaseキーになる） */
+    newValue = fbSafeName(newValue);
     if (!newValue) { toast('内容は空にできません', 'warn'); return; }
     for (var j = 0; j < D.stf.length; j++) {
       if (j !== state.index && D.stf[j].toLowerCase() === newValue.toLowerCase()) {
@@ -13692,6 +13707,17 @@ function confirmEditModal() {
   } else if (state.type === 'eduItem' || state.type === 'hdTreat') {
     /* 教育項目・HD特殊治療の改名。本体は eduMasterRename（項目と段階の設定からも呼ぶ）。失敗したらモーダルを閉じない */
     if (!eduMasterRename(state.type === 'hdTreat' ? 'hdsp' : state.kind, state.index, newValue)) return;
+  } else if (state.type === 'wdDept') {
+    if (!can('wm')) return;
+    var dpList = D.wdDepts = normArr(D.wdDepts), dpOld = dpList[state.index];
+    if (dpList.some(function(x, k){ return k !== state.index && sameKeyName(x, newValue); })) { toast('同じ名前の部署がすでにあります', 'warn'); return; }
+    if (newValue !== dpOld) {
+      dpList[state.index] = newValue;
+      var dpN = wdDeptSwap(dpOld, newValue);
+      saveD(); renderWdDeptList(); renderWdlyList(); renderHdWdlyList(); if (curDs) safeRenderPage();
+      writeLog('マスタ編集', '設置部署：' + dpOld + ' → ' + newValue + (dpN ? '（業務' + dpN + '件を引き継ぎ）' : ''));
+      toast('部署の名前を変えました' + (dpN ? '。選んでいる業務 ' + dpN + '件と消し込みも引き継ぎました' : ''), 'ok');
+    }
   } else if (state.type === 'dly') {
     if(!can('dm'))return;
     D.dly[state.index] = itemRebuild(D.dly[state.index], {t: newValue}); manualRename(state.orig, newValue);
@@ -14335,7 +14361,7 @@ function renderWdDeptList() {
   else {
     for (var i = 0; i < depts.length; i++) {
       var el = document.createElement('div'); el.className = 'ri';
-      var btns = ok ? '<button class="ru" onclick="mvWdDept('+i+',-1)"'+(i===0?' disabled':'')+'>↑</button><button class="rdw" onclick="mvWdDept('+i+',1)"'+(i===depts.length-1?' disabled':'')+'>↓</button><button class="rd2" onclick="rmWdDept('+i+')">×</button>' : '';
+      var btns = ok ? '<button class="ru" onclick="editWdDept('+i+')" aria-label="名前を変える" title="名前を変える（選んでいる業務と消し込みは引き継ぐ）">' + ico('pencil', 14) + '</button><button class="ru" onclick="mvWdDept('+i+',-1)"'+(i===0?' disabled':'')+'>↑</button><button class="rdw" onclick="mvWdDept('+i+',1)"'+(i===depts.length-1?' disabled':'')+'>↓</button><button class="rd2" onclick="rmWdDept('+i+')">×</button>' : '';
       el.innerHTML = '<span class="rn">' + ico('building-hospital', 14) + ' ' + escH(depts[i]) + '</span>' + btns;
       l.appendChild(el);
     }
@@ -14345,10 +14371,56 @@ function renderWdDeptList() {
 }
 function addWdDept() {
   if (!can('wm')) return;
-  var el = document.getElementById('in-wd-dept'); var v = fbSafeKey(el.value.trim()); if (!v) return;
-  D.wdDepts = D.wdDepts || [];
-  if (D.wdDepts.indexOf(v) !== -1) { toast('すでに登録されています', 'warn'); return; }
-  D.wdDepts.push(v); el.value = ''; renderWdDeptList(); saveD();
+  var el = document.getElementById('in-wd-dept'); var v = el.value.trim(); if (!v) return;
+  if (normArr(D.wdDepts).indexOf(v) !== -1) { toast('すでに登録されています', 'warn'); return; }
+  if (!wdDeptAdd(v)) return;
+  el.value = ''; renderWdDeptList(); saveD();
+}
+/* マスタに部署を足す（マスタ画面と、業務の「部署」の窓で共用）。足した名前を返す。同じキーの別の書き方があれば足さずに知らせる。保存はしない */
+function wdDeptAdd(v) {
+  if (!v) return '';
+  var list = D.wdDepts = normArr(D.wdDepts), dup = list.filter(function(x){ return sameKeyName(x, v); })[0];
+  if (dup !== undefined && dup !== v) { toast('「' + dup + '」がすでにあります。名前を直すときは設置部署マスタの鉛筆のボタンを使ってください', 'warn', 6000); return ''; }
+  if (dup === undefined) { list.push(v); wdDeptSwap(v, v); } /* 以前に消した「No_1」を選んだままの業務は、新しい書き方につなぎ直す */
+  return v;
+}
+/* 部署の名前を変えたとき、選んでいる業務（CE・HD）・機器の設置場所・これまでの消し込みを新しい名前へ移す。
+   「No_1」→「No.1」はキーが同じなので、消し込みの記録は動かさなくてもそのままつながる。保存はしない。直した業務の数を返す */
+function wdDeptSwap(oldN, newN) {
+  var cnt = 0, ok = fbSafeKey(oldN), nk = fbSafeKey(newN);
+  [D.wd, D.hdWd].forEach(function(m){ WDL.forEach(function(w){
+    if (!m || !m[w]) return;
+    var a = normArr(m[w]), hit = false;
+    a.forEach(function(it, i){
+      var subs = wdSubs(it); if (!subs || !subs.some(function(s){ return s !== newN && sameKeyName(s, oldN); })) return;
+      var out = []; subs.forEach(function(s){ var x = sameKeyName(s, oldN) ? newN : s; if (out.indexOf(x) === -1) out.push(x); });
+      a[i] = itemRebuild(it, { subs: out }); hit = true; cnt++;
+    });
+    if (hit) m[w] = a;
+  }); });
+  var dev = devMasterOf(), moved = false;
+  dev.forEach(function(k){ k.items.forEach(function(u){ if (u.loc && u.loc !== newN && sameKeyName(u.loc, oldN)) { u.loc = newN; moved = true; } }); });
+  if (moved) D.devMaster = dev;
+  if (ok !== nk) Object.keys(D.pages || {}).forEach(function(ds){
+    var sc = D.pages[ds] && D.pages[ds].subChecks; if (!sc) return;
+    Object.keys(sc).forEach(function(sid){
+      var r = sc[sid]; if (!r || !r[ok]) return;
+      if (!r[nk]) r[nk] = r[ok];
+      delete r[ok];
+    });
+  });
+  return cnt;
+}
+/* 部署の改名（鉛筆）。確定は confirmEditModal の type:'wdDept' */
+function editWdDept(i) {
+  if (!can('wm')) return;
+  var list = normArr(D.wdDepts); if (list[i] == null) return;
+  _editModalState = { type: 'wdDept', index: i }; editOrigMark();
+  document.getElementById('edit-item-title').innerHTML = ico('building-hospital', 14) + ' 設置部署の名前を変える';
+  var input = document.getElementById('edit-item-input');
+  input.value = list[i];
+  document.getElementById('modal-edit-item').classList.remove('hd');
+  input.focus(); input.select();
 }
 function rmWdDept(i) {
   var nm = D.wdDepts[i], used = 0;
@@ -15856,9 +15928,9 @@ function editHdTreat(i) {
 function addHdTreat(inputId) {
   if (!treeEditOk()) return;
   inputId = inputId || 'in-hd-treat';
-  var el = document.getElementById(inputId); var v = fbSafeKey(el.value.trim()); if (!v) return;
+  var el = document.getElementById(inputId); var v = el.value.trim(); if (!v) return;
   D.hdTreatments = D.hdTreatments || [];
-  if (D.hdTreatments.indexOf(v) !== -1) { toast('すでに登録されています', 'warn'); return; }
+  if (D.hdTreatments.some(function (x) { return sameKeyName(x, v); })) { toast('すでに登録されています', 'warn'); return; }
   D.hdTreatments.push(v); el.value = ''; renderHdTreatList(); saveD();
 }
 function rmHdTreat(i) {
@@ -16152,10 +16224,8 @@ function renderWdSubsModalBody(i, sel) {
 function addWdDeptFromModal(i) {
   if (!can('wm')) return;
   var el = document.getElementById('wd-subs-new'); if (!el) return;
-  var v = fbSafeKey(el.value.trim()); if (!v) return;
-  var sel = subsPicked('wd-subs-checks'); if (sel.indexOf(v) === -1) sel.push(v); /* 保存前に付け外ししたチェックを残したまま描き直す */
-  D.wdDepts = D.wdDepts || [];
-  if (D.wdDepts.indexOf(v) === -1) D.wdDepts.push(v);
+  var v = wdDeptAdd(el.value.trim()); if (!v) return;
+  var sel = subsPicked('wd-subs-checks').filter(function(x){ return !sameKeyName(x, v); }).concat(v); /* 保存前に付け外ししたチェックを残したまま描き直す */
   saveD(); renderWdDeptList();
   /* マスタへの追加はすぐ保存するが、この業務の選択は「保存」を押すまで確定しない */
   renderWdSubsModalBody(i, sel);
@@ -16726,10 +16796,8 @@ function renderHdWdSubsModalBody(i, sel) {
 function addHdWdDeptFromModal(i) {
   if (!can('wm')) return;
   var el = document.getElementById('hd-wd-subs-new'); if (!el) return;
-  var v = fbSafeKey(el.value.trim()); if (!v) return;
-  var sel = subsPicked('hd-wd-subs-checks'); if (sel.indexOf(v) === -1) sel.push(v); /* 保存前に付け外ししたチェックを残したまま描き直す */
-  D.wdDepts = D.wdDepts || [];
-  if (D.wdDepts.indexOf(v) === -1) D.wdDepts.push(v);
+  var v = wdDeptAdd(el.value.trim()); if (!v) return;
+  var sel = subsPicked('hd-wd-subs-checks').filter(function(x){ return !sameKeyName(x, v); }).concat(v); /* 保存前に付け外ししたチェックを残したまま描き直す */
   saveD(); renderWdDeptList();
   /* マスタへの追加はすぐ保存するが、この業務の選択は「保存」を押すまで確定しない */
   renderHdWdSubsModalBody(i, sel);
@@ -17548,7 +17616,7 @@ function renderHonin(fresh){
    本院から分院へヘルプに来た人（配置盤の base:'help'）に、分院の決まりをどこまで説明したかを残す。
    ・項目 D.hnEduItems = [{id:'he_…', t:'項目'}]。編集は教育担当と管理者（eduItemMasterOk）。改名しても id で記録が残る
    ・記録 D.hnEdu = {氏名: {項目id: {by, ts}}}。キーがある＝説明済み（2段：説明した／まだ）。付けるのは職員なら誰でも
-   ・氏名はヘルプの入り口（勤務表のサポート行・配置盤の＋追加）で fbSafeKey 済み。ここでも念のため通す
+   ・氏名はヘルプの入り口（勤務表のサポート行・配置盤の＋追加）で fbSafeName 済み。ここでも念のため通す
    ・保存は saveDPaths で変わった1件だけ送る（同時に別の人が付けても消し合わない） */
 function hnEduItems(){ return normArr(D.hnEduItems).filter(function(x){ return x && x.id && x.t; }); }
 function hnEduRec(name){ var m = D.hnEdu && D.hnEdu[name]; return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {}; }
@@ -17907,12 +17975,12 @@ function applyStaffAdjustments(ds, res) {
 /* ===== イベント表示（CE/HD共通・出所で色分け） =====
    イベント自体はCE/HDで共通のものを両方から見せる（同じ日の同じ現場の予定なので）。
    ただし「どちら発の予定か」は分かったほうがよいため、登録した側で色を変える。
-   出所は dat.evtKinds = { イベント名: 'hd' } の別マップで持つ——イベント本体は
+   出所は dat.evtKinds = { fbSafeKey(イベント名): 'hd' } の別マップで持つ——イベント本体は
    文字列の配列（dat.events / D.evts[ym][day]）で既存データが入っているため、
    形を変えずに横に足せるこの持ち方にする。**印が無いものはCE扱い**なので、
    既存イベントは全てCE色のまま出る（移行不要）。 */
 function evtKindOf(dat, name) {
-  return (dat && dat.evtKinds && dat.evtKinds[name] === 'hd') ? 'hd' : 'ce';
+  return (dat && dat.evtKinds && dat.evtKinds[fbSafeKey(name)] === 'hd') ? 'hd' : 'ce';
 }
 /* ===== 期間イベント（D.evtRanges = [{id, n, from, to, kind?:'hd', skip?:{日付:true}, by, ts}]） =====
    1日ずつのイベント（dat.events / D.evts）とは別の一覧に持ち、表示するときだけ合わせる（既存の形を変えない）。
@@ -18226,7 +18294,7 @@ function addEvtPrompt(ds, edit) {
     if (times.some(function(x){ return x.s && x.e && x.e < x.s; })) { toast('終了が開始より前の時間があります（日付をまたぐ場合は終了を空にしてください）', 'warn'); return; }
     var staff = picked.slice();
     if (isEditOne || isEditRange) {
-      var nv = fbSafeKey((nameEl.value || '').trim());
+      var nv = (nameEl.value || '').trim();
       if (!nv) { toast('イベント名を入力してください', 'warn'); nameEl.focus(); return; }
       var oldName = isEditRange ? er.n : edit.name;
       var nf = '', nt = '';
@@ -18234,7 +18302,7 @@ function addEvtPrompt(ds, edit) {
         nf = document.getElementById('evt-add-from').value; nt = document.getElementById('evt-add-to2').value;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(nf) || !/^\d{4}-\d{2}-\d{2}$/.test(nt)) { toast('開始日と終了日を選んでください', 'warn'); return; }
         if (nt < nf) { toast('終了日は開始日以降を選んでください', 'warn'); return; }
-      } else if (nv !== oldName && evtDayNames(ds).indexOf(nv) >= 0) {
+      } else if (nv !== oldName && evtDayNames(ds).some(function(n){ return n !== oldName && sameKeyName(n, nv); })) {
         toast('この日には同じ名前のイベントがあります', 'warn'); nameEl.focus(); return;
       }
       var doSave = function(){
@@ -18264,15 +18332,12 @@ function addEvtPrompt(ds, edit) {
     }
     var v = (nameEl.value || '').trim();
     if (!v) { toast('イベント名を入力してください', 'warn'); nameEl.focus(); return; }
-    /* HD主観だと pg.evtKinds[v] のキーになる。「透析/OPE合同」のような表記は現場に自然に出るが、
-       Firebase RTDB はキーに . # $ [ ] / を使えず、含むと保存が止まる。events 配列側の表記と
-       ズレないよう、ここで一度だけ正規化して以降は同じ文字列を使う（期間イベントも同じ表記にそろえる）。 */
-    v = fbSafeKey(v);
-    if (!v) return;
+    /* 名前は入力したまま持つ（「透析/OPE合同」）。evtKinds・evtMeta のキーにするときだけ fbSafeKey を通す */
     var isRange = md.querySelector('input[name="evt-add-mode"]:checked').value === 'range';
     var to = document.getElementById('evt-add-to').value;
     if (isRange && (!to || to < ds)) { toast('終了日は ' + fmtJ(ds) + ' 以降を選んでください', 'warn'); return; }
     if (isRange && to === ds) isRange = false;
+    if (!isRange && evtDayNames(ds).some(function(n){ return n !== v && sameKeyName(n, v); })) { toast('この日には同じ名前のイベントがあります', 'warn'); nameEl.focus(); return; }
     phiGuardText(v, function(){
       if (!can('pg')) return;
       if (isRange) {
@@ -18288,8 +18353,8 @@ function addEvtPrompt(ds, edit) {
         if (!pg.events) pg.events = [];
         if (pg.events.indexOf(v) === -1) pg.events.push(v);
         /* 登録した側を記録して色分けに使う。CEは既定なので印を付けない（既存データと同じ扱いになる） */
-        if (_viewMode === 'hd') { pg.evtKinds = pg.evtKinds || {}; pg.evtKinds[v] = 'hd'; }
-        else if (pg.evtKinds) { delete pg.evtKinds[v]; }
+        if (_viewMode === 'hd') { pg.evtKinds = pg.evtKinds || {}; pg.evtKinds[fbSafeKey(v)] = 'hd'; }
+        else if (pg.evtKinds) { delete pg.evtKinds[fbSafeKey(v)]; }
         putMeta(pg, v, times, staff);
         writeLog('イベント追加', fmtJ(ds) + ' ' + v + metaLog(times, staff));
       }
@@ -18358,8 +18423,8 @@ function evtRename(ds, oldName, newName) {
     if (j !== -1) { D.evts[ym][day][j] = newName; hit = true; }
   }
   if (!hit) return false;
-  if (dat.evtKinds && dat.evtKinds[oldName]) { dat.evtKinds[newName] = dat.evtKinds[oldName]; delete dat.evtKinds[oldName]; }
   var ok = fbSafeKey(oldName), nk = fbSafeKey(newName);
+  if (dat.evtKinds && dat.evtKinds[ok] && ok !== nk) { dat.evtKinds[nk] = dat.evtKinds[ok]; delete dat.evtKinds[ok]; }
   if (dat.evtMeta && dat.evtMeta[ok] && ok !== nk) { dat.evtMeta[nk] = dat.evtMeta[ok]; delete dat.evtMeta[ok]; }
   return true;
 }
@@ -18379,7 +18444,7 @@ function removeEvt(ds, evtName) {
   }
   /* 出所の印も一緒に片付ける（消したイベント名の印が残り続けないように） */
   if (dat.evtKinds) {
-    delete dat.evtKinds[evtName];
+    delete dat.evtKinds[fbSafeKey(evtName)];
     if (!Object.keys(dat.evtKinds).length) delete dat.evtKinds;
   }
   if (dat.evtMeta) {
@@ -18475,7 +18540,7 @@ function simHelpCell(numRow, row, ci) {
    ヘルプの顔ぶれは毎月変わるので見ない（2026-12-26 本人：しばらく一番下の人は変わらない）。
    行番号で覚えないのは、人の増減で1段ずれて職員がヘルプに化けるため。見つからない・2か所にあるときは止めて選び直してもらう（lost）。
    一番上から全員ヘルプの表だけは、上に職員がいないので helpFrom（一番上の人）で覚える。 */
-function simLineName(n) { return fbSafeKey(String(n || '').replace(/[\u3000\s]+/g, ' ').trim()); } /* 表から読んだ名前と同じ書き方にそろえる */
+function simLineName(n) { return fbSafeName(String(n || '').replace(/[\u3000\s]+/g, ' ').trim()); } /* 表から読んだ名前と同じ書き方にそろえる */
 function simLineFind(people, cfg) {
   var after = simLineName(cfg && cfg.helpAfter), from = after ? '' : simLineName(cfg && cfg.helpFrom), n = after || from;
   if (!n) return {state:'none', row:-1, why:''};
@@ -18526,7 +18591,7 @@ function simReadRows(grid, colToDay, start, lineRow) {
         if (sRaw == null) continue;
         var hRole = plHdRole(hdCodeNorm(roleRow[scIdx])); /* HD_DAY_CODES と 準 だけ通す（「休」等は役割にしない） */
         String(sRaw).split(/[、・,，\/／\n\r]+/).forEach(function(hn){
-          hn = fbSafeKey(hn.toString().trim().replace(/[\u3000\s]+/g, ' ').trim()); /* D.shift のキーになるので正規化 */
+          hn = fbSafeName(hn.toString().trim().replace(/[\u3000\s]+/g, ' ').trim()); /* D.shift のキーになるので正規化 */
           if (!hn || hn.length > 20) return;
           if (SUPPORT_ROW_RE.test(hn)) return; /* 見出しがセルに重複しているケースを弾く */
           if (!result[hn]) result[hn] = {};
@@ -18539,7 +18604,7 @@ function simReadRows(grid, colToDay, start, lineRow) {
       continue; /* 「サポート」自体はスタッフとして登録しない */
     }
 
-    var name   = fbSafeKey(col2); /* D.shift[ym] のキーになるので正規化（禁止文字を含むと保存が止まる） */
+    var name   = fbSafeName(col2); /* D.shift[ym] のキーになるので正規化（禁止文字を含むと保存が止まる） */
     var numRow = grid[ri - 1] || [];
     var person = simIsPerson(numRow, grid[ri], colToDay);
 
@@ -19297,8 +19362,8 @@ function searchPoolStaff(query) {
    モーダル外なので initPHIGuard の委譲が効かない＝ここで明示的に患者情報チェックを通す。 */
 function addHelpStaffFromModal() {
   var inp = document.getElementById('pool-staff-help');
-  /* ヘルプ職員名も placement.people のキーになるので fbSafeKey を通す（addStf と同じ理由） */
-  var v = fbSafeKey((inp && inp.value || '').trim().replace(/[\u3000\s]+/g, ' '));
+  /* ヘルプ職員名も placement.people のキーになるので fbSafeName を通す（addStf と同じ理由） */
+  var v = fbSafeName((inp && inp.value || '').trim().replace(/[\u3000\s]+/g, ' '));
   if (!v) { toast('名前を入力してください', 'warn'); return; }
   if (v.length > 20) { toast('名前が長すぎます', 'warn'); return; }
   var ds = poolStaffModalState.ds, type = poolStaffModalState.type;
@@ -24777,7 +24842,7 @@ function _paperChecklistRows(ns, ds, dat) {
     if (_clWdMovedTo(ns, ds, ent)) return; /* 別の日へ振替した項目は刷らない */
     var subs = wdSubs(ent.it), sid = wdSid(ent.it), prog = (subs && sid) ? wdSubProgress(ds, sid) : {};
     rows.push({ t: ent.t, done: !!(chk[D[ns.dly].length + j] || _clWdOnceDoneOn(ns, ds, ent)), roles: itemRoles(ent.it),
-      subs: subs ? subs.map(function(s){ return { n: s, done: !!prog[s] }; }) : null });
+      subs: subs ? subs.map(function(s){ return { n: s, done: !!prog[fbSafeKey(s)] }; }) : null });
   });
   var mck = dat[ns.mvChecks] || {};
   _clWdMovedIn(ns, ds).forEach(function(mi) {
@@ -32712,13 +32777,13 @@ function _clMkCk(ns, ds,idx,task,dat,locked,it,dlyIt,mvIn) {
     if (cb2.checked) {
       if(!D.pages[ds].subChecks) D.pages[ds].subChecks={};
       if(!D.pages[ds].subChecks[sid]) D.pages[ds].subChecks[sid]={};
-      D.pages[ds].subChecks[sid][name]={by:(typeof taskSelfName==='function'?(taskSelfName()||''):''),ts:Date.now()};
+      D.pages[ds].subChecks[sid][fbSafeKey(name)]={by:(typeof taskSelfName==='function'?(taskSelfName()||''):''),ts:Date.now()};
       saveDPage(ds);
       writeLog('設置部署を消し込み', fmtJ(ds)+' '+task+' '+name);
     } else {
-      var owner=wdSubProgress(ds, sid)[name];
+      var owner=wdSubProgress(ds, sid)[fbSafeKey(name)];
       if (owner && D.pages[owner] && D.pages[owner].subChecks && D.pages[owner].subChecks[sid]) {
-        delete D.pages[owner].subChecks[sid][name];
+        delete D.pages[owner].subChecks[sid][fbSafeKey(name)];
         saveDPage(owner);
         writeLog('設置部署の消し込みを解除', fmtJ(owner)+' '+task+' '+name);
       }
@@ -32770,7 +32835,7 @@ function renderSubPanel(ds, it, wrapEl) {
   var progress = sid ? wdSubProgress(ds, sid) : {};
   var doneN = 0;
   var html = subs.map(function(name){
-    var doneDs = progress[name];
+    var doneDs = progress[fbSafeKey(name)];
     if (doneDs) doneN++;
     return '<label class="dc-cb-item'+(doneDs?' checked':'')+'"><input type="checkbox" data-dep="'+escH(name)+'"'+(doneDs?' checked':'')+'>'+escH(name)+(doneDs?'（'+fmtMD(doneDs)+'）':'')+'</label>';
   }).join('');
